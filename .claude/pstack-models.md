@@ -10,10 +10,10 @@ perf-issue: opus
 hillclimb: opus
 judgment and prose: opus @high
 strongest judgment: fable @high
-arena runners: opus, openai-codex/gpt-6.3-astra, xai/grok-4.7
-arena cross-judge pool: openai-codex/gpt-6.3-astra, xai/grok-4.7, opus
+arena runners: opus, openai-codex/gpt-6.3-astra
+arena cross-judge pool: openai-codex/gpt-6.3-astra, opus
 swarm workers: opus
-interrogate reviewers: opus, openai-codex/gpt-6.3-astra, xai/grok-4.7
+interrogate reviewers: opus, openai-codex/gpt-6.3-astra
 thermos reviewers: opus
 no-comments reviewer: opus
 
