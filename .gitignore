@@ -11,3 +11,13 @@ devenv.local.yaml
 
 # pi packages
 .pi/git/
+
+# mix
+/_build/
+/cover/
+/deps/
+/doc/
+/tmp/
+erl_crash.dump
+*.ez
+gizzard-*.tar
