@@ -1,0 +1,12 @@
+{
+  "packages": [
+    "git:github.com/michael-denyer/pstack-claude",
+    {
+      "source": "npm:pi-subagents",
+      "autoload": false,
+      "extensions": ["-bundle/index.js"],
+      "skills": ["!**"],
+      "prompts": ["!**"]
+    }
+  ]
+}
