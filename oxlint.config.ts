@@ -1,34 +1,16 @@
+import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+// The preset's React rules assume React semantics (className, hook rules, list keys). Solid's JSX differs.
+const reactRulesOff = Object.fromEntries(
+  Object.keys(cloudflare.rules ?? {})
+    .filter((name) => name.startsWith("react/"))
+    .map((name) => [name, "off" as const]),
+);
+
 export default defineConfig({
-  ignorePatterns: [
-    ".claude/**",
-    ".pi/**",
-    "_build/**",
-    "deps/**",
-    "priv/static/**",
-    "tools/oxlint/anti-slop/**",
-  ],
-  jsPlugins: [{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" }],
-  rules: {
-    "oxc/no-accumulating-spread": "error",
-    "anti-slop/no-array-filter-map": "error",
-    "anti-slop/no-reduce-accumulator-copy": "error",
-    "anti-slop/no-chained-type-assertions": "error",
-    "anti-slop/no-conditional-empty-object-spread": "error",
-    "anti-slop/no-known-value-widening": "error",
-    "anti-slop/no-module-mocking": "error",
-    "anti-slop/no-object-parameters": "error",
-    "anti-slop/no-reflect-apply": "error",
-    "anti-slop/no-reflect-get": "error",
-    "anti-slop/no-runtime-typeof": "error",
-    "anti-slop/no-shape-in-symbol-names": "error",
-    "anti-slop/no-unknown-parameters": "error",
-    "anti-slop/no-unknown-returns": "error",
-    "anti-slop/no-unknown-type-aliases": "error",
-    "anti-slop/no-unsafe-dictionary-type": "error",
-    "anti-slop/no-widen-then-assert": "error",
-    "anti-slop/require-readable-spacing": "error",
-    "anti-slop/require-safety-comment-for-type-assertion": "error",
-  },
+  extends: [cloudflare],
+  env: cloudflare.env,
+  ignorePatterns: [...cloudflare.ignorePatterns, "_build/**", "deps/**", "priv/static/**"],
+  rules: reactRulesOff,
 });

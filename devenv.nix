@@ -18,17 +18,15 @@
       after = [ "mix-format" ];
     };
     # Both run from node_modules so package.json pins one version for hooks, scripts and editors.
-    # oxlint must be the npm build: the anti-slop rules are a JS plugin.
+    # oxlint must be the npm build: the Cloudflare preset loads JS plugins and the tsrs type-aware backend.
     oxfmt = {
       enable = true;
       settings.binPath = "./node_modules/.bin/oxfmt";
-      excludes = [ "^tools/oxlint/anti-slop/" ];
     };
     oxlint = {
       enable = true;
       after = [ "oxfmt" ];
       settings.binPath = "./node_modules/.bin/oxlint";
-      excludes = [ "^tools/oxlint/anti-slop/" ];
     };
   };
 }
