@@ -96,7 +96,7 @@ defmodule Gizzard.HostTest do
       end
 
     assert Exception.message(error) == """
-           <.counter id="counter"> cannot send prop `count`.
+           gizzard GZ301: <.counter id="counter"> cannot send prop `count`.
 
              at:       count
              expected: :integer
@@ -109,7 +109,7 @@ defmodule Gizzard.HostTest do
       end
 
     assert Exception.message(error) =~ ~r"""
-           \A<\.probe id="probe"> cannot send prop `items`\.
+           \Agizzard GZ301: <\.probe id="probe"> cannot send prop `items`\.
            .*The type is declared at test/support/islands\.ex:\d+\.
            """s
   end

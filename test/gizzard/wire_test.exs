@@ -71,7 +71,7 @@ defmodule Gizzard.WireTest do
       items = [%{id: "a1", qty: "2"}]
 
       assert message(items, {:list, %{id: :string, qty: :integer}}) == """
-             cannot send prop `items`.
+             gizzard GZ301: cannot send prop `items`.
 
                at:       items[0].qty
                expected: :integer
@@ -103,22 +103,25 @@ defmodule Gizzard.WireTest do
       data = %{owner: %{__struct__: MyApp.User, password_hash: "SECRET"}}
 
       assert message(data, :map) == """
-             cannot send prop `items`.
+             gizzard GZ301: cannot send prop `items`.
 
                at:  items.owner
                got: a %MyApp.User{} struct inside a value typed :map
 
              Structs cross to the browser only when the declaration names their fields:
 
-                 attr :items, %{owner: %{id: :integer, name: :string}}
+                 attr :items, %{owner: {MyApp.User, [:id, :name]}}
              """
     end
 
     test "the suggested type follows the path through lists and data keys" do
       owner = %{__struct__: MyApp.User}
 
-      assert message([%{owner: owner}], :list) =~ "attr :items, {:list, %{owner: %{id:"
-      assert message(%{"Not a field" => owner}, :map) =~ "attr :items, {:map, %{id:"
+      assert message([%{owner: owner}], :list) =~
+               "attr :items, {:list, %{owner: {MyApp.User, [:id, :name]}}}"
+
+      assert message(%{"Not a field" => owner}, :map) =~
+               "attr :items, {:map, {MyApp.User, [:id, :name]}}"
     end
 
     test "functions, pids, tuples and references raise" do

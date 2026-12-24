@@ -1,24 +1,67 @@
 defmodule Gizzard.Type do
   @moduledoc """
-  The types a prop can be declared with.
+  The types a prop can be declared with, and the behaviour for a custom scalar.
 
   A value crosses to the browser only as its declared type says. A struct crosses only where a type names its
-  fields: a shape such as `%{id: :integer}` sends those fields and no others.
+  fields: a shape such as `%{id: :integer}` or a `{Module, [:id]}` sends those fields and no others. An Ash
+  resource may be used bare, and then sends its public attributes.
+
+  A module that implements this behaviour is a type of its own, for example a money type:
+
+      defmodule MyApp.MoneyType do
+        @behaviour Gizzard.Type
+
+        @impl true
+        def encode(%MyApp.Money{} = money), do: MyApp.Money.to_string(money)
+
+        @impl true
+        def typescript, do: "string"
+      end
+
+      attr :price, MyApp.MoneyType, required: true
+
+  What `encode/1` returns must be plain values. A struct in it raises, as it would anywhere else.
   """
+
+  @doc "Turns a value of this type into plain terms: maps, lists, strings, numbers, booleans and nil."
+  @callback encode(value :: term) :: term
+
+  @doc "The TypeScript type of what `encode/1` returns."
+  @callback typescript() :: String.t()
 
   @type scalar :: :string | :boolean | :integer | :float | :atom
 
   @type struct_scalar :: Date | Time | DateTime | NaiveDateTime | Decimal | URI
 
-  @typedoc "`:map`, `:list` and `:any` take plain JSON values. A struct inside one of them raises."
+  @typedoc """
+  A declared type.
+
+    * `:map`, `:list` and `:any` take plain JSON values. A struct inside one of them raises.
+    * `{Module, [:field, relation: [:field]]}` takes a struct of `Module` and sends those fields. Their types
+      come from the Ecto schema or the Ash resource.
+    * `Module` is an Ash resource, sent as its public attributes, or a `Gizzard.Type`.
+    * `{:values, type, values}`, `{:union, members}` and `{:optional, type}` are what `values:`, an Ecto or
+      Ash enum, an Ash union and a nullable field of an Ash typed map (which may be absent) become. They are
+      not written in a declaration.
+  """
   @type t ::
           scalar
           | struct_scalar
           | :map
           | :list
           | :any
+          | :upload
           | {:list, t}
           | {:map, t}
           | {:nullable, t}
+          | {:page, t}
+          | {:async, t}
+          | {:stream, t}
+          | {:form, %{optional(atom) => t}}
           | %{optional(atom) => t}
+          | {module, Gizzard.Fields.selection()}
+          | module
+          | {:values, scalar, [term]}
+          | {:union, %{optional(atom) => t}}
+          | {:optional, t}
 end

@@ -41,18 +41,38 @@ defmodule Gizzard.TestApp.Address do
   end
 end
 
+defmodule Gizzard.TestApp.Mood do
+  @moduledoc false
+  use Ash.Type.Enum, values: [:happy, :sad]
+end
+
 defmodule Gizzard.TestApp.Note do
   @moduledoc false
   use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
 
   actions do
-    defaults [:read, create: [:text, :person_id]]
+    defaults [:read, create: [:text, :person_id, :tag, :mood, :attachment, :position]]
   end
 
   attributes do
     uuid_primary_key :id
     attribute :text, :string, public?: true, allow_nil?: false
     attribute :internal, :string, default: "SECRET-note-internal"
+    attribute :tag, :ci_string, public?: true
+    attribute :mood, Gizzard.TestApp.Mood, public?: true
+
+    attribute :attachment, :union,
+      public?: true,
+      constraints: [
+        types: [
+          place: [type: Gizzard.TestApp.Address],
+          count: [type: :integer]
+        ]
+      ]
+
+    attribute :position, :map,
+      public?: true,
+      constraints: [fields: [line: [type: :integer, allow_nil?: false], label: [type: :string]]]
   end
 
   relationships do
