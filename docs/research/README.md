@@ -75,7 +75,7 @@ Things no library in the family does, and that look feasible: optimistic updates
 
 Ordered by how much each could change the design.
 
-1. **Hydration before the socket connects.** In a real browser, with LiveView 1.2 and Solid 2, check that the server's DOM node is the same node after hydration and after the join. Cover nested LiveViews, `live_session` navigation and sticky views.
+1. **Hydration before the socket connects.** Done: see [experiments/hydration.md](experiments/hydration.md). Original question: in a real browser, with LiveView 1.2 and Solid 2, check that the server's DOM node is the same node after hydration and after the join. Cover nested LiveViews, `live_session` navigation and sticky views.
 2. **Lost updates under a locked form.** Repeat live_svelte's test ([Appendix A](prior-art/live_svelte.md#appendix-a-how-the-run-results-were-produced)) against a versioned payload, in a browser.
 3. **Change tracking for computed props.** Run the script in live_vue#160. Two researchers were stopped by this machine's command guard, so the finding rests on source and the open issue.
 4. **Inline Solid through `ColocatedJS`.** Check that the Solid Vite plugin compiles a `.tsx` file under `_build/phoenix-colocated`.
