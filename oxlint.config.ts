@@ -11,6 +11,21 @@ const reactRulesOff = Object.fromEntries(
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
-  ignorePatterns: [...cloudflare.ignorePatterns, "_build/**", "deps/**", "priv/static/**"],
-  rules: reactRulesOff,
+  ignorePatterns: [
+    ...cloudflare.ignorePatterns,
+    "_build/**",
+    "deps/**",
+    "priv/static/**",
+    "tools/oxlint/anti-slop/**",
+  ],
+  jsPlugins: [
+    ...(cloudflare.jsPlugins ?? []),
+    { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+  ],
+  rules: {
+    ...reactRulesOff,
+    // Untrusted input is decoded once, in a type guard, so `typeof` is allowed only there.
+    "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true }],
+    "anti-slop/no-unknown-parameters": "error",
+  },
 });
