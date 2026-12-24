@@ -1,0 +1,111 @@
+defmodule Gizzard do
+  @moduledoc """
+  Declares SolidJS islands as Phoenix function components.
+
+      defmodule MyAppWeb.Islands do
+        use Gizzard
+
+        @doc "The shopping cart. Renders assets/solid/Cart.tsx."
+        attr :items, {:list, {MyApp.Shop.LineItem, [:id, :name, :qty]}}, required: true
+        attr :currency, :string, values: ~w(EUR USD), default: "EUR"
+        solid :cart
+      end
+
+  `attr` and `slot` are LiveView's, and `attr` also takes the types of `t:Gizzard.Type.t/0`. The attributes
+  declared before `solid` become the island's props; the ones before an ordinary `def` stay that component's
+  own. A call site gets LiveView's own compile-time checks: a misspelt, missing or mistyped attribute warns.
+
+  `solid :cart` defines `cart/1`, which renders the host element of the component in `assets/solid/Cart.tsx`
+  with one `data-p-<prop>` attribute per prop, so that LiveView resends only the props that changed. Besides
+  the declared props it takes `id` (the island's name by default), `class` and `ssr`.
+
+  An attribute with neither `required: true` nor a `default:` may be left out, and arrives as `null`.
+  """
+
+  @doc false
+  defmacro __using__(_opts) do
+    quote do
+      use Phoenix.Component
+      import Phoenix.Component, except: [attr: 2, attr: 3, slot: 1, slot: 2, slot: 3]
+      import Gizzard, only: [attr: 2, attr: 3, slot: 1, slot: 2, slot: 3, solid: 1, solid: 2]
+
+      Gizzard.Declaration.__setup__(__MODULE__)
+      @on_definition Gizzard.Declaration
+      @before_compile Gizzard.Declaration
+    end
+  end
+
+  @doc """
+  `Phoenix.Component.attr/3` with the types of `t:Gizzard.Type.t/0`, and `key:`, the field that identifies a
+  row of a list (`:id` by default).
+  """
+  defmacro attr(name, type, opts \\ []) do
+    # A module named in a type is checked while this module compiles, so it is a compile-time dependency and
+    # its aliases are not expanded away from one, as LiveView's own `attr` does.
+    quote bind_quoted: [name: name, type: type, opts: opts] do
+      {type, opts} = Gizzard.Declaration.__attr__(__ENV__, name, type, opts)
+      Phoenix.Component.attr(name, type, opts)
+    end
+  end
+
+  @doc "`Phoenix.Component.slot/3`. An island cannot take a slot yet."
+  defmacro slot(name, opts \\ []) do
+    {block, opts} = Keyword.pop(opts, :do)
+    declare_slot(name, opts, block)
+  end
+
+  @doc false
+  defmacro slot(name, opts, do: block), do: declare_slot(name, opts, block)
+
+  @doc """
+  Defines the island from the attributes declared so far.
+
+    * `from:` - the component's file under `assets/solid/`. The default is the island's name in camel case:
+      `:order_form` renders `OrderForm.tsx`.
+    * `ssr: false` - do not render this island on the server.
+  """
+  defmacro solid(name, opts \\ []) do
+    quote bind_quoted: [name: name, opts: opts] do
+      island = Gizzard.Declaration.__solid__(__ENV__, name, opts)
+
+      Phoenix.Component.attr(:id, :string,
+        default: Atom.to_string(name),
+        doc: "The DOM id of the host element."
+      )
+
+      Phoenix.Component.attr(:class, :string, default: nil)
+
+      Phoenix.Component.attr(:ssr, :boolean,
+        default: island.ssr,
+        doc: "`false` leaves server rendering out."
+      )
+
+      def unquote(name)(assigns)
+
+      # Kernel's `def`: LiveView's would add a struct pattern to the head, and a wrong value must reach the
+      # encoder, which says what is wrong.
+      Kernel.def unquote(name)(var!(assigns)) do
+        unquote(Gizzard.Template.body(island))
+      end
+    end
+  end
+
+  defp declare_slot(name, opts, nil) do
+    quote do
+      Gizzard.Declaration.__slot__(__MODULE__, unquote(name))
+      Phoenix.Component.slot(unquote(name), unquote(opts))
+    end
+  end
+
+  defp declare_slot(name, opts, block) do
+    quote do
+      Gizzard.Declaration.__slot__(__MODULE__, unquote(name))
+
+      Phoenix.Component.slot unquote(name), unquote(opts) do
+        Module.put_attribute(__MODULE__, :gizzard_in_slot, true)
+        unquote(block)
+        Module.delete_attribute(__MODULE__, :gizzard_in_slot)
+      end
+    end
+  end
+end

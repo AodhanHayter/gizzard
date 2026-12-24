@@ -101,7 +101,8 @@ end
 
 defmodule Gizzard.TestApp.StaleLive do
   @moduledoc false
-  # One island whose declaration the browser bundle does not know, beside one that it does.
+  # Two counters. The browser test gives the first another digest, as a server built from newer declarations
+  # than the browser bundle would.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
@@ -113,7 +114,7 @@ defmodule Gizzard.TestApp.StaleLive do
   def render(assigns) do
     ~H"""
     <button id="inc" phx-click="inc">inc</button>
-    <.stale_counter id="stale" label="stale" count={@count} />
+    <.counter id="stale" label="stale" count={@count} />
     <.counter id="fresh" label="fresh" count={@count} />
     """
   end

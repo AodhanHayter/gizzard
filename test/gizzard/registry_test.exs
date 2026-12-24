@@ -9,7 +9,7 @@ defmodule Gizzard.RegistryTest do
   test "the hand-written registry carries each declaration's schema" do
     registry = File.read!(@registry)
 
-    for island <- Islands.declarations() do
+    for island <- Islands.__gizzard__() do
       entry = ~r/\b#{island.name}: \{\s*schema: "#{Gizzard.Island.schema(island)}"/
 
       assert registry =~ entry,

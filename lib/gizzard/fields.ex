@@ -154,8 +154,9 @@ defmodule Gizzard.Fields do
     end
   end
 
+  # In the order they were declared, which a map's keys are not.
   defp struct_names(module) do
-    module.__struct__() |> Map.keys() |> Enum.reject(&(&1 in [:__struct__, :__meta__]))
+    for %{field: name} <- module.__info__(:struct) || [], name != :__meta__, do: name
   end
 
   defp plain_field(module, name),

@@ -1,5 +1,19 @@
 // The two failures that have a message of their own. Neither may stop `liveSocket.connect()`.
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "./fixtures";
+
+// What a server built from newer declarations than the bundle would send: another digest on one island. It is
+// written before the first module script runs, as if the server had sent it.
+async function serveStale(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    document.addEventListener("readystatechange", () => {
+      if (document.readyState === "interactive") {
+        document.querySelector("#stale")?.setAttribute("data-schema", "0");
+      }
+    });
+  });
+}
 
 for (const [rendering, path] of [
   ["client-rendered", "/stale"],
@@ -9,10 +23,15 @@ for (const [rendering, path] of [
     page,
     problems,
   }) => {
-    problems.require(
-      /gizzard GZ403: <counter id="stale"> was not started: the browser bundle was built from other declarations/u,
-    );
-    await page.goto(path);
+    const refusal =
+      /gizzard GZ403: <counter id="stale"> was not started: the browser bundle was built from other declarations/u;
+    problems.require(refusal);
+    await serveStale(page);
+    // The island is refused before the socket connects, so the join cannot bring the real digest first.
+    const refused = page.waitForEvent("console", (message) => refusal.test(message.text()));
+    await page.goto(`${path}?manual`);
+    await refused;
+    await page.evaluate(() => window.connect?.());
     await expect(page.locator("[data-phx-main].phx-connected")).toBeVisible();
     await expect(page.locator("#fresh[gz-ready]")).toBeVisible();
 

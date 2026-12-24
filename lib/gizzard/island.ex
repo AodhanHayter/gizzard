@@ -1,23 +1,8 @@
 defmodule Gizzard.Island do
   @moduledoc """
-  The declaration of one island: its name and its props with their types.
+  The declaration of one island, as `solid` builds it: its name, its component and its props with their types.
 
-  A host component renders from it. It is written by hand for now; the planned macros will produce the same
-  struct.
-
-  The host must write one `data-p-<prop>` attribute per prop, each as its own interpolation, so that LiveView
-  resends only the props that changed:
-
-      <solid-island
-        id={@id}
-        phx-hook="Gizzard"
-        phx-update="ignore"
-        data-name="counter"
-        data-schema={Gizzard.Island.schema(counter())}
-        data-p-count={Gizzard.Island.encode!(counter(), @id, :count, @count)}
-      >
-        <div data-root></div>
-      </solid-island>
+  `Module.__gizzard__/0` returns the islands of a declaration module.
   """
 
   alias Gizzard.EncodeError
@@ -25,9 +10,33 @@ defmodule Gizzard.Island do
   alias Gizzard.Wire
 
   @enforce_keys [:name]
-  defstruct [:name, :file, props: []]
+  defstruct [
+    :name,
+    :module,
+    :file,
+    :line,
+    :solid_dir,
+    :component,
+    :doc,
+    ssr: true,
+    props: []
+  ]
 
-  @type t :: %__MODULE__{name: atom, file: String.t() | nil, props: [Prop.t()]}
+  @typedoc """
+  `file` and `line` are where the island is declared. `component` is its Solid component and `solid_dir` the
+  directory that holds `gizzard.gen.ts`. Paths are relative to the project.
+  """
+  @type t :: %__MODULE__{
+          name: atom,
+          module: module | nil,
+          file: String.t() | nil,
+          line: pos_integer | nil,
+          solid_dir: String.t() | nil,
+          component: String.t() | nil,
+          doc: String.t() | nil,
+          ssr: boolean,
+          props: [Prop.t()]
+        }
 
   @doc "Encodes one prop of the island whose host has the DOM id `id`."
   @spec encode!(t, String.t(), atom, term) :: String.t()
