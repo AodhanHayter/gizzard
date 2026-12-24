@@ -6,22 +6,46 @@ defmodule Gizzard.MixProject do
       app: :gizzard,
       version: "0.1.0",
       elixir: "~> 1.20",
+      elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
+      aliases: aliases(),
       deps: deps()
     ]
   end
 
-  # Run "mix help compile.app" to learn about applications.
+  def cli do
+    [preferred_envs: ["test.all": :test, "test.browser": :test, "test.server": :test]]
+  end
+
   def application do
     [
       extra_applications: [:logger]
     ]
   end
 
-  # Run "mix help deps" to learn about dependencies.
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_env), do: ["lib"]
+
   defp deps do
     [
+      {:phoenix, "~> 1.8"},
+      {:phoenix_live_view, "~> 1.2"},
+      {:lazy_html, "~> 0.1"},
+      {:decimal, "~> 2.0 or ~> 3.0", optional: true},
+      {:bandit, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+    ]
+  end
+
+  defp aliases do
+    [
+      "test.all": ["deps.get", "test", "test.browser"],
+      "test.browser": [
+        "cmd npm ci",
+        "cmd npx playwright install chromium firefox webkit",
+        "cmd npm run test:browser"
+      ],
+      "test.server": ["run test/support/server.exs"]
     ]
   end
 end

@@ -1,0 +1,8 @@
+import Config
+
+# This repository only. Applications that use Gizzard configure Phoenix themselves.
+config :phoenix, :json_library, JSON
+
+if config_env() == :test do
+  config :logger, level: :warning
+end

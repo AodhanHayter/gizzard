@@ -21,3 +21,7 @@ devenv.local.yaml
 erl_crash.dump
 *.ez
 gizzard-*.tar
+
+# JavaScript: dependencies, and the compiled package that `npm run build` writes
+/node_modules/
+/priv/static/
