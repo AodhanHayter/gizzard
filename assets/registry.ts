@@ -1,0 +1,63 @@
+import type { Component } from "solid-js";
+
+import type { IslandHook } from "./hooks.js";
+import type { Props } from "./json.js";
+
+/** One island as the registry names it. `Island<CartProps>` checks that a component takes those props. */
+export interface Island<ComponentProps extends object = never> {
+  /** Imports the component, so that each island can be a chunk of its own. */
+  load: () => Promise<{ default: Component<ComponentProps> }>;
+  /** The digest of the server's declaration, as `Gizzard.Island.schema/1` gives it. */
+  schema: string;
+  /** For a list prop whose rows are not identified by `id`: the field that does identify them. */
+  keys?: { [prop: string]: string };
+}
+
+export type Registry = { [name: string]: Island };
+
+/** An island whose component has been imported. */
+export interface LoadedIsland {
+  component: Component<Props>;
+  schema: string;
+  keys: { [prop: string]: string };
+}
+
+/** One island of a server-rendered page: what its host element carries. */
+export interface RenderInput {
+  id: string;
+  name: string;
+  attributes: { [name: string]: string };
+}
+
+export type Rendered = { ok: true; html: string } | { ok: false; error: string };
+
+export interface RenderResult {
+  /** The hydration script, which the page needs once, before the bundle. */
+  script: string;
+  islands: { [id: string]: Rendered };
+}
+
+/** What `defineIslands` returns. */
+export interface Islands {
+  /** For `new LiveSocket(..., { hooks })`. */
+  hooks: { Gizzard: IslandHook };
+  /** Resolves once server-rendered islands have hydrated. It never rejects. */
+  ready: Promise<void>;
+  /** Renders islands to HTML. Only the server bundle can. */
+  render: (batch: ReadonlyArray<RenderInput>) => Promise<RenderResult>;
+}
+
+export async function loadIsland(registry: Registry, name: string): Promise<LoadedIsland> {
+  const island = Object.hasOwn(registry, name) ? registry[name] : undefined;
+  if (island === undefined) {
+    throw new Error(`no island named "${name}" in the registry`);
+  }
+
+  const imported = await island.load();
+  return {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these props are what the server's declaration sends, which the schema digest checks and TypeScript cannot
+    component: imported.default as Component<Props>,
+    schema: island.schema,
+    keys: island.keys ?? {},
+  };
+}

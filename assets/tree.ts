@@ -1,0 +1,38 @@
+import { createComponent } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
+import { Errored, Loading } from "solid-js";
+import type { Component } from "solid-js";
+
+import { LiveContext } from "./context.js";
+import type { Live } from "./context.js";
+import type { Props } from "./json.js";
+
+export interface IslandTree {
+  component: Component<Props>;
+  props: Props;
+  live: Live;
+  /** What shows in place of an island that threw. */
+  fallback: (cause: unknown) => JSX.Element;
+}
+
+/**
+ * The owner tree of one island. The server and the browser both build it here, so that their hydration keys
+ * match. The boundaries keep one island's error, or its async work, from reaching the others.
+ */
+export function islandTree({ component, props, live, fallback }: IslandTree): JSX.Element {
+  return createComponent(LiveContext, {
+    value: live,
+    get children() {
+      return createComponent(Errored, {
+        fallback: (error) => fallback(error()),
+        get children() {
+          return createComponent(Loading, {
+            get children() {
+              return createComponent(component, props);
+            },
+          });
+        },
+      });
+    },
+  });
+}
