@@ -1,0 +1,56 @@
+#!/usr/bin/env fish
+# Deletes local branches that are fully merged into the base branch. Shows what it would do unless --apply is given.
+
+argparse apply 'base=' h/help -- $argv
+or exit 2
+
+if set -q _flag_help
+    echo "Usage: bin/clean-branches [--apply] [--base BRANCH]"
+    echo
+    echo "Lists local branches that are fully merged into BASE (default: main or master)."
+    echo "With --apply it deletes them with `git branch -d`, which refuses an unmerged branch."
+    echo "It never touches BASE, main, master, or a branch checked out in any worktree."
+    exit 0
+end
+
+set -l base $_flag_base
+if test -z "$base"
+    for candidate in main master
+        if git show-ref --verify --quiet refs/heads/$candidate
+            set base $candidate
+            break
+        end
+    end
+end
+
+if not git show-ref --verify --quiet refs/heads/$base
+    echo "clean-branches: no base branch found. Name one with --base." >&2
+    exit 2
+end
+
+# Includes the current branch. Git also refuses to delete these, but skipping them keeps the output honest.
+set -l checked_out (git worktree list --porcelain | string replace -rf '^branch refs/heads/' '')
+
+set -l failed 0
+for branch in (git for-each-ref --format='%(refname:short)' --merged $base refs/heads)
+    if contains -- $branch $base main master $checked_out
+        continue
+    end
+
+    if set -q _flag_apply
+        # -d, never -D: git checks again that the branch is merged before it deletes.
+        git branch -d -- $branch
+        or set failed 1
+    else
+        echo "would delete $branch ("(git log -1 --format='%h %s' $branch)")"
+    end
+end
+
+if set -q _flag_apply
+    git worktree prune
+else
+    git worktree prune --dry-run
+    echo "Nothing was changed. Run again with --apply to delete."
+end
+
+exit $failed
