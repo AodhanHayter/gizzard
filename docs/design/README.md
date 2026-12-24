@@ -2,7 +2,7 @@
 
 | Document | What it is |
 |---|---|
-| [core.md](core.md) | The current design. A draft until the phase 0 spikes in its section 11 are run |
+| [core.md](core.md) | The current design, revised after phase 0. Its section 11 gives the verdict of each spike and links to the experiment records |
 | [arena/task.md](arena/task.md) | The brief both candidates received |
 | [arena/candidate-1.md](arena/candidate-1.md) | Candidate 1, by Claude Opus. The base of `core.md` |
 | [arena/candidate-2.md](arena/candidate-2.md) | Candidate 2, by GPT-6.3 Astra |
@@ -37,6 +37,8 @@ The lead agent chose candidate 1 as the base, for three reasons.
 
 Two sources of bias are possible. The judge is the same model that wrote candidate 2. The lead agent is from the same vendor as candidate 1's author. The spikes are there so that neither opinion decides.
 
+**What spike A measured.** Both wires kept the client equal to the server in all 11 lock, rejoin and crash scenarios, in 1,200 random comparisons and in 120 rounds under a lock. A full snapshot with no version passed the same checks, so the version number never changed an outcome. For one scalar beside a 1,000-row list, candidate 1 sent 63 bytes and candidate 2 sent 110. For one field of one row, they sent 143,458 and 143,504. Candidate 2 kept 73,421 bytes of off-heap binary per LiveView with 1,000 rows, and candidate 1 kept 7. Candidate 2 is better in two cases: it sent 122 bytes where candidate 1 sent 698 for a scalar in a spread, and it does not resend a computed prop whose result is unchanged. The base stays candidate 1, with no version on the wire. The method is in the [experiment record](../research/experiments/wire-and-macros.md).
+
 ### What was taken from candidate 2 and the judge
 
 Marked **[graft]** in `core.md`:
@@ -64,4 +66,4 @@ Marked **[graft]** in `core.md`:
 ### Open for the owner
 
 - The list of live_solidjs behaviours that `core.md` section 10 deliberately does not carry over.
-- The four questions in `core.md` section 12 and the three added there by the graft.
+- The four questions in `core.md` section 12 and two of the three added there by the graft. Spike A answered the third, on the payload version.

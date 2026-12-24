@@ -76,12 +76,12 @@ Things no library in the family does, and that look feasible: optimistic updates
 Ordered by how much each could change the design.
 
 1. **Hydration before the socket connects.** Done: see [experiments/hydration.md](experiments/hydration.md). Original question: in a real browser, with LiveView 1.2 and Solid 2, check that the server's DOM node is the same node after hydration and after the join. Cover nested LiveViews, `live_session` navigation and sticky views.
-2. **Lost updates under a locked form.** Repeat live_svelte's test ([Appendix A](prior-art/live_svelte.md#appendix-a-how-the-run-results-were-produced)) against a versioned payload, in a browser.
-3. **Change tracking for computed props.** Run the script in live_vue#160. Two researchers were stopped by this machine's command guard, so the finding rests on source and the open issue.
-4. **Inline Solid through `ColocatedJS`.** Check that the Solid Vite plugin compiles a `.tsx` file under `_build/phoenix-colocated`.
-5. **Memory cost of keeping encoded props per island.** Measure with 1,000 rows and 100 sessions. This decides between diffing and whole-prop sends.
-6. **SSR runtime.** Check whether Solid 2's server build runs in QuickBEAM, and benchmark it against a Node pool.
-7. **Ash experiments on current versions.** They ran on Ash 3.33.3 and ash_phoenix 2.3.25; the pins are 3.42.1 and 2.3.27.
+2. **Lost updates under a locked form.** Done: see [experiments/wire-and-macros.md](experiments/wire-and-macros.md). A full value in an attribute loses nothing under a lock, and a version number changed no outcome, so this replaces the "versioned snapshots" position above. [experiments/streams-and-slots.md](experiments/streams-and-slots.md) covers streams under a lock. Original question: repeat live_svelte's test ([Appendix A](prior-art/live_svelte.md#appendix-a-how-the-run-results-were-produced)) against a versioned payload, in a browser.
+3. **Change tracking for computed props.** Done: see [experiments/wire-and-macros.md](experiments/wire-and-macros.md). A computed prop is always correct when it is sent whole, and it is resent when its source changes, even if its result is the same. The script in live_vue#160 itself was not run. Original question: run the script in live_vue#160. Two researchers were stopped by this machine's command guard, so the finding rests on source and the open issue.
+4. **Inline Solid through `ColocatedJS`.** Check that the Solid Vite plugin compiles a `.tsx` file under `_build/phoenix-colocated`. All of this remains. The design defers it to phase 8.
+5. **Memory cost of keeping encoded props per island.** Done: see [experiments/wire-and-macros.md](experiments/wire-and-macros.md). Kept props cost 73,421 bytes of off-heap binary per LiveView with 1,000 rows, against 7 bytes for whole-prop sends, so Gizzard keeps none. Original question: measure with 1,000 rows and 100 sessions, to decide between diffing and whole-prop sends.
+6. **SSR runtime.** Check whether Solid 2's server build runs in QuickBEAM, and benchmark it against a Node pool. Both remain. [experiments/ssr-plug.md](experiments/ssr-plug.md) ran the server build in one long-running Node process, without a pool.
+7. **Ash experiments on current versions.** They ran on Ash 3.33.3 and ash_phoenix 2.3.25; the pins are 3.42.1 and 2.3.27. The Ash part remains. The macro and type-checker part was repeated on Elixir 1.20.5 and LiveView 1.2.18 in [experiments/wire-and-macros.md](experiments/wire-and-macros.md).
 
 ## Decisions
 

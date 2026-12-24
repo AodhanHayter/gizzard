@@ -1,6 +1,8 @@
 # Gizzard core design
 
-> **Status: draft, pending the phase 0 spikes.** This is the merged result of a two-candidate design arena. The base is candidate 1. Grafts from candidate 2 and fixes from the independent judge are marked **[graft]**. The record, including the judge's dissent on the choice of base, is in [README.md](README.md). Sections 5 and 8 depend on spikes A to E in section 11 and may change with their results.
+> **Status: revised after phase 0.** Five throwaway spikes tested the mechanisms that this design rests on, and the text below describes what they support. **Verified in Chromium 151:** one attribute per prop (spike A), the stream mirror with a lock-aware observer (B), slots through `<.portal>` (C), and server rendering in a plug with awaited chunks (D). **Verified with the Elixir 1.20.5 compiler:** the macros and the native diagnostics (E). **Not verified:** Firefox and Safari, the parts running together as one runtime, forms and uploads, Ash on current versions, the Vite adapter and a Node pool. Section 11 gives each verdict and links to its record. The Rationale lists what is still assumed.
+>
+> This is the merged result of a two-candidate design arena. The base is candidate 1. Grafts from candidate 2 and fixes from the independent judge are marked **[graft]**. The record, including the judge's dissent on the choice of base, is in [README.md](README.md).
 
 Gizzard embeds SolidJS 2 components ("islands") in Phoenix LiveView.
 
@@ -16,7 +18,7 @@ Gizzard embeds SolidJS 2 components ("islands") in Phoenix LiveView.
 
 What remains for Gizzard is the declaration, the encoder, the island runtime and the tooling.
 
-**Evidence labels.** `[RUN]`: executed by the research. `[SRC]`: read in pinned source, by the research or for this document (LiveView 1.2.18). `NEEDS SPIKE`: assumed. Nothing new was executed for this document: an in-memory prototype of section 2 was stopped by this machine's command guard, so its claims are `[SRC]` at best.
+**Evidence labels.** `[RUN]`: executed by the research. `[RUN: spike X]`: executed in phase 0, spikes A to E. The browser spikes ran in Chromium 151. `[SRC]`: read in pinned source, by the research or for this document (LiveView 1.2.18). `NEEDS SPIKE`: assumed.
 
 **Citations.** `SYN` = `docs/research/README.md`, `HYD` = `experiments/hydration.md`, `LSJ`, `EL`, `CL`, `LV-V`, `LV-R`, `LV-S` = the `live_solidjs`, `elixir-landscape`, `client-landscape`, `live_vue`, `live_react`, `live_svelte` reports. `lv:` = `phoenix_live_view` 1.2.18, with JS files under `assets/js/phoenix_live_view/`.
 
@@ -96,7 +98,7 @@ export default function Cart(props: CartProps) {
 }
 ```
 
-The optimistic row comes back if the push rejects. Solid does this; Gizzard adds nothing (`CL §2.8`, `CL §8` item 2 `[RUN]`).
+The optimistic row comes back if the push rejects. Solid does this; Gizzard adds nothing (`CL §2.8`, `CL §8` item 2 `[RUN]`). Inside a locked `phx-change` form the order can differ (section 5.6).
 
 ### 1.3 Use it from HEEx
 
@@ -141,7 +143,7 @@ end
 
 There is no `socket={@socket}`, no component name in a string, no encoder to derive, and no hook to register. `on_remove="remove_item"` reads like `phx-click="remove_item"`. In a LiveComponent, add `phx-target={@myself}`.
 
-`push_cart/4` and `reply_cart/3` are generated. Their guards let the Elixir 1.20 type checker see mistakes (`EL §1.1` E2 `[RUN]` for one function; several clauses are `NEEDS SPIKE`).
+`push_cart/4` and `reply_cart/3` are generated. Their guards let the Elixir 1.20 type checker see mistakes, also with several clauses (`[RUN: spike E]` for `push_*`; `reply_*` was not run).
 
 ### 1.4 A form, with AshPhoenix
 
@@ -232,7 +234,7 @@ export const { hooks, ready, render } = defineIslands({
 
 `satisfies Island<CartProps>` makes `tsc` check `Cart.tsx` against the declaration even if its author never wrote `CartProps`.
 
-Names cross unchanged (`on_set_qty`, not `onSetQty`), so one search finds a prop on both sides.
+Names cross unchanged (`on_set_qty`, not `onSetQty`), so one search finds a prop on both sides. They must be lowercase, because the browser lowercases attribute names: `firstName` arrives as `firstname` (`[RUN: spike A]`). Gizzard refuses other names at compile time.
 
 ### 1.6 Setup, once
 
@@ -252,22 +254,28 @@ Server rendering is one line in the router: `plug Gizzard.SSR`.
 
 ### 1.7 When it goes wrong
 
-Every message says what was received, what was expected, and what to do. "Native" means LiveView, Elixir or TypeScript prints it because Gizzard emitted real `attr`s, functions and types. The native LiveView text follows the format strings in `lv:lib/phoenix_component/declarative.ex:1155-1345` and the output of E1 (`EL §2.1` `[RUN]`).
+Every message says what was received, what was expected, and what to do. "Native" means LiveView, Elixir or TypeScript prints it because Gizzard emitted real `attr`s, functions and types. The native LiveView and Elixir texts below are the compiler's own output from spike E, on Elixir 1.20.5 and LiveView 1.2.18, so their paths are the spike's test files.
 
-**Misspelt prop** (native, at compile time):
+**Misspelt prop** (native, at compile time). Two warnings, in either order:
 
 ```text
-warning: undefined attribute "itms" for component MyAppWeb.Islands.cart/1
-  lib/my_app_web/live/cart_live.ex:8: (file)
-warning: missing required attribute "items" for component MyAppWeb.Islands.cart/1
-  lib/my_app_web/live/cart_live.ex:8: (file)
+    warning: undefined attribute "itms" for component MyAppWeb.Islands.cart/1
+    │
+  7 │     <.cart itms={@items} on_remove="remove_item" />
+    │     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    │
+    └─ callsites/misspelt_prop.ex:7: (file)
+
+    warning: missing required attribute "items" for component MyAppWeb.Islands.cart/1
 ```
+
+Every native HEEx warning shows its source line and location in this way. The other examples give the first line only.
 
 **Wrong literal prop type** (native, at compile time):
 
 ```text
-warning: attribute "items" in component MyAppWeb.Islands.cart/1 must be a :list, got: "none"
-warning: attribute "currency" in component MyAppWeb.Islands.cart/1 must be one of ["EUR", "USD"], got: "GBP"
+    warning: attribute "items" in component MyAppWeb.Islands.cart/1 must be a :list, got: "none"
+    warning: attribute "currency" in component MyAppWeb.Islands.cart/1 must be one of ["EUR", "USD"], got: "GBP"
 ```
 
 **Wrong computed prop type** (Gizzard, at render). HEEx cannot see types of expressions (`EL §1.1` E3 `[RUN]`), so the encoder checks them:
@@ -282,10 +290,10 @@ warning: attribute "currency" in component MyAppWeb.Islands.cart/1 must be one o
 The type is declared at lib/my_app_web/islands.ex:8.
 ```
 
-**Unknown component** (native Elixir for the function, Gizzard for the file):
+**Unknown component** (native Elixir for the function, Gizzard for the file). The native error also points at the `end` of the calling function (`broken/undefined_component/case.ex:5:1: MyAppWeb.Crat.render/1`), not at the tag:
 
 ```text
-error: undefined function crat/1 (expected MyAppWeb.CartLive to define such a function or for them to be imported, but none are available)
+    error: undefined function crat/1 (expected MyAppWeb.Crat to define such a function or for it to be imported, but none are available)
 
 warning: solid :cart has no Solid component. Looked for assets/solid/Cart.tsx.
 Create it with `mix gizzard.gen.island cart`, or name another file: `solid :cart, from: "shop/Cart.tsx"`.
@@ -295,7 +303,7 @@ Create it with `mix gizzard.gen.island cart`, or name another file: `solid :cart
 **Unhandled event.** An event that the call site does not wire is a native compile warning, because `event` emits a required attribute:
 
 ```text
-warning: missing required attribute "on_remove" for component MyAppWeb.Islands.cart/1
+    warning: missing required attribute "on_remove" for component MyAppWeb.Islands.cart/1
 ```
 
 An event that is wired to a name nobody handles behaves as `phx-click` does. The LiveView crashes with a `FunctionClauseError` in `handle_event/3`, and `emit/3` (section 9.6) shows it in a test. An event the declaration does not know fails in `tsc`:
@@ -304,12 +312,24 @@ An event that is wired to a name nobody handles behaves as `phx-click` does. The
 assets/solid/Cart.tsx(18,17): error TS2551: Property 'on_remov' does not exist on type 'CartProps'. Did you mean 'on_remove'?
 ```
 
-**Wrong push payload** (native, from the 1.20 checker; format from E2):
+**Wrong push payload** (native, from the 1.20 checker). The expected types are numbered, one per `push`. A payload held in a variable also warns, and the message adds where the variable got its type. An unknown push name gives the same warning with `-:highlihgt-` marked. The compiler ends with the type of `socket` and the location, left out here:
 
 ```text
-warning: incompatible types given to MyAppWeb.Islands.push_cart/4:
-    given types:       dynamic(), binary(), :highlight, -%{id: integer()}-
-    but expected one of:  term(), binary(), :highlight, %{..., id: binary()}
+    warning: incompatible types given to MyAppWeb.Islands.push_cart/4:
+
+        MyAppWeb.Islands.push_cart(socket, "cart", :highlight, %{id: 1})
+
+    given types:
+
+        dynamic(), binary(), :highlight, -%{id: integer()}-
+
+    but expected one of:
+
+        #1
+        term(), binary(), :highlight, %{..., id: binary()}
+
+        #2
+        term(), binary(), :rename, %{..., id: binary(), item: %{..., name: binary(), qty: integer()}}
 ```
 
 **Unencodable struct.** Declared without a field list, at compile time:
@@ -337,6 +357,17 @@ Structs cross to the browser only when the declaration names their fields:
 ```
 
 The message prints the struct's module and never its contents, which may be secret.
+
+**Mistakes that stay silent at compile time.** The silence was run in spike E. The second column follows from the design, and only its last row was run:
+
+| Mistake | What happens instead |
+|---|---|
+| An extra key in a push payload. Map patterns are open | `to_plain!/3` sends only the declared fields |
+| A push payload whose type the checker does not know: `String.length(name)`, `socket.assigns.count`, event params | The guard refuses it when the push runs |
+| A missing required prop or event when the call has a spread, `{@props}`. LiveView documents this | The encoder gets `nil` and raises, because `nil` does not match a required type. A missing event is not reported |
+| A literal plain map given to a `{Mod, fields}` prop | `Gizzard.EncodeError` at render |
+
+A wrong type inside a payload with several fields does warn, but nothing marks the wrong field.
 
 ---
 
@@ -370,22 +401,27 @@ The Mix compiler uses `Mix.Task.Compiler.after_compiler(:elixir, ...)`, as LiveV
 def cart(assigns) do
   ~H"""
   <div id={"#{@id}-activity"} data-rows="activity" phx-update="stream" phx-hook="GizzardRows" hidden>
-    <i :for={{dom_id, row} <- @activity} id={dom_id} data-row={"#{Wire.encode!(row, ...)}"}></i>
+    <i :for={{dom_id, row} <- assigns[:activity]} id={dom_id} data-row={"#{Wire.encode!(row, ...)}"}></i>
   </div>
   <solid-island id={@id} class={@class} phx-hook="Gizzard" phx-update="ignore" phx-target={assigns[:"phx-target"]}
     data-name="cart" data-class={@class} data-target={assigns[:"phx-target"]}
-    data-p-items={"#{Wire.encode!(@items, ...)}"} data-p-currency={"#{Wire.encode!(@currency, ...)}"}
-    data-e-remove={@on_remove} data-e-set_qty={@on_set_qty}
+    data-p-items={"#{Wire.encode!(assigns[:items], ...)}"} data-p-currency={"#{Wire.encode!(assigns[:currency], ...)}"}
+    data-e-remove={assigns[:on_remove]} data-e-set_qty={assigns[:on_set_qty]}
     data-s-footer={@footer != []}><div data-root></div></solid-island>
   <.portal :if={@footer != []} id={"#{@id}-footer"} target={"[id='#{@id}']"}>{render_slot(@footer)}</.portal>
   """
 end
 ```
 
-- Each interpolated attribute compiles to its own dynamic part (`lv:tag_engine/compiler.ex`, `handle_tag_expr_attrs`; `lv:html_engine.ex:124-150` `[SRC]`), and the engine skips a part whose assigns did not change. `Wire.encode!` therefore runs only for changed props.
-- `Gizzard.attr/3` lowers rich types to the nearest native one: `{:list, _}` to `:list`, a shape to `:map`, `{Mod, _}` to `Mod`. LiveView rejects unknown types itself, so lowering is required (`EL §2.1`).
-- The quoted `def` must resolve to LiveView's `def`, not `Kernel`'s (`EL §2.1`, trap found in E1).
-- An `@on_definition` callback clears the accumulated types, so ordinary function components may sit in the same module.
+- Each interpolated attribute compiles to its own dynamic part (`lv:tag_engine/compiler.ex`, `handle_tag_expr_attrs`; `lv:html_engine.ex:124-150` `[SRC]`), and the engine skips a part whose assigns did not change. Changing one prop ran `Wire.encode!` once and sent that attribute alone (`[RUN: spike A]`). Section 5.2 lists the two exceptions.
+- Props and events are read with `assigns[:name]`, not `@name`. An attr with neither `required` nor `default` has no key in `assigns`, and LiveView refuses a generated `default: nil` beside `values:` (`[RUN: spike E]`).
+- `Gizzard.attr/3` lowers rich types to native ones, because LiveView rejects unknown types (`EL §2.1`): `{:list, t}` to `:list`, a shape to `:map`, `{Mod, fields}` to `:map`, `{:nullable, t}` to `:any` (`[RUN: spike E]`).
+  - `{Mod, fields}` does not become `Mod`. For a required struct LiveView puts a pattern in the function head, so a wrong value would raise `FunctionClauseError` before `Gizzard.EncodeError` can explain it. Cost: a literal plain map no longer warns.
+  - `{:nullable, t}` does not become `t`, because a correct `note={nil}` would then warn.
+- `solid` reads the declaration when the module body runs, not when the macro expands. Otherwise types held in module attributes, such as `@line_item`, are lost.
+- `push_*` has no catch-all clause. With one, the type checks would go silent (inferred, not run).
+- The quoted `def` must resolve to LiveView's `def`, not `Kernel`'s, so the module that defines `solid` needs `use Phoenix.Component` itself (`[RUN: spike E]`).
+- An `@on_definition` callback clears the accumulated types, so ordinary function components may sit in the same module and keep their own warnings (`[RUN: spike E]`).
 
 ### 2.3 How the two sides stay in sync
 
@@ -409,7 +445,7 @@ CI is `mix compile --warnings-as-errors && mix test && npm --prefix assets exec 
 | API | Contract | Status |
 |---|---|---|
 | `use Gizzard` | `use Phoenix.Component`, with Gizzard's `attr`, plus `event`, `push`, `solid` | core |
-| `attr name, type, opts` | As `Phoenix.Component.attr/3`, with the types in 3.2 and `key:` for the list identity field (default `:id`) | core |
+| `attr name, type, opts` | As `Phoenix.Component.attr/3`, with the types in 3.2 and `key:` for the list identity field (default `:id`). Prop, event and slot names must be lowercase | core |
 | `slot name, opts` | `Phoenix.Component.slot/2`, unchanged. The default slot is `:inner_block` and arrives as `props.children` | core |
 | `event name, shape, opts` | Adds the required attribute `on_<name>`, whose value is an event name. `reply: shape` types the reply. `required: false` makes it optional | core |
 | `push name, shape` | Adds a clause to `push_<island>/4` | core |
@@ -417,7 +453,7 @@ CI is `mix compile --warnings-as-errors && mix test && npm --prefix assets exec 
 | `push_<island>(socket, id, name, payload)` | Generated. Encodes, then sends to the one island with that DOM id. Returns the socket | core |
 | `reply_<island>(socket, event, payload)` | Generated. Returns `{:reply, encoded, socket}` | core |
 | `Gizzard.Type` | Behaviour for custom scalars: `encode/1` and `typescript/0`. Example: a money type | core |
-| `Gizzard.SSR` | Plug. Fills islands in HTML responses. Option: `nonce:`, the conn assign that holds the CSP nonce | core |
+| `Gizzard.SSR` | Plug. Fills islands in HTML responses. Option: `nonce:`, the conn assign that holds the CSP nonce. Needs `lazy_html`, which Gizzard depends on itself | core |
 | `Gizzard.SSR.Adapter` | Behaviour: `child_spec/1`, `render/2` | core |
 | `Gizzard.SSR.Vite`, `Gizzard.SSR.Node` | Dev and production adapters | core |
 | `Gizzard.Info.islands(app)` | Every declaration, as plain structs | core |
@@ -448,7 +484,7 @@ Attributes every island accepts: `id` (default: the island's name), `class`, `ss
 | `:map`, `:list`, `:any` | plain JSON values. Structs raise | `Record<string, unknown>`, `unknown[]`, `unknown` |
 | a module implementing `Gizzard.Type` | what it says | what it says |
 
-An attribute with neither `required` nor `default` is `T | null`. It is always `null` and never `undefined`, so a rejoin cannot change its meaning (the `LV-S §5.7` bug).
+An attribute with neither `required` nor `default` is `T | null`. It is always `null` and never `undefined`, so a rejoin cannot change its meaning (the `LV-S §5.7` bug). A call site that passes `nil` explicitly needs `{:nullable, t}`, because LiveView warns when a typed attr gets a literal `nil`.
 
 ### 3.3 Mix tasks and configuration
 
@@ -483,7 +519,7 @@ There is no key for paths, diffing, debug logging or default SSR per island.
 
 `gizzard/vite` exports one plugin, `gizzard()`, with **no options**. It applies `@solidjs/vite-plugin` with `ssr: true`, dedupes `solid-js`, bundles dependencies into the server build, and serves dev SSR. `gizzard/css` is one small stylesheet.
 
-`gizzard` resolves to a server build under the `node` export condition. There `useLive` is inert and `defineIslands` returns a working `render`. `solid-js` and `@solidjs/web` are peer dependencies. The Hex package ships compiled JS with `.d.ts` files, because raw source broke users' `tsc` and Node's loader (`LSJ §5`).
+`gizzard` resolves to a server build under the `node` export condition. There `useLive` is inert and `defineIslands` returns a working `render`. The server build reports a rendered outer error fallback as a failure, and it needs Vite's client manifest, without which Solid's `lazy` throws (section 8). `solid-js` and `@solidjs/web` are peer dependencies. The Hex package ships compiled JS with `.d.ts` files, because raw source broke users' `tsc` and Node's loader (`LSJ §5`).
 
 ---
 
@@ -500,10 +536,10 @@ There is no key for paths, diffing, debug logging or default SSR per island.
 | `Gizzard.Wire.Ash`, `.Form` | Ash values; `FormData` walk | none | `Gizzard.Wire` |
 | `Gizzard.TypeScript` | Declarations to `gizzard.gen.ts` | The generated file | `compile.gizzard`, `gizzard.types` |
 | `Gizzard.SSR` | Find islands in HTML, call the adapter, splice the result | none | The user's router |
-| `Gizzard.SSR.Node` / `.Vite` | Run the server bundle | Node pool / none | `Gizzard.SSR` |
+| `Gizzard.SSR.Node` / `.Vite` | Run the server bundle | Node pool, restart backoff / none | `Gizzard.SSR` |
 | `Gizzard.Info`, `Gizzard.Test` | Introspection, test helpers | none | Users, agents, tests |
-| JS `island.ts` | One island: start, sync, stop | The Solid root, the store, last-seen raw attributes | `element.ts`, `hooks.ts` |
-| JS `element.ts` | `<solid-island>` lifecycle | none | The browser |
+| JS `island.ts` | One island: start, sync, stop, place slots, watch stream holders | The Solid root, the store, last-seen raw attributes, which slots are present | `element.ts`, `hooks.ts` |
+| JS `element.ts` | `<solid-island>` and `<gz-slot>` lifecycle | One flag: the hydration pass is open | The browser |
 | JS `hooks.ts` | `Gizzard` and `GizzardRows` hooks | none | LiveView |
 | JS `form.ts`, `upload.ts` | Form and upload primitives | Form drafts | User components |
 | JS `server.ts` | `render(batch)` | none | The adapters |
@@ -514,14 +550,14 @@ There is no key for paths, diffing, debug logging or default SSR per island.
 |---|---|---|
 | Prop values | The LiveView's assigns | |
 | **Last-sent props** | **LiveView's change tracking** | Gizzard keeps nothing on the server: no process dictionary, no LiveComponent |
-| **Payload version** | **Nobody. There is none** | Attributes are state, not deltas (section 5.3) |
+| **Payload version** | **Nobody. There is none** | Attributes are state, not deltas. Spike A found no case where a version helps (section 5.3) |
 | Island store | `island.ts`, one per host element | Written only by `sync()` |
-| Solid root | `island.ts` | Created in `connectedCallback`, disposed in `disconnectedCallback` |
+| Solid root | `island.ts` | Created in the synchronous hydration pass, or in a microtask for a client render. Disposed after `disconnectedCallback` |
 | LiveView hook | LiveView | Lends the island `pushEvent`. `island.ts` holds a reference between `mounted` and `destroyed` |
 | Component registry | `gizzard.gen.ts` | Generated; both bundles import it |
 | SSR runtime | The configured adapter | |
 | Stream rows | The hidden `phx-update="stream"` element, owned by LiveView | The store holds a copy that can always be rebuilt |
-| Slot DOM | LiveView, through `<.portal>` | Solid only places the node |
+| Slot DOM | LiveView, through `<.portal>` | Solid places `<gz-slot>`. The runtime moves LiveView's wrapper node in and out of it |
 | Form params, errors, validity | The server's form | |
 | Text being typed | `createForm`'s draft store | Until the server's value replaces it (section 7.5) |
 | The `<form>` element, file inputs, hidden inputs | LiveView | |
@@ -565,15 +601,34 @@ The holder comes before the host, so its rows exist when the host's `connectedCa
 ### 5.2 How an update travels
 
 1. An assign changes. LiveView re-renders only the attributes that read it.
-2. The diff carries those attributes. Changing `currency` does not resend `items`.
+2. The diff carries those attributes. Changing `currency` does not resend `items`: beside a list of 1,000 rows, the frame was 63 bytes (`[RUN: spike A]`, UTF-8 length of the WebSocket frame).
 3. LiveView patches `data-*` on the ignored host and leaves its children alone (`lv:dom_patch.ts`, ignored branch), then calls the hook's `updated()`.
 4. `sync()` compares each raw attribute with the last raw string, parses the changed ones, writes them all in one store update, and calls `flush()`.
+
+Two call styles send more than the change. They cost bytes and never correctness (`[RUN: spike A]`):
+
+- **A spread resends every prop.** With `{@props}` or `{assigns}`, LiveView turns change tracking off for the whole call. One scalar change sent all 7 props: 698 bytes with 3 rows.
+- **A computed prop is resent when its source changes, even if its result is the same.** A change to a row that `Enum.filter(@items, ...)` drops still sent the filtered list. Compute an expensive list in an assign instead, because `assign/3` compares values. Assigning the same rows again, as new terms, sent no frame.
 
 `__changed__` is used only by LiveView, as a yes/no signal. For `items={Enum.filter(@items, & &1.open)}` it holds the wrong old value (`SYN` finding 2). Gizzard never reads it, so it cannot build a wrong patch from it.
 
 ### 5.3 Why attributes, and why there is no version
 
-A delta must arrive exactly once and in order. LiveView does not promise that for attributes: while a parent form is locked, two patches become one, and live_svelte's client showed `a b c e` for `a b c d e` (`LV-S §5.3` `[RUN]`). A version number would detect that loss. Sending state removes it: the last value is the right value, however many were skipped.
+A delta must arrive exactly once and in order. LiveView does not promise that for attributes: while a parent form is locked, two patches become one, and live_svelte's client showed `a b c e` for `a b c d e` (`LV-S §5.3` `[RUN]`; seen again in a browser in spike A). A version number would detect that loss. Sending state removes it: the last value is the right value, however many were skipped.
+
+**The wire has no version, and the evidence is measured.** Spike A ran this wire beside candidate 2's: one attribute that holds a versioned snapshot, assembled from encoded cells kept in an internal LiveComponent. A third wire, a full snapshot with no version, was the control.
+
+| `[RUN: spike A]` | This design | Candidate 2 | Snapshot, no version |
+|---|---|---|---|
+| Client equal to server in 11 lock, rejoin and crash scenarios | 11 | 11 | 11 |
+| Wrong results in 1,200 random strict comparisons and 120 rounds under a lock | 0 | 0 | 0 |
+| Frame for one scalar, 1,000-row list beside it | 63 bytes | 110 bytes | 143,721 bytes |
+| Frame for one field of one row in that list | 143,458 bytes | 143,504 bytes | 143,717 bytes |
+| Frame for one scalar with `{@props}`, 3 rows | 698 bytes | 122 bytes | 809 bytes |
+| Encoder runs for one scalar change, 7 props | 1 | 7 | 7 |
+| Off-heap binary per LiveView, 1,000 rows | 7 bytes | 73,421 bytes | 7 bytes |
+
+The version number never changed an outcome: the snapshot without one passed every check that candidate 2 passed. Candidate 2 sends less for spreads and unchanged computed props, but it keeps each island's encoded props on the server, 7.3 MB for 100 sessions. The 1,000-row frames are medians of 10. Memory is the median of 500 processes after forced garbage collection. A planted delta wire lost data in all 5 scenarios that only lock the form, so the check can fail.
 
 | Transport | Rejected because |
 |---|---|
@@ -586,22 +641,46 @@ A delta must arrive exactly once and in order. LiveView does not promise that fo
 
 | Failure | What happens |
 |---|---|
-| An update is skipped or coalesced | The next attribute value is complete. Nothing to repair |
+| An update is skipped or coalesced | The next attribute value is complete. Nothing to repair (`[RUN: spike A]`) |
 | Out of order | Not possible within one LiveView: one channel, applied in order |
-| Disconnect, rejoin, server crash | LiveView re-renders in full. `sync()` applies what differs. Local Solid state stays (`HYD`). `useLive().connected()` tells the component |
+| A parent `phx-change` form is locked | The island shows no new props or rows until the acknowledgement, then catches up. Streams have a further limit (section 5.5). Slot content is not held back (section 5.7). A lock that the island's own push takes does not hold back its props (`[RUN: spikes A, B, C]`) |
+| Disconnect, rejoin, server crash | LiveView re-renders in full. `sync()` applies what differs (`[RUN: spike A]`). Local Solid state stays (`HYD`). `useLive().connected()` tells the component |
 | The connected render differs from the dead render | The island hydrated from the dead attributes. `mounted()` calls `sync()`, which applies the rest |
 | `sync()` runs twice, or for no reason | A no-op. It is idempotent, so every hook callback may call it |
 | Malformed JSON | Cannot come from `Wire`. The island logs the error and keeps its last good value |
 
-**Remaining cost: size.** A changed list is resent whole, and HTML escaping makes JSON about 1.8 times larger (`LV-S §5.2` `[RUN]`: 12,086 bytes became 22,096). For a large list the answer is a stream, which sends one row. If that proves too little, the later `rows: true` option renders an ordinary list as a keyed `:for` of the same hidden rows. LiveView then diffs per row (`lv:diff.ex process_keyed` `[SRC]`), and the client reads it as it reads streams. The core needs no change for this.
+**Remaining cost: size.** A changed list is resent whole. For 1,000 rows, one changed field sent a frame of 143,458 bytes. HTML escaping makes the JSON 1.95 times larger (73,404 bytes before it). Raw deflate brought the same frame to 6,461 bytes, so `compress: true` on the socket should help, but the rows were repetitive and a compressed socket was not run (`[RUN: spike A]`). For a large list the answer is a stream, which sends one row. If that proves too little, the later `rows: true` option renders an ordinary list as a keyed `:for` of the same hidden rows. LiveView then diffs per row (`lv:diff.ex process_keyed` `[SRC]`), and the client reads it as it reads streams. The core needs no change for this.
 
 ### 5.5 Streams
 
-The holder is a normal LiveView stream container, so `at`, `limit`, `update_only`, `reset`, delete and rejoin are LiveView's own code acting on real elements (`lv:dom_patch.ts` `addChild`, `isJoinPatch`). The four libraries read `%LiveStream{}`'s private fields instead (`EL §2.6`). Gizzard reads none.
+The holder is a normal LiveView stream container, so `at`, `limit`, `update_only`, `reset`, delete and rejoin are LiveView's own code acting on real elements (`lv:dom_patch.ts` `addChild`, `isJoinPatch`). The four libraries read `%LiveStream{}`'s private fields instead (`EL §2.6`). Gizzard reads none. With the observer described below, the island equalled a native stream rendered beside it after every step outside a lock (`[RUN: spike B]`).
 
-`GizzardRows.updated()` calls the island's `sync()`, which walks the holder's children. Each child's parsed row is cached against its element and raw string, so only changed rows are parsed. Rows carry `__dom_id` and are keyed by it.
+`sync()` walks the holder's children. Each child's parsed row is cached against its element and raw string, so only changed rows are parsed. Rows carry `__dom_id` and are keyed by it.
 
-`sync()` always reads the attributes and every holder together. All hook callbacks run after the whole patch, so the first call applies everything and later calls find nothing. A prop and a stream that change together cannot tear.
+`GizzardRows.updated()` calls `sync()`, but that is not enough. LiveView removes stream rows before it compares elements, and then skips the hook when the old and new containers are equal (`lv:dom_patch.ts:500-512`, `lv:view.ts:669`). Two empty containers are equal, so `reset: []` left the old rows on the island. A `MutationObserver` on each holder closes the gap:
+
+```ts
+#watchRows(holder: HTMLElement) { // sync() calls this each time, so a replaced holder is picked up
+  if (this.#observers.has(holder)) return;
+  const observer = new MutationObserver(() => {
+    const lock = holder.closest("[data-phx-ref-lock]");
+    if (lock) observer.observe(lock, { attributeFilter: ["data-phx-ref-lock"] }); // wait for the unlock
+    else this.sync();
+  });
+  observer.observe(holder, { childList: true, subtree: true, attributeFilter: ["data-row"] });
+  this.#observers.set(holder, observer);
+}
+```
+
+The observer must wait for the unlock. LiveView applies deletes and resets to the live document even under a lock. An observer that did not wait committed states that the server never had, and rows lost their local state (`[RUN: spike B]`).
+
+`sync()` always reads the attributes and every holder together. All hook callbacks run after the whole patch, so the first call applies everything and later calls find nothing. A prop and a stream that change together never tore, also while the island's own push was unanswered (`[RUN: spike B]`).
+
+**A stream inside a locked form can end up wrong, and the cause is a LiveView defect.** After the acknowledgement, LiveView's own native stream differed from what the server intended in 5 of 11 lock cases, and the mirror copies it. One insert with `at: 0` during one keystroke is enough to misplace a row for good. The unlock patch has no stream data, so new rows are appended whatever `at` said, and deleted rows can return (`lv:view.ts:1629`, `lv:dom_patch.ts:209-212`, `:502-507` `[SRC]`). It has not been reported upstream yet.
+
+**Workaround.** Keep the holder out of the form: render it through `<.portal>` to a target that is inside the LiveView but outside the form. Rows were then right in every lock and rejoin case. The caveat is that rows run ahead of props while the form is locked. The target must not be `body`, where a rejoin leaves old rows behind; `[data-phx-main]` works, but only for the main LiveView. Gizzard does not do this by default.
+
+**Cost.** One insert at the start of 1,000 rows took 3.9 ms from frame to finished DOM, against 1.6 ms for a native stream. At 10,000 rows it took 19.6 ms against 6.2 ms (`[RUN: spike B]`, production bundle, Apple M4 Max, medians over 7 page loads with 5 inserts each).
 
 As with native streams, row ids are DOM ids, so one stream can feed only one island on a page.
 
@@ -609,10 +688,12 @@ As with native streams, row ids are DOM ids, so one stream can feed only one isl
 
 | Direction | Path |
 |---|---|
-| `props.on_remove(payload)` | `hook.pushEvent(event, payload)`, or `pushEventTo(target, ...)` if `data-target` is set. Resolves with the reply, after LiveView has applied the diff (`CL §4.2`). Rejects on disconnect, timeout or error. **[graft]** `pushEventTo` resolves with an array of settled results, not a reply, so the runtime requires exactly one fulfilled result and rejects otherwise |
+| `props.on_remove(payload)` | `hook.pushEvent(event, payload)`, or `pushEventTo(target, ...)` if `data-target` is set. Resolves with the reply, after LiveView has applied the diff (`CL §4.2`), except under a locked parent form (below). Rejects on disconnect, timeout or error. **[graft]** `pushEventTo` resolves with an array of settled results, not a reply, so the runtime requires exactly one fulfilled result and rejects otherwise |
 | Called before the join | Waits for the hook, then pushes. Rejects if the island is removed first |
 | `push_cart(socket, "cart", :highlight, payload)` | `push_event(socket, "gz:cart", %{name: "highlight", payload: encoded})`. `push_event` reaches every hook, so the DOM id scopes it |
 | A push before the component's chunk loads | Queued on the island, delivered after its first render |
+
+**Under a locked parent form, events overtake props** (`[RUN: spike A]`). LiveView applies the patch to a hidden copy of the form, but it delivers replies and `push_event` at once. So `await props.on_remove()` can resolve while `items` still holds the removed row, and a push can name a row that the island does not have yet. The props follow at the acknowledgement. An optimistic row would therefore come back until the unlock (`NEEDS SPIKE`: inferred, no optimistic store was run). The core documents this behaviour and does not delay promises or pushes. The remedy is to keep an island that pushes out of a `phx-change` form.
 
 The event name is read when the callback runs, so changing `on_remove` between renders works (live_vue ignores it, `LV-V §7.1` D).
 
@@ -624,13 +705,17 @@ The event name is read when the callback runs, so changing `on_remove` between r
 
 A `JS`-typed attr runs through the hook's public `js().exec()`. It takes no payload. An event goes to the server; a `JS` attr acts on the page.
 
-A slot is a `<.portal>` that targets the host. LiveView teleports the content into the host and patches it there. On later patches it moves the node back only if the target does not *contain* it (`lv:dom_patch.ts teleport` `[SRC]`), so Solid may place the node anywhere inside the island. Hooks, LiveComponents, `phx-click` and nested islands inside a slot are therefore ordinary LiveView DOM.
+A slot is a `<.portal>` that targets the host. LiveView teleports the content into the host and patches it there. On later patches it moves the node back only if the target does not *contain* it (`lv:dom_patch.ts:904-910`), so Solid may place the node anywhere inside the island. Hooks, LiveComponents, `phx-click` and nested islands inside a slot are therefore ordinary LiveView DOM. All of them kept the same nodes, and a hook mounted once, across hydration, the join, updates, a Solid `<Show>`, reorders, a rejoin and a crash (`[RUN: spike C]`).
 
-- `props.footer` returns one stable `<gz-slot>` element that adopts the teleported node. An unplaced slot waits in a hidden element inside the host.
+- `props.footer` returns one stable `<gz-slot>` element, which belongs to Solid. The runtime never moves it. Parking it failed: Solid builds new DOM detached, so the callback took the element out of the tree that Solid was building.
+- The runtime moves only LiveView's wrapper node, `_lv_portal_wrap_<id>`: into `<gz-slot>` when that element connects, and into a hidden element inside the host when it disconnects. The second move happens inside `disconnectedCallback`, so LiveView never sees the node detached.
+- This parking is required. LiveView finds the node with `getElementById`, which cannot see a detached node, so an update to a hidden slot would create a second copy.
 - Before the join there is no teleport. The runtime clones the template's content into `<gz-slot>` with the same id. LiveView finds that id and adopts the node.
 - A slot can appear in one place only. Rendering it twice logs an error that says so.
 
-`NEEDS SPIKE`: the whole slot path in a browser, including hydration. **Fallback:** a `data-s-footer` attribute holding UTF-8 HTML, written with `innerHTML` when it changes. That matches live_solidjs's intended behaviour without its encoding and update bugs, but hooks inside slots would not work.
+**Slots differ from props** (`[RUN: spike C]`). A slot ignores a locked form: its content updates at once, while props wait for the acknowledgement. When a slot is added after the page has loaded, its hooks run `mounted()` before the content reaches its final place. The next patch clears typed text in an unfocused slot input, as in any LiveView input. A focused input keeps its text, caret and focus.
+
+**The fallback was tested and is not needed.** A `data-s-footer` attribute holding UTF-8 HTML, written with `innerHTML`, works for static content only. A hook in it mounts once, at the join, and never updates. Any change replaces every node in the slot, which loses the hook, focus and typed text. A LiveComponent in it crashes the page.
 
 ---
 
@@ -708,12 +793,38 @@ Errors are sent only when `Phoenix.Component.used_input?/1` is true, as Phoenix'
 `defineIslands` runs when the bundle loads:
 
 1. Find every `solid-island[ssr]` on the page and import those components' chunks.
-2. Call `customElements.define("solid-island", ...)`. The browser upgrades all hosts at once, in document order. Hosts with `ssr` hydrate in that single synchronous pass, which Solid needs (`HYD`; `CL §2.7`).
+2. Open the hydration pass and call `customElements.define("solid-island", ...)`. The browser upgrades all hosts at once, in document order. Hosts with `ssr` hydrate in that single synchronous pass, which Solid needs (`HYD`; `CL §2.7`). Then close the pass.
 3. Resolve `ready`. The app then calls `liveSocket.connect()`.
 
-`ready` never rejects. A chunk that fails or takes over 5 seconds logs an error, and that island is client-rendered when it can be. A page with no server-rendered islands resolves at once, so it never delays the socket. Islands added later (`:if`, live navigation) load their chunk and `render`.
+```ts
+let passOpen = false; // true only while define() upgrades the hosts already on the page
 
-**[graft]** An island that misses the hydration pass must not hydrate late, because a late `hydrate()` silently becomes a client render over stale HTML (`HYD`). The runtime removes its `ssr` marker and clears its server HTML before it calls `render`. The application entry calls `liveSocket.connect()` in a `finally` block, so no startup error can stop the socket.
+class SolidIsland extends HTMLElement {
+  runtime?: IslandRuntime;
+  connectedCallback() {
+    if (this.runtime) return; // moved, not added
+    const def = loaded.get(this.dataset.name!);
+    if (def && passOpen && this.hasAttribute("ssr")) return begin(this, def, "hydrate");
+    load(this.dataset.name!).then( // a promise callback, so a client render never starts inside another island's effect
+      (def) => { if (this.isConnected && !this.runtime) begin(this, def, "render"); },
+      (error) => report(this, error), // the server HTML stays readable
+    );
+  }
+}
+
+passOpen = Boolean(window._$HY); // false when the hydration script did not run, for example under a CSP
+customElements.define("solid-island", SolidIsland);
+passOpen = false;
+```
+
+**A client-rendered island starts in a microtask, and hydration stays synchronous.** When another island's effects connect the element, Solid's development build refuses a new root inside the effect (`PRIMITIVE_IN_EFFECT_CALLBACK`) and the island stays empty. For the same reason, code that custom element callbacks can reach must not read the Solid store (`[RUN: spike C]`).
+
+**[graft]** An island that misses the hydration pass must not hydrate late, because a late `hydrate()` silently becomes a client render over stale HTML (`HYD`). The runtime clears its server HTML in the same task as `render`, and not before, so the user keeps readable content until then. A late chunk behaved this way (`[RUN: spike D]`). The application entry calls `liveSocket.connect()` in a `finally` block, so no startup error can stop the socket.
+
+`ready` never rejects. It waits at most 5 seconds for a chunk, then logs an error. A page with no server-rendered islands resolves at once, so it never delays the socket. Islands added later (`:if`, live navigation) load their chunk and `render`.
+
+- **Preload links are required.** `Gizzard.SSR` adds one `modulepreload` link per island chunk. On Fast 4G the wait for chunks was 176 ms without the links and 3 ms with them (`[RUN: spike D]`, Chrome's throttling preset, production bundle, medians of 5 loads). One chunk that hangs still delays `connect()` for the full 5 seconds (5,037 ms measured).
+- **A failed chunk leaves its island inert until the page is reloaded.** Its server HTML stays readable, but it does not respond or follow server updates. The other islands work. Chromium does not request a failed module again: a second `import()` of the same URL fails at once. A changed URL (`?retry=1`) loaded (`[RUN: spike D]`). `NEEDS SPIKE`: one retry with a changed URL inside the runtime, and what Firefox and Safari do.
 
 Code splitting is the default, because the registry holds dynamic imports. Vite hashes the files and `phx.digest` must not touch them, or the app loads twice (`LV-R §5.12`, seen live). No buffering is needed while a chunk loads: the island reads its attributes when it starts, and they are current.
 
@@ -722,48 +833,60 @@ Code splitting is the default, because the registry holds dynamic imports. Vite 
 ```ts
 export class IslandRuntime {
   #raw = new Map<string, string>(); // last-seen attribute strings
-  #store = createStore<Record<string, unknown>>({});
+  #observers = new Map<HTMLElement, MutationObserver>(); // one per stream holder
+  #store: ReturnType<typeof createStore<Record<string, unknown>>>;
   #dispose?: () => void;
   hook?: ViewHook;
 
-  constructor(readonly host: HTMLElement, readonly def: LoadedIsland) {}
+  constructor(readonly host: HTMLElement, readonly def: LoadedIsland) {
+    // Created with its props, never empty. Before connect() these are the dead render's props.
+    this.#store = createStore(Object.fromEntries(this.#readChanged()));
+  }
 
   get props() { return this.#store[0]; }
 
-  start() {
-    this.sync(); // before connect() these are the dead render's props
+  start(how: "hydrate" | "render") { // in the same task as the constructor
     const root = this.host.querySelector<HTMLElement>(":scope > [data-root]")!;
     const options = { renderId: this.host.id, onError: (e: unknown) => report(this.host, e) };
     const tree = () => IslandTree({ runtime: this }); // shared with the server build
-    this.#dispose = this.host.hasAttribute("ssr")
-      ? hydrate(tree, root, options)
-      : render(tree, root, undefined, options);
+    if (how === "render") root.replaceChildren(); // never render over server HTML
+    this.#dispose = how === "hydrate" ? hydrate(tree, root, options) : render(tree, root, undefined, options);
     this.host.removeAttribute("ssr");
+    this.#attach();
   }
 
   sync() {
     const changed = this.#readChanged(); // Map<prop, value>: attributes and stream holders
-    if (changed.size === 0) return;
-    const [, setProps] = this.#store;
-    setProps((draft) => {
-      for (const [name, next] of changed) {
-        const key = this.def.keys?.[name] ?? "id";
-        if (canReconcile(draft[name], next, key)) reconcile(next, key)(draft[name]);
-        else draft[name] = next;
-      }
-    });
-    flush(); // one island's async work must not hold back the next island
+    if (changed.size > 0) {
+      const [, setProps] = this.#store;
+      setProps((draft) => {
+        for (const [name, next] of changed) {
+          const key = this.def.keys?.[name] ?? "id";
+          if (canReconcile(draft[name], next, key)) reconcile(next, key)(draft[name]);
+          else draft[name] = next;
+        }
+      });
+      flush(); // one island's async work must not hold back the next island
+    }
+    this.#attach();
   }
 
-  stop() { this.#dispose?.(); }
+  #attach() { // idempotent: a slot (5.7) or a holder (5.5) can appear with any patch
+    this.placeSlots();
+    for (const holder of this.#holders()) this.#watchRows(holder);
+  }
+
+  stop() { this.#observers.forEach((observer) => observer.disconnect()); this.#dispose?.(); }
 }
 ```
 
+- **The store is created with its props.** When an earlier island on the page waits for async data or `lazy`, Solid holds store writes. An island whose store was created empty and then written hydrated from the empty store, and its list showed `item 1,2,3,1,2,3`. The production bundle printed nothing. The old order damaged 12 of 52 combinations, and this one damaged none (`[RUN: spike D]`).
 - **One store per island, reconciled per prop.** `reconcile` with a key does the same DOM work as patches (`CL §3.1` `[RUN]`). It is never applied to the props root, where a changed prop named `id` throws (`CL §2.2` `[RUN]`).
 - `canReconcile` is true for two arrays, or for two objects with the same key value. When `user` changes from id 1 to id 2, the object is replaced, which avoids the same throw one level down.
 - In development, a list of objects without its key field logs a warning that names the prop and `key:`.
+- `NEEDS SPIKE`: this class as a whole. Spikes A to D each ran a part of it with their own runtime. The listing omits `#readChanged`, `#holders`, `placeSlots` and `park`.
 
-`IslandTree` provides the live context, `<Errored>` and `<Loading>` around the component.
+`IslandTree` provides the live context, `<Errored>` and `<Loading>` around the component. Both builds use it, so the owner trees match. On the server it also reports when its own error fallback rendered (section 8).
 
 ### 7.3 Isolation
 
@@ -801,6 +924,8 @@ The Solid inputs join it with the standard `form="order_form-form"` attribute, w
 
 **Lists are server-owned.** `add`, `remove` and `move` send the params that Phoenix developers already configure (`lines_sort` and `lines_drop` for Ecto; `_add_lines`, `_drop_lines` and `_sort_lines` for Ash), and the new rows come back in the form prop. This costs one round trip per operation, as `inputs_for` does, and row indexes can never disagree with the server.
 
+The companion form stands beside the island, never around it, because an island inside a locked form shows nothing new until the acknowledgement (section 5.4). That limit also applies to an island inside an application's own `phx-change` form.
+
 `NEEDS SPIKE`: external controls inside an ignored element, Enter to submit, recovery, and the Ash list params. **Fallback:** Solid renders the `<form>`, and Gizzard triggers recovery itself.
 
 ### 7.6 Everything else
@@ -820,16 +945,18 @@ The Solid inputs join it with the standard `form="order_form-form"` attribute, w
 
 ## 8. Server rendering
 
-**SSR is a Plug.** `Gizzard.SSR` registers a `before_send` callback, finds the islands in the finished HTML, renders them in one batch and puts the result back. Phoenix's own live reloader edits responses the same way (`phoenix_live_reload` `before_send_inject_reloader` `[SRC]`).
+**SSR is a Plug.** `Gizzard.SSR` registers a `before_send` callback, finds the islands in the finished HTML, renders them in one batch and puts the result back. Phoenix's own live reloader edits responses the same way (`phoenix_live_reload` `before_send_inject_reloader` `[SRC]`). The 13 hydration scenarios gave the same results through the plug as in `HYD`, in the development and the production bundle, 30 rows of 30 (`[RUN: spike D]`).
 
 ```elixir
 def call(conn, opts) do
   register_before_send(conn, fn conn ->
     with adapter when adapter != nil <- Application.get_env(:gizzard, :ssr),
-         true <- html?(conn) and conn.resp_body != nil,
+         true <- html?(conn) and conn.resp_body != nil and get_resp_header(conn, "content-encoding") == [],
          body = IO.iodata_to_binary(conn.resp_body),
-         [_ | _] = islands <- Gizzard.SSR.Page.islands(body) do
-      %{conn | resp_body: Gizzard.SSR.Page.fill(body, render(adapter, islands), opts)}
+         [_ | _] = hosts <- Gizzard.SSR.Page.hosts(body),
+         {:ok, rendered} <- render(adapter, hosts, opts) do
+      # A content-length set earlier describes the old body.
+      %{conn | resp_body: Gizzard.SSR.Page.fill(body, hosts, rendered)} |> delete_resp_header("content-length")
     else
       _ -> conn
     end
@@ -848,18 +975,45 @@ What this position gives, by construction:
 | Dead views, layouts and nested LiveViews need special cases | All of them are in the response |
 | Stream items need private fields | The rows are in the HTML |
 
-**Input.** `[{id, name, attributes, rows, slots}]`, from the page. **Render id:** the host's DOM id. The island's server HTML goes into `<div data-root>`, and slot HTML is copied from its `<template>` into `<gz-slot>`.
+**Input.** `[{id, name, attributes, rows, slots}]`, from the page. **Render id:** the host's DOM id. The island's server HTML goes into `<div data-root>`, and slot HTML is copied from its `<template>` into `<gz-slot>`. Spike D's plug passed `data-p-*` props only. Spikes B and C filled rows and slots with a smaller plug that found them by text. `NEEDS SPIKE`: rows and slot content as input to the plug described here.
 
-**[graft] Finding islands.** The plug parses the response with LazyHTML, which LiveView already depends on, and selects `solid-island` elements. A text scan is not safe: comments, scripts and templates can hold text that looks like a host tag. `NEEDS SPIKE`: the cost of parsing every HTML response, measured in spike D. If it is too high, the component emits an explicit marker and the plug parses only when the marker is present.
+**[graft] Finding islands.** The plug parses the response with LazyHTML. LiveView lists that package as optional, so Gizzard depends on it itself. A text scan is not safe: its first match was inside a comment, so the hydration script never ran and every island lost its server HTML. A parse alone is not enough either, because a LazyHTML node does not know its position, and `LazyHTML.to_html` dropped the doctype and rewrote quotes. So the plug numbers every candidate in a copy, parses the copy, and splices the original bytes (`[RUN: spike D]`):
 
-**When it does not run:** no plug, no adapter configured, `ssr: false` on the island or the call, a non-HTML or chunked response, or a page without islands (one binary match).
+```elixir
+def hosts(body) do
+  # The lookahead keeps <solid-islands> out.
+  found = Regex.scan(~r/<solid-island(?=[\s>\/])/, body, return: :index)
+  if found == [], do: [], else: found |> Enum.map(fn [{at, len}] -> at + len end) |> parse(body)
+end
+
+defp parse(offsets, body) do
+  offsets
+  |> number(body) # a copy with ` gz-n=0 `, ` gz-n=1 ` after each candidate. Unquoted, or it would end an attribute value
+  |> LazyHTML.from_document()
+  |> LazyHTML.query("solid-island[gz-n]:not(noscript *)") # a browser with scripting on sees text in noscript
+  |> LazyHTML.attributes()
+  |> Enum.map(&host(&1, offsets)) # gz-n picks the offset into the original bytes
+  |> Enum.sort_by(& &1.at)
+end
+```
+
+- **Cost.** Finding 20 islands took 0.16 ms in a 10 KB page, 0.64 ms at 100 KB and 5.1 ms at 1 MB (medians of 7 rounds). A page without islands never reaches the parser. The whole request took 0.8, 1.3 and 5.2 ms longer (loopback, medians of 100, small islands). No explicit marker is needed for speed.
+- **A host inside a `<template>` is not filled there.** That covers every island in a `<.portal>` slot, which is client-rendered. Spike C's own plug filled islands in the slot copy inside `<gz-slot>`, and a nested island then hydrated. `NEEDS SPIKE`: whether this plug should do the same.
+- **Untrusted HTML.** A `<solid-island>` element in user-supplied raw HTML is rendered like any other. An application that prints untrusted HTML must strip the tag.
+- **Splicing.** The hydration script and the preload links go inside the first filled host, before `data-root`. No `<head>` has to be found, and the join never removes them. With `nonce:`, a CSP of only `script-src 'nonce-…'` allowed the script and the island chunks (`[RUN: spike D]`).
+- **When it does not run:** no plug, no adapter configured, `ssr: false` on the island or the call, a page without islands, or a response that is not HTML, chunked, sent with `send_file`, or already compressed. Those islands are client-rendered. Bandit compresses after the callback, so its compression still works.
+- **Stream rows are sent twice:** as `data-row` JSON in the holder and as the rendered HTML. With 1,000 rows of 60 characters the page was 315 KiB, against 85 KiB for a native list (20.5 against 7.4 KiB with gzip) (`[RUN: spike B]`).
 
 **Failure policy**, the same in dev and production:
 
 | Failure | Result |
 |---|---|
 | One component throws | That island is client-rendered. The others keep their HTML. The log names the island, the error and the source line |
-| The adapter is down, or over 1 second | The page is sent as it was. Logged once a minute, with telemetry each time |
+| A component's own `<Errored>` catches the throw | The render succeeds, and the browser keeps that fallback, because Solid replays the server's error. The guides say not to read `window` while rendering |
+| A render takes over 1 second | The page is sent as it was. The Node process is killed, because a synchronous render cannot be interrupted |
+| The adapter is down | The page is sent as it was. Logged once a minute, with telemetry each time. The adapter restarts the process with a backoff, so a bundle that fails at boot does not restart in a loop |
+
+**A thrown error must be detected.** `IslandTree`'s `<Errored>` catches it, so `renderToString` succeeds and returns the error box, which the browser would hydrate. The server build therefore treats a rendered outer fallback as a failed island. The fallback receives a sanitised "Internal Server Error". Only `renderToString`'s `onError` gets the real error, which the log needs (`[RUN: spike D]`).
 
 Telemetry: a `[:gizzard, :ssr]` span with the island names, count and errors.
 
@@ -867,13 +1021,13 @@ Telemetry: a `[:gizzard, :ssr]` span with the island names, count and errors.
 
 | Adapter | Use |
 |---|---|
-| `Gizzard.SSR.Vite` | Dev. Posts to the Vite plugin's endpoint. No build step |
-| `Gizzard.SSR.Node` | Production. A `nodejs` pool, version 3.1.4 or later (CVE-2026-33872) |
+| `Gizzard.SSR.Vite` | Dev. Posts to the Vite plugin's endpoint. No build step. `NEEDS SPIKE` |
+| `Gizzard.SSR.Node` | Production. A pool of Node processes with restart backoff. If it uses the `nodejs` package, version 3.1.4 or later (CVE-2026-33872). `NEEDS SPIKE` |
 | `Gizzard.SSR.QuickBEAM` | Later, if the spike passes |
 
-Rendering uses `renderToString`. **[graft]** `NEEDS SPIKE`: what a component that reads async data produces on the server. The intent is its `<Loading>` fallback, but `CL §2.6` describes serialization failures, and such an island may have to be client-rendered. Awaited streaming can come later, inside `server.ts`, without changing the adapter contract.
-
-`NEEDS SPIKE`: the experiment produced its server HTML inside HEEx. The browser should see the same bytes from a plug, except for the inner `data-root`.
+- **Why a pool.** One Node process is one queue. In spike D, a normal page requested 200 ms after a slow one waited 874 ms and was sent without island HTML. The spike ran one process behind a port, with no pool and no backoff. The renderer sends `console.log` to stderr, because stdout carries the protocol.
+- **Async data.** Rendering uses `renderToString`. A component that reads async data sends its `<Loading>` fallback, and the browser renders the content (`[RUN: spike D]`). `await renderToStream` kept every server node and did not fetch the data again, and it needs no change to the adapter contract. The time budget then also covers the wait. `NEEDS SPIKE`: `renderToStream` with concurrent requests, with a slow source, and with data that never settles.
+- **`lazy` components.** Solid's `lazy` throws on the server without Vite's client manifest, so the adapter passes it. With `renderToString`, lazy content is missing from the first render after a boot and present from the second (`[RUN: spike D]`).
 
 ---
 
@@ -909,7 +1063,7 @@ FAIL  two copies of solid-js are installed (2.0.6, 1.9.21)
 2 problems
 ```
 
-It also checks the package versions, `jsxImportSource`, the Vite plugin, hook registration, that each island has a file, that `phx.digest` skips Vite's output, and that the SSR adapter renders one island.
+It also checks the package versions, `jsxImportSource`, the Vite plugin, hook registration, that each island has a file, that `phx.digest` skips Vite's output, that Vite writes the client manifest, and that the SSR adapter renders one island.
 
 ### 9.3 Error standard
 
@@ -926,6 +1080,7 @@ Every raise and warning has four parts: the call as the user wrote it, the path 
 - Guides hold no typed-in code. Each snippet is a marked region of the `examples/` app, inserted when the docs are built. The app is compiled with warnings as errors, checked by `tsc`, and driven in a browser.
 - `usage-rules.md` stays under 150 lines, with sub-rules for forms, streams, Ash, SSR and testing. `mix usage_rules.validate` runs in CI.
 - The rules open with what agents trained on React get wrong: do not destructure props, `createEffect` takes two functions, use `<For>`. They also say when *not* to use an island.
+- They then state the limits that phase 0 found. Pass props by name, not with `{@props}` or `{assigns}`. Compute an expensive derived list in an assign. Keep islands and streams out of `phx-change` forms. Do not read `window` while rendering. Strip `<solid-island>` from untrusted HTML.
 
 ### 9.6 Tests
 
@@ -945,7 +1100,7 @@ assert_push cart, :highlight, %{id: "a1"}
 
 - `props/1` reads the real attributes and rows. No patches are replayed, and nothing is switched off for tests (live_vue needs that, `EL §7.2`).
 - `emit/3` checks the event and its payload against the declaration, then calls LiveView's `render_hook/3`, which honours `phx-target`.
-- `slot_html/2` reads a slot, because `LiveViewTest` cannot see inside a portal.
+- `slot_html/2` reads a slot, because `LiveViewTest` cannot see inside a portal (`[RUN: spike C]`). For the same reason `element/2` cannot click inside a slot, so call `render_click/2` on the view with the event name. `with_target(view, "#lc")` on a LiveComponent in a slot sends the event to the parent LiveView, which crashed in the spike.
 
 With a browser (later): `await_island(session, "cart")` waits for `gz-ready`, a plain attribute, because LiveView strips `data-*` attributes it did not render from an ignored element (`HYD`). The runtime sets it after an island starts.
 
@@ -1001,27 +1156,27 @@ Each row below is a difference from live_solidjs that the owner must accept, bec
 
 Riskiest first. Each phase ends with a check that a machine runs.
 
-### Phase 0: spikes that could change the wire
+### Phase 0: spikes that could change the wire (done)
 
-Throwaway code, extending `gizzard-proto/hydration` and its Playwright script.
+Five throwaway spikes ran on 2026-12-24. The browser spikes drove Chromium 151. The lead agent reran their checks and got the same results. No spike needed its fallback.
 
-| Spike | Passes when | If it fails |
+| Spike | Verdict | Record |
 |---|---|---|
-| **A. Attributes and change tracking.** Synthesis experiments 2 and 3. Two updates while a parent form is locked; computed and spread props | The client equals the server after each step, and a frame holds only the changed attributes. **[graft]** Record the transport frames apart from the DOM, and measure against candidate 2's design (versioned snapshot in one attribute, encoded cells kept in an internal LiveComponent): bytes per update, and server memory for 100 sessions of 1,000 rows | Use a versioned envelope through `push_event` from an internal LiveComponent. The memory experiment (5) is then needed before phase 1 |
-| **B. Stream mirror.** Insert, move, limit, reset, delete and rejoin, also under a lock | The island's rows equal the holder's children, and both equal a native stream rendered beside it | A stream adapter over `LiveStream`'s fields, with versioned operations |
-| **C. Portal slots.** A hook, a nested island and a focused input in a slot, across the join, updates and a Solid `<Show>` | The same node throughout, and the hook mounts once | HTML-string slots (section 5.7) |
-| **D. SSR in a plug.** Repeat the 13 hydration scenarios with the plug, `data-root` and dynamically imported chunks | The result table matches the experiment's "Custom element" column | Render in the component, with `on_mount` recording `connected?/1` |
-| **E. The macro arrangement.** **[graft]** `use Gizzard` replaces `attr` with a version that accepts rich types, in a module that also holds ordinary function components. `event` emits a required `on_*` attribute. `push_*` has several guarded clauses | Every message in section 1.7 that is marked native appears, on Elixir 1.20.5 and LiveView 1.2.18, and an ordinary component in the same module still compiles and warns as usual | A separate `prop` macro inside an `island ... do` block, as in candidate 2 |
+| **A. Attributes and change tracking** | Verified. The client equalled the server in every lock, rejoin and random case. A frame holds only the changed attributes, except for spreads and unchanged computed props. No version is needed | [wire-and-macros](../research/experiments/wire-and-macros.md) |
+| **B. Stream mirror** | Verified after adding a lock-aware `MutationObserver`. After a lock it equals LiveView's native stream, which is itself wrong in 5 of 11 cases | [streams-and-slots](../research/experiments/streams-and-slots.md) |
+| **C. Portal slots** | Verified with two corrections: `<gz-slot>` is never parked, and client renders start in a microtask | [streams-and-slots](../research/experiments/streams-and-slots.md) |
+| **D. SSR in a plug** | Verified. 30 of 30 rows equal the hydration experiment. The store must be created with its props, and a failed chunk leaves its island inert | [ssr-plug](../research/experiments/ssr-plug.md) |
+| **E. The macro arrangement** | Verified. Every native message that the spike covered appears, with small differences in the text | [wire-and-macros](../research/experiments/wire-and-macros.md) |
 
 ### Phases 1 to 8
 
 | Phase | Delivers | Check |
 |---|---|---|
-| **1. Skeleton** | Host element, runtime, `Wire` for scalars, lists and shapes, `gizzard/vite`, a hand-written registry | Browser property test: for any sequence of assigns, client props equal server props. One throwing island leaves the others working. `:if` runs `onCleanup` at once |
-| **2. Declaration** | Macros, all types, Ash and Ecto encoding, TypeScript, Mix compiler, `Gizzard.Test`. **Rerun E1, E6 and E7 on current LiveView and Ash first** (experiment 7) | Every message in 1.7 matches a stored text. A property test puts a secret in every undeclared field and never finds it in the output. `tsc` fails on a wrong `.tsx` |
-| **3. Events** | `event`, `push`, replies, `useLive`, `useServerEvent`, `Link`, `JS` attrs. Spike the type checker on multi-clause `push_*` first | Browser: an optimistic change is confirmed, and reverts when the socket is down. A push reaches only its island |
-| **4. Streams and slots** | Spikes B and C, made real | Their scripts become the suite. Every `stream/4` option is compared with a native stream |
-| **5. SSR** | Plug, Vite and Node adapters, preload links, nonce | Spike D's table on development and production bundles. A thrown error, a stopped Node pool and a timeout each still give a working page |
+| **1. Skeleton** | Host element, the whole runtime of 7.1 and 7.2, `Wire` for scalars, lists and shapes, `gizzard/vite`, a hand-written registry | Browser property test: for any sequence of assigns, client props equal server props. Spike A's lock and rejoin cases, in Chromium, Firefox and WebKit. One throwing island leaves the others working. `:if` runs `onCleanup` at once |
+| **2. Declaration** | Macros, all types, Ash and Ecto encoding, TypeScript, Mix compiler, `Gizzard.Test`. **Rerun E6 and E7 on current Ash first** (experiment 7). Run the types that spike E left out: `{:stream, _}`, `{:form, _}`, `{:async, _}`, `:upload`, Ash resources | Every message in 1.7 matches a stored text. A property test puts a secret in every undeclared field and never finds it in the output. `tsc` fails on a wrong `.tsx` |
+| **3. Events** | `event`, `push`, replies, `useLive`, `useServerEvent`, `Link`, `JS` attrs. **Spike the optimistic row under a locked form first**, and check the guards of `reply_*` | Browser: an optimistic change is confirmed, and reverts when the socket is down. A push reaches only its island. A test pins the order of replies, pushes and props under a lock |
+| **4. Streams and slots** | Spikes B and C, made real. Report the locked-stream defect to LiveView, after checking its `main` branch | Their scripts become the suite. Every `stream/4` option is compared with a native stream. Add nested LiveViews, several slots on several islands, and a form inside a slot |
+| **5. SSR** | Plug, Vite adapter, Node pool with restart backoff, preload links, nonce. **Spike first:** rows, slots and nested slot islands as plug input; a retry of a failed chunk with a changed URL; `renderToStream` | Spike D's table on development and production bundles. A thrown error, a stopped Node pool, a bundle that fails at boot and a timeout each still give a working page |
 | **6. Forms and uploads** | `createForm`, `createUpload`. **Spike external controls and Ash list params first** | One browser suite runs against Ecto and AshPhoenix: nested errors, typing with 500 ms latency, reconnect recovery, drag and drop |
 | **7. Release** | Installer, doctor, generator, guides, usage rules | A fresh `phx.new` app installs with no prompts, renders with SSR in dev and in a release, and a second install changes nothing |
 | **8. Later layers** | Below | Each starts with its own spike |
@@ -1030,7 +1185,7 @@ Phase 7 is last because it packages the others, but its smoke test starts in pha
 
 **Phase 8, in order of expected value:**
 
-1. **Row transport** (`rows: true`) for large ordinary lists. Measure frame size and process memory with 1,000 rows and 100 sessions first (experiment 5), because LiveView keeps each keyed row's variables.
+1. **Row transport** (`rows: true`) for large ordinary lists. Measure frame size and process memory with 1,000 rows and 100 sessions first, because LiveView keeps each keyed row's variables. Spike A measured candidate 2's retained cells, which do not help a changed list.
 2. **QuickBEAM SSR** (experiment 6): does Solid's server build run in it, and how does it compare with a Node pool?
 3. **Colocated `.tsx`** (experiment 4) through the public `ColocatedJS` options `extension` and `manifest`. It adds a source for `solid`'s file and changes nothing else.
 4. Page-level context, suspending async props, an unsaved-changes guard, browser test helpers, Volt.
@@ -1042,12 +1197,12 @@ Phase 7 is last because it packages the others, but its smoke test starts in pha
 | Question | Current answer |
 |---|---|
 | Should a wrong type raise in production? | Yes. One behaviour everywhere. The cost is a crashed LiveView where a page might have limped on |
-| Is a server-rendered page allowed to delay `connect()` until its chunks load? | Yes, for at most 5 seconds, with preload links. Hydrating after the join is not safe |
+| Is a server-rendered page allowed to delay `connect()` until its chunks load? | Yes, for at most 5 seconds, with preload links, which cut the wait to 3 ms on Fast 4G (`[RUN: spike D]`). Hydrating after the join is not safe |
 | Should islands be told that the LiveView crashed? | Only through `connected()`. Local state is kept, as in the experiment |
 | Should `null` be told apart from "forbidden"? | Not in the core. `Ash.can_see_fields/4` can answer it as an ordinary prop |
 | **[graft]** May an Ash resource be used bare? | Yes for now: its public attributes are Ash's own allow-list. The judge prefers a field list always, so a newly public attribute is never sent by accident |
 | **[graft]** Should Gizzard check incoming event payloads against the declaration before `handle_event/3`? | Not in the core. Candidate 2 does it with a `handle_event` hook and generated handler names, which also gives a compile error for an unhandled event, at the cost of a second way to write handlers. Lifecycle hooks do not run for LiveComponents |
-| **[graft]** Is a payload version needed after all? | Only if spike A fails. The fallback is candidate 2's envelope: `wire`, `schema`, `epoch`, `version`, snapshot |
+| **[graft]** Is a payload version needed after all? | No, for props. Answered by spike A: candidate 2's version number never changed an outcome, and a snapshot without one passed the same checks. For one scalar, candidate 2's wire sent 110 bytes where this one sent 63. It kept 73,421 bytes of off-heap binary per LiveView with 1,000 rows, against 7. Section 5.3 has the table |
 
 ---
 
@@ -1058,15 +1213,15 @@ Phase 7 is last because it packages the others, but its smoke test starts in pha
 | Choice | Alternatives | Why this one |
 |---|---|---|
 | **Elixir declaration as the source** | Types read from `.tsx`; colocated source; a Spark DSL | The allow-list must live with the data. Deriving from TypeScript puts Node in `mix compile`. Spark ties the core to Ash's toolchain and completes only in ElixirLS (`EL §8`) |
-| **Extend `attr` instead of adding `prop`** | A separate `prop` macro (`EL §3`) | Developers and agents already know `attr`, `slot` and their warnings. Risk: a reader may not notice that `attr` here accepts more |
-| **One attribute per prop** | Versioned snapshots in one attribute (the synthesis position); JSON Patch; `push_event` | It keeps the synthesis's goals (no wrong base, no lost update, no resend of unchanged props) with no version, resync or server memory |
-| **Streams as mirrored DOM** | Operations built from `%LiveStream{}` | Only public API, and state instead of deltas. Cost: one inert element per row |
-| **Slots through `<.portal>`** | Base64 or UTF-8 HTML strings | The only option found where hooks, LiveComponents and focus inside a slot can work |
-| **SSR in a plug** | Rendering in the component; an `on_mount` flag; the private `$phx_transport_pid` key | It cannot run on a connected render, it batches the page, and its input is what the browser hydrates from. Cost: it scans each HTML response |
+| **Extend `attr` instead of adding `prop`** | A separate `prop` macro (`EL §3`) | Developers and agents already know `attr`, `slot` and their warnings, and spike E got those warnings from the extended `attr`. Risk: a reader may not notice that `attr` here accepts more |
+| **One attribute per prop** | Versioned snapshots in one attribute (the synthesis position); JSON Patch; `push_event` | It keeps the synthesis's goals (no wrong base, no lost update) with no version, resync or server memory, and spike A measured it against candidate 2. Cost: every prop in a spread is resent, and so is a computed prop whose source changed |
+| **Streams as mirrored DOM** | Operations built from `%LiveStream{}` | Only public API, and state instead of deltas. In spike B, operations in an attribute lost rows under a lock. Operations by `push_event` were right there, but arrived after the props of the same render. Cost: one inert element per row, and LiveView's own stream defect under a lock |
+| **Slots through `<.portal>`** | Base64 or UTF-8 HTML strings | Hooks, LiveComponents and focus inside a slot work. Spike C ran both, and with HTML strings they do not |
+| **SSR in a plug** | Rendering in the component; an `on_mount` flag; the private `$phx_transport_pid` key | It cannot run on a connected render, it batches the page, and its input is what the browser hydrates from. Cost: it parses each HTML response that has an island, 0.64 ms at 100 KB with 20 islands (`[RUN: spike D]`) |
 | **Type-directed encoding, no protocol** | `Gizzard.Encoder` with `@derive`; `JSON.Encoder` | One place to let a field out, and it also gives the TypeScript type. Cost: shared structs need a module attribute to avoid repeating the field list |
 | **LiveView owns the `<form>`** | A `useLiveForm` port that pushes events itself | The ports run to 520-630 lines each (`LV-R §6`), with an overwrite race in live_svelte and no `_target` or `_unused_` in live_vue. Cost: list operations take a round trip, and `submit()` has no reply |
 | **Events are attributes holding a name** | A default name; casting in an `attach_hook` | It reads like `phx-click`, and a missing one is a compile warning. Hooks do not cover LiveComponents (`EL §2.4`), so payloads arrive as normal string-keyed params and must be treated as untrusted input |
-| **`updated()` drives updates, the custom element drives lifecycle** | `attributeChangedCallback`, as in the experiment | `observedAttributes` is a fixed list, and prop names vary. One `updated()` call also applies several props together, before `await pushEvent()` continues |
+| **`updated()` drives updates, the custom element drives lifecycle** | `attributeChangedCallback`, as in the experiment | `observedAttributes` is a fixed list, and prop names vary. One `updated()` call also applies several props together, before `await pushEvent()` continues. Stream holders also need a `MutationObserver`, because LiveView sends no `updated()` for an emptied container |
 | **Raise on type mismatch everywhere** | Check only in dev and test | The tested path is the production path, and it needs no option |
 
 ### Private or fragile dependencies
@@ -1075,35 +1230,41 @@ Phase 7 is last because it packages the others, but its smoke test starts in pha
 |---|---|
 | Portals re-parent a node only if the target does not contain it. This is behaviour, not documentation | Spike C's script stays in CI against LiveView's `main` branch |
 | `_lv_portal_wrap_` id prefix, used to find teleported nodes | One constant, same CI job |
+| `data-phx-ref-lock`, which marks a locked element. The stream observer waits for it | One constant, spike B's script in the same CI job |
 | Shape of `_$HY`, only to detect a missing script | Spike D's script |
 
 Gizzard reads neither `LiveStream` fields, nor `__changed__`, nor the transport pid, nor `data-phx-*` upload attributes.
 
-### Verified by the research
+### Verified by the research and the spikes
 
 - Hydrating before `connect()` through a custom element keeps the server's nodes in 13 scenarios (`HYD` `[RUN]`, Chromium only).
 - A macro that emits `attr` gets every call-site check (E1 `[RUN]`), and typed event functions get type warnings (E2 `[RUN]`).
-- Deltas in attributes are lost under a locked ancestor (`LV-S §5.3` `[RUN]`, in jsdom).
-- Keyed `reconcile` matches patches in DOM work; shared-scheduler halts and holds are real, and the boundaries plus `flush()` prevent them; optimistic rollback works (`CL §9` `[RUN]`).
+- Deltas in attributes are lost under a locked ancestor (`LV-S §5.3` `[RUN]`, in jsdom; spike A saw the same loss in Chromium).
+- Keyed `reconcile` matches patches in DOM work; shared-scheduler halts and holds are real, and the boundaries plus `flush()` prevent them; optimistic rollback works (`CL §9` `[RUN]`). Spike D found one hold that `flush()` does not prevent: a write to a store before its island hydrates.
 - Ash records carry private attributes, and a page's `rerun` holds the actor (E6 `[RUN]`).
+- Per-prop attributes survive locks, rejoins, crashes, computed props and spreads. Each interpolated attribute is a separate dynamic part (`[RUN: spike A]`).
+- The stream mirror, with its observer, equals a native stream after every step outside a lock and after each acknowledgement. A join clears stream containers inside the view's own element and inserts the new items (`[RUN: spike B]`).
+- One hidden element per stream row is cheap enough at 1,000 rows: 3.9 ms per insert against 1.6 ms for a native stream (`[RUN: spike B]`).
+- Slot nodes live inside an ignored, hydrated island. `teleport` leaves a node alone if the target contains it, and adopts an existing node with the same id (`[RUN: spike C]`).
+- HTML filled by a plug hydrates as the experiment's did, with `data-root`, dynamic chunks and an awaited `ready` (`[RUN: spike D]`).
+- The macros of section 2.2 work beside ordinary components, and the 1.20 checker gives useful warnings on multi-clause `push_*` functions (`[RUN: spike E]`).
 
 ### Read in source, not run
 
-- Each interpolated attribute is a separate dynamic part, and ignored elements merge only `data-*`.
-- `teleport` leaves a node alone if the target contains it, and adopts an existing node with the same id.
-- A join clears stream containers and inserts the new items.
 - LiveView finds file inputs outside their form and includes external controls in recovery.
 - `AshPhoenix.Form` and Ecto changesets implement nested `to_form/4`.
+- A keyed `:for` diffs per row (`lv:diff.ex process_keyed`), which the later row transport relies on.
 
 ### Assumed: `NEEDS SPIKE`
 
 | Assumption | Settled in |
 |---|---|
-| Per-prop attributes survive locks, computed props and spreads | Phase 0, A |
-| The stream mirror matches native streams, also under a lock | Phase 0, B |
-| Slot nodes can live inside an ignored, hydrated island | Phase 0, C |
-| HTML filled by a plug hydrates as the experiment's did, with `data-root` and awaited chunks | Phase 0, D |
-| The 1.20 checker gives useful warnings on multi-clause `push_*` functions | Phase 3 |
+| The runtime of 7.1 and 7.2 works as a whole. Each spike ran a part of it | Phase 1 |
+| Firefox and Safari behave as Chromium did: hydration, the mirror, slots, and focus on a reorder without `moveBefore` | Phase 1, then each phase's browser suite |
 | Ash results hold on 3.42.1, and `Ash.Info.Manifest` covers the needed types | Phase 2 |
+| An optimistic row under a locked ancestor comes back until the unlock | Phase 3 |
+| Rows, slot content and nested slot islands work as input to the plug | Phase 5 |
+| Retrying a failed chunk import once with a changed URL works inside the runtime | Phase 5 |
+| `renderToStream` works with concurrent requests, slow sources and data that never settles | Phase 5 |
+| The Vite adapter, and a Node pool with restart backoff | Phase 5 |
 | External form controls, Enter to submit, recovery and Ash list params work from an island | Phase 6 |
-| One hidden element per stream row is cheap enough at 1,000 rows | Phase 4 |
