@@ -1,6 +1,7 @@
 import { hydrate, render } from "@solidjs/web";
 import { createSignal, createStore, DEV, flush, reconcile } from "solid-js";
 
+import { failed, notJson, staleServer, unkeyedRows } from "./diagnostics.js";
 import type { IslandHook } from "./hooks.js";
 import { isObject, parseProp, PROP_PREFIX } from "./json.js";
 import type { Json, Props } from "./json.js";
@@ -45,6 +46,8 @@ export class IslandRuntime {
   readonly #connected;
   #classes: Array<string> = [];
   #dispose: (() => void) | undefined;
+  // The last digest reported as stale.
+  #stale: string | undefined;
 
   constructor(host: HTMLElement, island: LoadedIsland) {
     this.#host = host;
@@ -68,7 +71,7 @@ export class IslandRuntime {
     const options = {
       renderId: this.#host.id,
       onError: (cause: unknown) => {
-        report(this.#host, "failed", cause);
+        report(failed(describeHost(this.#host)), cause);
       },
     };
     const tree = () =>
@@ -93,6 +96,9 @@ export class IslandRuntime {
 
   /** Applies the props whose attributes changed. Safe to call at any time, any number of times. */
   sync(): void {
+    if (this.#outOfDate()) {
+      return;
+    }
     this.#syncClass();
     const changed = this.#readChanged();
     if (changed.size === 0) {
@@ -124,6 +130,22 @@ export class IslandRuntime {
     this.#dispose?.();
   }
 
+  // A rejoin can reach a server with newer declarations, which updates `data-schema`. Its values must not reach
+  // the component built for the old ones. A server that sends the bundle's digest again is applied again.
+  #outOfDate(): boolean {
+    const server = this.#host.dataset["schema"];
+    if (server === this.#island.schema) {
+      this.#stale = undefined;
+      return false;
+    }
+    if (server !== this.#stale) {
+      this.#stale = server;
+      const host = describeHost(this.#host);
+      console.error(staleServer({ host, server, bundle: this.#island.schema }));
+    }
+    return true;
+  }
+
   #key(prop: string): string {
     return this.#island.keys[prop] ?? "id";
   }
@@ -138,7 +160,7 @@ export class IslandRuntime {
       try {
         changed.set(name.slice(PROP_PREFIX.length), parseProp(value));
       } catch (error) {
-        report(this.#host, `kept the last value of ${name}, which is not JSON`, error);
+        report(notJson(describeHost(this.#host), name), error);
       }
     }
     return changed;
@@ -161,9 +183,7 @@ export class IslandRuntime {
     for (const [name, value] of changed) {
       const key = this.#key(name);
       if (Array.isArray(value) && value.some((row) => isObject(row) && row[key] === undefined)) {
-        console.warn(
-          `gizzard: rows of prop \`${name}\` of ${describeHost(this.#host)} have no "${key}" field, so they are matched by position. Name the field that identifies a row with key:.`,
-        );
+        console.warn(unkeyedRows(describeHost(this.#host), name, key));
       }
     }
   }
@@ -174,7 +194,7 @@ export class IslandRuntime {
       return undefined;
     }
     const box = document.createElement("pre");
-    box.textContent = `gizzard: ${describeHost(this.#host)} failed: ${String(cause)}`;
+    box.textContent = `${failed(describeHost(this.#host))}: ${String(cause)}`;
     return box;
   }
 }

@@ -197,11 +197,10 @@ defmodule Gizzard.TypeScript do
 
   defp print(shape, indent) when is_non_struct_map(shape), do: object(Enum.sort(shape), indent)
 
+  # The declaration checked the fields when it compiled.
   defp print({module, selection}, indent) do
-    case Fields.select(module, selection) do
-      {:ok, fields} -> object(fields, indent)
-      {:error, reason} -> raise ArgumentError, "gizzard GZ104: #{reason}"
-    end
+    {:ok, fields} = Fields.select(module, selection)
+    object(fields, indent)
   end
 
   defp print(module, indent) do

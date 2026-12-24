@@ -11,10 +11,15 @@ defmodule Gizzard.Info do
     case Application.load(app) do
       :ok -> :ok
       {:error, {:already_loaded, ^app}} -> :ok
-      {:error, reason} -> raise ArgumentError, "cannot load #{inspect(app)}: #{inspect(reason)}"
+      {:error, reason} -> raise ArgumentError, cannot_load(app, reason)
     end
 
     app |> Application.spec(:modules) |> of_modules()
+  end
+
+  defp cannot_load(app, reason) do
+    "gizzard GZ503: cannot load the application #{inspect(app)}: #{inspect(reason)}. Pass the name of a " <>
+      "compiled application, such as Gizzard.Info.islands(:my_app)."
   end
 
   @doc false

@@ -41,6 +41,20 @@ defmodule Gizzard.TestApp.Address do
   end
 end
 
+# A resource that holds itself, which has no finite type when used bare.
+defmodule Gizzard.TestApp.Tree do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :name, :string, public?: true
+
+    attribute :children, {:array, :struct},
+      public?: true,
+      constraints: [items: [instance_of: __MODULE__]]
+  end
+end
+
 defmodule Gizzard.TestApp.Mood do
   @moduledoc false
   use Ash.Type.Enum, values: [:happy, :sad]

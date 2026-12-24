@@ -4,6 +4,6 @@ export function describeHost(host: HTMLElement): string {
 }
 
 /** Logs one island's failure. Nothing an island does may stop the others, so nothing is thrown. */
-export function report(host: HTMLElement, problem: string, cause: unknown): void {
-  console.error(`gizzard: ${describeHost(host)} ${problem}`, cause);
+export function report(message: string, cause: unknown): void {
+  console.error(message, cause);
 }

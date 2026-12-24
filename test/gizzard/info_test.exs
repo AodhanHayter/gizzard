@@ -31,6 +31,14 @@ defmodule Gizzard.InfoTest do
            } = Enum.find(islands, &(&1.name == :counter))
   end
 
+  test "GZ503: an application that cannot be loaded" do
+    error = assert_raise ArgumentError, fn -> Info.islands(:nope) end
+
+    assert Exception.message(error) ==
+             ~s(gizzard GZ503: cannot load the application :nope: {~c"no such file or directory", ~c"nope.app"}. ) <>
+               "Pass the name of a compiled application, such as Gizzard.Info.islands(:my_app)."
+  end
+
   test "mix gizzard.list prints each island with its component and props" do
     assert list([]) =~ """
            <.counter>  Gizzard.TestApp.Islands  test/support/islands.ex:31

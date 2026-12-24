@@ -185,6 +185,16 @@ defmodule Gizzard.DiagnosticsTest do
              """
     end
 
+    test "GZ102: a form that is not a shape" do
+      assert declare("attr :form, {:form, :string}\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ102: attr :form has type {:form, :string}, in which :string is not a type.
+
+             A form takes a shape: {:form, %{email: :string}}
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+    end
+
     test "GZ102: a key: that is not an atom" do
       assert declare(~s|attr :items, {:list, %{id: :string}}, key: "id"\n  solid :cart|) == """
              == Compilation error in file lib/islands.ex ==
@@ -244,6 +254,39 @@ defmodule Gizzard.DiagnosticsTest do
                ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :account: Gizzard.TestApp.Account.name is a :string, which has no fields to name. Write it without the list.
                    lib/islands.ex:4: NS.Islands (module)\
                """
+    end
+
+    test "GZ104: a field list on a module that is not a struct, or does not exist" do
+      assert declare("attr :info, {Gizzard.Info, [:x]}\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: Gizzard.Info is not a struct, so it has no fields to name.
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+
+      assert declare("attr :info, {MyApp.Nope, [:x]}\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: MyApp.Nope is not an available module.
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+    end
+
+    test "GZ104: a key that a typed map does not have" do
+      assert declare("attr :note, {Gizzard.TestApp.Note, [position: [:column]]}\n  solid :cart") ==
+               """
+               == Compilation error in file lib/islands.ex ==
+               ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :note: Gizzard.TestApp.Note.position has no field :column.
+                   lib/islands.ex:4: NS.Islands (module)\
+               """
+    end
+
+    test "GZ104: a resource that holds itself, used bare" do
+      assert declare("attr :tree, Gizzard.TestApp.Tree\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :tree: Gizzard.TestApp.Tree holds itself, so it has no finite type. Name its fields:
+
+                 attr :tree, {Gizzard.TestApp.Tree, [:id]}
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
     end
 
     test "GZ105: a prop name with capitals" do

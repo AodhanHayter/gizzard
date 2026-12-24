@@ -1,3 +1,4 @@
+import { didNotLoad, didNotStart, staleBundle } from "./diagnostics.js";
 import { hostState, IslandRuntime } from "./island.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
@@ -8,10 +9,9 @@ export interface Loader {
 }
 
 function begin(host: HTMLElement, island: LoadedIsland, how: "hydrate" | "render"): void {
-  if (host.dataset["schema"] !== island.schema) {
-    console.error(
-      `gizzard GZ403: ${describeHost(host)} was not started: the browser bundle was built from other declarations (server ${host.dataset["schema"]}, bundle ${island.schema}). Rebuild the assets.`,
-    );
+  const server = host.dataset["schema"];
+  if (server !== island.schema) {
+    console.error(staleBundle({ host: describeHost(host), server, bundle: island.schema }));
     return;
   }
 
@@ -20,7 +20,7 @@ function begin(host: HTMLElement, island: LoadedIsland, how: "hydrate" | "render
     hostState(host).runtime = runtime;
     runtime.start(how);
   } catch (error) {
-    report(host, "did not start", error);
+    report(didNotStart(describeHost(host)), error);
   }
 }
 
@@ -39,7 +39,7 @@ export function defineElement({ loaded, load }: Loader, hydratable: boolean): vo
         begin(host, island, "render");
       }
     } catch (error) {
-      report(host, "did not load", error);
+      report(didNotLoad(describeHost(host)), error);
     }
   }
 

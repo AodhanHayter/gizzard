@@ -2,6 +2,7 @@
 import { generateHydrationScript, renderToString } from "@solidjs/web";
 
 import type { Live } from "./context.js";
+import { noElement } from "./diagnostics.js";
 import { hook } from "./hooks.js";
 import { parseProp, PROP_PREFIX } from "./json.js";
 import type { Props } from "./json.js";
@@ -16,7 +17,7 @@ export type { Island, Islands, Registry, Rendered, RenderInput, RenderResult } f
 
 const live: Live = {
   get el(): HTMLElement {
-    throw new Error("useLive().el is not available during server rendering");
+    throw new Error(noElement);
   },
   connected: () => false,
 };

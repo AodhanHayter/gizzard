@@ -1,5 +1,6 @@
 import type { Component } from "solid-js";
 
+import { unknownIsland } from "./diagnostics.js";
 import type { IslandHook } from "./hooks.js";
 import type { Props } from "./json.js";
 
@@ -50,7 +51,7 @@ export interface Islands {
 export async function loadIsland(registry: Registry, name: string): Promise<LoadedIsland> {
   const island = Object.hasOwn(registry, name) ? registry[name] : undefined;
   if (island === undefined) {
-    throw new Error(`no island named "${name}" in the registry`);
+    throw new Error(unknownIsland(name));
   }
 
   const imported = await island.load();

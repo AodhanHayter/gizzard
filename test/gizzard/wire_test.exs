@@ -124,6 +124,27 @@ defmodule Gizzard.WireTest do
                "attr :items, {:map, {MyApp.User, [:id, :name]}}"
     end
 
+    test "a function inside an untyped value says where it is" do
+      assert message(%{run: fn -> 1 end}, :map) == """
+             gizzard GZ301: cannot send prop `items`.
+
+               at:  items.run
+               got: a function inside a value typed :map
+             """
+    end
+
+    test "a struct type with no field list says how to name its fields" do
+      assert message(%Range{first: 1, last: 2, step: 1}, Range) == """
+             gizzard GZ301: cannot send prop `items`.
+
+               at:  items
+
+             The type Range does not say which fields may be sent to the browser. Name them:
+
+                 {Range, [:id, :name]}
+             """
+    end
+
     test "functions, pids, tuples and references raise" do
       for value <- [fn -> 1 end, self(), {1, 2}, make_ref()] do
         assert_raise EncodeError, fn -> Wire.encode!(value, :any, [:x]) end

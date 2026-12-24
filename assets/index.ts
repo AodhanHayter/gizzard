@@ -1,4 +1,11 @@
 // The browser build of the `gizzard` package.
+import {
+  chunkFailed,
+  chunkSlow,
+  couldNotStart,
+  noHydrationScript,
+  serverOnly,
+} from "./diagnostics.js";
 import { defineElement } from "./element.js";
 import type { Loader } from "./element.js";
 import { hook } from "./hooks.js";
@@ -19,10 +26,10 @@ async function settled(name: string, loading: Promise<LoadedIsland>): Promise<vo
   });
   try {
     if ((await Promise.race([loading, late])) === "late") {
-      console.error(`gizzard: the chunk for ${name} took over ${CHUNK_TIMEOUT_MS} ms to load`);
+      console.error(chunkSlow(name, CHUNK_TIMEOUT_MS));
     }
   } catch (error) {
-    console.error(`gizzard: the chunk for ${name} did not load`, error);
+    console.error(chunkFailed(name), error);
   }
 }
 
@@ -41,13 +48,11 @@ async function start(loader: Loader): Promise<void> {
     // The hydration script defines this. A Content-Security-Policy can block it, and `hydrate` needs it.
     const hydratable = "_$HY" in window;
     if (names.size > 0 && !hydratable) {
-      console.error(
-        "gizzard GZ402: the server rendered islands, but the hydration script did not run, so they render again in the browser. If a Content-Security-Policy blocked the script, give the plug its nonce: plug Gizzard.SSR, nonce: :csp_nonce",
-      );
+      console.error(noHydrationScript);
     }
     defineElement(loader, hydratable);
   } catch (error) {
-    console.error("gizzard: could not start", error);
+    console.error(couldNotStart, error);
   }
 }
 
@@ -74,6 +79,6 @@ export function defineIslands(registry: Registry): Islands {
   return {
     hooks: { Gizzard: hook },
     ready: start({ loaded, load }),
-    render: () => Promise.reject(new Error("gizzard: render() runs only in the server bundle")),
+    render: () => Promise.reject(new Error(serverOnly)),
   };
 }
