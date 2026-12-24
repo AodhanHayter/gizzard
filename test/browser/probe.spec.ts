@@ -4,7 +4,7 @@
 import type { Page } from "@playwright/test";
 
 import type { Json } from "../../assets/json";
-import type { ProbeProps } from "../support/assets/solid/Probe";
+import type { ProbeProps } from "../support/assets/solid/gizzard.gen";
 import { expect, open, test } from "./fixtures";
 
 interface Truth {

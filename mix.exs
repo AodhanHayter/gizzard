@@ -43,13 +43,15 @@ defmodule Gizzard.MixProject do
   end
 
   defp aliases do
+    browser = [
+      "cmd npx playwright install chromium firefox webkit",
+      "cmd npm run test:browser"
+    ]
+
     [
-      "test.all": ["deps.get", "test", "test.browser"],
-      "test.browser": [
-        "cmd npm ci",
-        "cmd npx playwright install chromium firefox webkit",
-        "cmd npm run test:browser"
-      ],
+      # The npm packages come first: the Elixir tests type-check generated files with `tsc`.
+      "test.all": ["deps.get", "cmd npm ci", "test"] ++ browser,
+      "test.browser": ["cmd npm ci" | browser],
       "test.server": ["run test/support/server.exs"]
     ]
   end

@@ -251,6 +251,13 @@ defmodule Gizzard.Declaration do
       {:field, reason} ->
         error!(env, line, "GZ104", "attr #{inspect(name)}: #{reason}\n")
 
+      {:recursive, module} ->
+        error!(env, line, "GZ104", """
+        attr #{inspect(name)}: #{inspect(module)} holds itself, so it has no finite type. Name its fields:
+
+            attr #{inspect(name)}, {#{inspect(module)}, [:id]}
+        """)
+
       {:unknown, module} ->
         error!(env, line, "GZ102", """
         attr #{inspect(name)} has type #{inspect(type)}, and #{inspect(module)} is not a struct, an Ash
@@ -289,8 +296,9 @@ defmodule Gizzard.Declaration do
         nil
 
       :resource ->
-        if module not in seen,
-          do: Enum.find_value(Fields.public(module), &field_problem(&1, [module | seen]))
+        if module in seen,
+          do: {:recursive, module},
+          else: Enum.find_value(Fields.public(module), &field_problem(&1, [module | seen]))
 
       :struct ->
         {:struct, module, []}

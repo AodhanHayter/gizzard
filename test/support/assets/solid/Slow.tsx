@@ -1,9 +1,7 @@
 // Reads data that arrives late, as an island that fetches on its own would.
 import { createMemo, Loading } from "solid-js";
 
-export interface SlowProps {
-  readonly label: string;
-}
+import type { SlowProps } from "./gizzard.gen";
 
 export default function Slow(props: SlowProps) {
   const data = createMemo(

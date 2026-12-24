@@ -1,8 +1,6 @@
 import { createEffect } from "solid-js";
 
-export interface BoomEffectProps {
-  readonly count: number;
-}
+import type { BoomEffectProps } from "./gizzard.gen";
 
 export default function BoomEffect(props: BoomEffectProps) {
   createEffect(

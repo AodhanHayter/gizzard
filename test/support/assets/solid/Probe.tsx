@@ -2,30 +2,7 @@
 import { useLive } from "gizzard";
 import { For } from "solid-js";
 
-interface Row {
-  readonly id: string;
-  readonly name: string;
-  readonly qty: number;
-  readonly tags: ReadonlyArray<string>;
-}
-
-export interface ProbeProps {
-  readonly currency: string;
-  readonly count: number;
-  readonly ratio: number;
-  readonly flag: boolean;
-  readonly mode: string;
-  readonly note: string | null;
-  readonly user: {
-    readonly id: number;
-    readonly name: string;
-    readonly address: { readonly city: string; readonly zip: string | null };
-  } | null;
-  readonly items: ReadonlyArray<Row>;
-  readonly open_items: ReadonlyArray<Pick<Row, "id" | "name">>;
-  readonly title: string;
-  readonly tags: ReadonlyArray<string>;
-}
+import type { ProbeProps } from "./gizzard.gen";
 
 export default function Probe(props: ProbeProps) {
   const live = useLive();

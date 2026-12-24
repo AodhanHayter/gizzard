@@ -7,6 +7,7 @@ defmodule Gizzard.Island do
 
   alias Gizzard.EncodeError
   alias Gizzard.Island.Prop
+  alias Gizzard.TypeScript
   alias Gizzard.Wire
 
   @enforce_keys [:name]
@@ -53,15 +54,18 @@ defmodule Gizzard.Island do
   end
 
   @doc """
-  A digest of what the server and the browser bundle must agree on: the name of the island, and the name,
-  type and list key of each prop.
+  A digest of what the server and the browser bundle must agree on: the island's name and component file, and
+  the name, TypeScript type and list key of each prop. A change of an Ecto schema or an Ash resource that
+  changes a type changes it.
 
   The host carries it in `data-schema` and the browser's registry carries the one it was built with. An island
   whose digests differ does not start.
   """
   @spec schema(t) :: String.t()
-  def schema(%__MODULE__{name: name, props: props}) do
-    contract = {name, props |> Enum.map(&{&1.name, &1.type, &1.key}) |> Enum.sort()}
+  def schema(%__MODULE__{name: name, props: props} = island) do
+    file = island.component && Path.relative_to(island.component, island.solid_dir, force: true)
+    props = props |> Enum.map(&{&1.name, TypeScript.type(&1.type), &1.key}) |> Enum.sort()
+    contract = {name, file, props}
 
     # phash2 gives the same hash on every machine and Erlang version.
     contract |> :erlang.phash2(4_294_967_296) |> Integer.to_string(16)

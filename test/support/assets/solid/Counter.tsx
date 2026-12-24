@@ -1,16 +1,13 @@
 import { isServer } from "@solidjs/web";
 import { createSignal, onCleanup, untrack } from "solid-js";
 
+import type { CounterProps } from "./gizzard.gen";
+
 declare global {
   interface Window {
     /** The labels of the counters whose cleanup ran. */
     cleanups?: Array<string>;
   }
-}
-
-export interface CounterProps {
-  readonly label: string;
-  readonly count: number;
 }
 
 export default function Counter(props: CounterProps) {

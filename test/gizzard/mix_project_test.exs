@@ -1,0 +1,201 @@
+defmodule Gizzard.MixProjectTest do
+  # The Mix compiler and `mix gizzard.types` in a project of its own, under tmp/fixture_app, that depends on
+  # this repository by path and has neither Ash nor Ecto. Its build is kept between runs, so only the first
+  # one is slow.
+  use ExUnit.Case, async: false
+
+  @moduletag timeout: 600_000
+
+  @root File.cwd!()
+  @fixture Path.join(@root, "tmp/fixture_app")
+  @generated Path.join(@fixture, "assets/solid/gizzard.gen.ts")
+
+  @mix_exs """
+  defmodule Fixture.MixProject do
+    use Mix.Project
+
+    def project do
+      [
+        app: :fixture,
+        version: "0.1.0",
+        elixir: "~> 1.20",
+        elixirc_paths: elixirc_paths(Mix.env()),
+        compilers: compilers(System.get_env("GIZZARD_FIRST")),
+        deps_path: "../../deps",
+        deps: [{:gizzard, path: "../.."}, {:decimal, "~> 3.0"}]
+      ]
+    end
+
+    def application, do: [extra_applications: [:logger]]
+
+    defp compilers(nil), do: Mix.compilers() ++ [:gizzard]
+    defp compilers(_), do: [:gizzard] ++ Mix.compilers()
+
+    defp elixirc_paths(:test), do: ["lib", "test/support"]
+    defp elixirc_paths(_), do: ["lib"]
+  end
+  """
+
+  @item """
+  defmodule Fixture.Item do
+    defstruct [:name, :secret]
+  end
+  """
+
+  @islands """
+  defmodule Fixture.Islands do
+    use Gizzard
+
+    attr :items, {:list, {Fixture.Item, [:name]}}, required: true
+    solid :cart
+  end
+  """
+
+  # The same island after its declaration gained a prop.
+  @changed String.replace(@islands, "  solid :cart", "  attr :count, :integer\n  solid :cart")
+
+  setup_all do
+    files = %{
+      "mix.exs" => @mix_exs,
+      "mix.lock" => File.read!(Path.join(@root, "mix.lock")),
+      "config/config.exs" => "import Config\nconfig :phoenix, :json_library, JSON\n",
+      "assets/solid/Cart.tsx" => "",
+      "test/test_helper.exs" => "ExUnit.start()\n",
+      "test/support/compile.ex" => File.read!(Path.join(@root, "test/support/compile.ex")),
+      "test/wire_test.exs" => File.read!(Path.join(@root, "test/gizzard/wire_test.exs")),
+      "test/solid_test.exs" => File.read!(Path.join(@root, "test/gizzard/solid_test.exs"))
+    }
+
+    for {path, content} <- files, do: write(path, content)
+    :ok
+  end
+
+  setup do
+    write("lib/item.ex", @item)
+    write("lib/islands.ex", @islands)
+    File.rm(@generated)
+    :ok
+  end
+
+  # Only a changed file gets a new mtime, so that Mix recompiles what changed and nothing else.
+  defp write(path, content) do
+    path = Path.join(@fixture, path)
+    File.mkdir_p!(Path.dirname(path))
+    if File.read(path) != {:ok, content}, do: File.write!(path, content)
+  end
+
+  defp mix(args, env \\ "dev", extra \\ []) do
+    System.cmd("mix", args,
+      cd: @fixture,
+      env: [{"MIX_ENV", env}, {"MIX_BUILD_PATH", nil}, {"MIX_BUILD_ROOT", nil}] ++ extra,
+      stderr_to_stdout: true
+    )
+  end
+
+  defp mix!(args, env \\ "dev", extra \\ []) do
+    {output, status} = mix(args, env, extra)
+    assert status == 0, output
+    output
+  end
+
+  test "in dev the compiler writes the file, and only when it changes" do
+    mix!(["compile", "--warnings-as-errors"])
+    assert File.read!(@generated) =~ "readonly name: unknown;"
+
+    past = {{2020, 1, 1}, {0, 0, 0}}
+    File.touch!(@generated, past)
+    mix!(["compile", "--force"])
+    assert File.stat!(@generated).mtime == past
+
+    write("lib/islands.ex", @changed)
+    mix!(["compile"])
+    assert File.read!(@generated) =~ "readonly count: number | null;"
+    assert mix!(["gizzard.types", "--check"]) =~ "up to date"
+  end
+
+  test "listed before the other compilers, as LiveView's is, it runs after them" do
+    first = [{"GIZZARD_FIRST", "1"}]
+    mix!(["compile"], "dev", first)
+    refute File.read!(@generated) =~ "count"
+
+    write("lib/islands.ex", @changed)
+    mix!(["compile"], "dev", first)
+    assert File.read!(@generated) =~ "count"
+  end
+
+  test "outside dev a stale file is left and warned about, which --warnings-as-errors fails" do
+    mix!(["compile"])
+    before = File.read!(@generated)
+    write("lib/islands.ex", @changed)
+
+    warning =
+      "warning: gizzard GZ201: assets/solid/gizzard.gen.ts is stale. Run mix gizzard.types and commit it."
+
+    assert mix!(["compile"], "test") =~ warning
+
+    {output, status} = mix(["compile", "--warnings-as-errors"], "test")
+    assert status != 0
+    assert output =~ warning
+    assert File.read!(@generated) == before
+  end
+
+  test "mix gizzard.types --check fails with the difference, and mix gizzard.types writes it" do
+    mix!(["compile"])
+    before = File.read!(@generated)
+    write("lib/islands.ex", @changed)
+
+    # Also in dev, where compiling alone would have rewritten the file and hidden the difference.
+    for env <- ["dev", "test"] do
+      {output, status} = mix(["gizzard.types", "--check"], env)
+
+      assert status != 0
+
+      assert output =~
+               "** (Mix) gizzard GZ201: assets/solid/gizzard.gen.ts is stale. Run mix gizzard.types and commit it."
+
+      assert output =~ "+  readonly count: number | null;"
+      assert File.read!(@generated) == before
+    end
+
+    assert mix!(["gizzard.types"], "test") =~ "Wrote assets/solid/gizzard.gen.ts"
+    assert mix!(["gizzard.types", "--check"], "test") =~ "up to date"
+  end
+
+  test "a change to a struct that a declaration names recompiles the declaration" do
+    mix!(["compile"])
+    write("lib/item.ex", String.replace(@item, ":name", ":title"))
+
+    {output, status} = mix(["compile"])
+
+    assert status != 0
+    assert output =~ "gizzard GZ104: attr :items: Fixture.Item has no field :name."
+  end
+
+  test "Gizzard compiles without its optional dependencies, without a warning" do
+    {output, status} =
+      System.cmd(
+        "mix",
+        ["compile", "--no-optional-deps", "--warnings-as-errors", "--force"],
+        env: [
+          {"MIX_ENV", "prod"},
+          {"MIX_BUILD_PATH", nil},
+          {"MIX_BUILD_ROOT", Path.join(@root, "tmp/no_optional_deps")}
+        ],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+  end
+
+  test "the core's tests pass in a project with neither Ash nor Ecto" do
+    mix!(["compile"])
+
+    assert mix!([
+             "run",
+             "-e",
+             "IO.inspect({Code.ensure_loaded?(Ash), Code.ensure_loaded?(Ecto)})"
+           ]) =~ "{false, false}"
+
+    assert mix!(["test"], "test") =~ ~r/\d+ passed/
+  end
+end

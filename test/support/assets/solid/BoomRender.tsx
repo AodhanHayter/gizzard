@@ -1,7 +1,4 @@
-export interface BoomRenderProps {
-  readonly count: number;
-  readonly fail_at: number;
-}
+import type { BoomRenderProps } from "./gizzard.gen";
 
 export default function BoomRender(props: BoomRenderProps) {
   const text = (): string => {
