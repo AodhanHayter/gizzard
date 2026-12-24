@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "noEmit": false,
+    "declaration": true,
+    "rootDir": "assets",
+    "outDir": "priv/static",
+    "paths": {}
+  },
+  "include": ["assets/**/*.ts"]
+}

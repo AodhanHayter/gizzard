@@ -11,6 +11,12 @@ const reactRulesOff = Object.fromEntries(
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
-  ignorePatterns: [...cloudflare.ignorePatterns, "_build/**", "deps/**", "priv/static/**"],
+  ignorePatterns: [
+    ...cloudflare.ignorePatterns,
+    "_build/**",
+    "deps/**",
+    "priv/static/**",
+    "tmp/**",
+  ],
   rules: reactRulesOff,
 });
