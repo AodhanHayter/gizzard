@@ -14,4 +14,5 @@ export default defineConfig({
       output: { entryFileNames: "app.js", chunkFileNames: "[name]-[hash].js" },
     },
   },
+  environments: { ssr: { build: { outDir: "../../../tmp/test_app/server" } } },
 });
