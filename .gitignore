@@ -21,3 +21,6 @@ devenv.local.yaml
 erl_crash.dump
 *.ez
 gizzard-*.tar
+
+# node
+/node_modules/

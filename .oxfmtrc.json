@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": ["_build/**", "deps/**", "priv/static/**", "tools/oxlint/anti-slop/**"]
+}
