@@ -1,0 +1,120 @@
+defmodule Gizzard.TestApp.Domain do
+  @moduledoc false
+  use Ash.Domain
+
+  resources do
+    resource Gizzard.TestApp.Person
+    resource Gizzard.TestApp.Note
+  end
+end
+
+# `street` is under a field policy of the embedded resource itself. Ash keeps the forbidden value in
+# `%Ash.ForbiddenField{original_value: _}` there, so that it can write the record back.
+defmodule Gizzard.TestApp.Address do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded, authorizers: [Ash.Policy.Authorizer]
+
+  actions do
+    defaults [:read, create: [:city, :street, :door_code]]
+  end
+
+  policies do
+    policy always() do
+      authorize_if always()
+    end
+  end
+
+  field_policies do
+    field_policy :street do
+      authorize_if actor_attribute_equals(:role, :admin)
+    end
+
+    field_policy :* do
+      authorize_if always()
+    end
+  end
+
+  attributes do
+    attribute :city, :string, public?: true, allow_nil?: false
+    attribute :street, :string, public?: true
+    attribute :door_code, :string
+  end
+end
+
+defmodule Gizzard.TestApp.Note do
+  @moduledoc false
+  use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
+
+  actions do
+    defaults [:read, create: [:text, :person_id]]
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :text, :string, public?: true, allow_nil?: false
+    attribute :internal, :string, default: "SECRET-note-internal"
+  end
+
+  relationships do
+    belongs_to :person, Gizzard.TestApp.Person, public?: true, attribute_public?: false
+  end
+
+  calculations do
+    calculate :shout, :string, expr(text <> "!"), public?: true
+  end
+end
+
+# `salary` is under a field policy: only an admin may see it.
+defmodule Gizzard.TestApp.Person do
+  @moduledoc false
+  use Ash.Resource,
+    domain: Gizzard.TestApp.Domain,
+    data_layer: Ash.DataLayer.Ets,
+    authorizers: [Ash.Policy.Authorizer]
+
+  actions do
+    defaults create: [:name, :salary, :address, :internal_note], update: [:name]
+
+    read :read do
+      primary? true
+      pagination offset?: true, keyset?: true, required?: false, countable: true
+    end
+  end
+
+  policies do
+    policy always() do
+      authorize_if always()
+    end
+  end
+
+  field_policies do
+    field_policy :salary do
+      authorize_if actor_attribute_equals(:role, :admin)
+    end
+
+    field_policy :* do
+      authorize_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :name, :string, public?: true, allow_nil?: false
+    attribute :salary, :string, public?: true
+    attribute :address, Gizzard.TestApp.Address, public?: true
+    attribute :internal_note, :string
+  end
+
+  relationships do
+    has_many :notes, Gizzard.TestApp.Note, public?: true
+  end
+
+  calculations do
+    calculate :greeting, :string, expr("Hi " <> name), public?: true
+    calculate :private_greeting, :string, expr("Psst " <> name)
+  end
+
+  aggregates do
+    count :note_count, :notes, public?: true
+  end
+end

@@ -32,6 +32,11 @@ defmodule Gizzard.MixProject do
       {:phoenix_live_view, "~> 1.2"},
       {:lazy_html, "~> 0.1"},
       {:decimal, "~> 2.0 or ~> 3.0", optional: true},
+      {:ecto, "~> 3.15", optional: true},
+      {:ash, "~> 3.42", optional: true},
+      {:ash_phoenix, "~> 2.3", only: :test},
+      # The SAT solver that Ash policies need.
+      {:simple_sat, "~> 0.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
