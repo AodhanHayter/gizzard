@@ -12,7 +12,8 @@ defmodule Gizzard.TestApp do
       server: Keyword.fetch!(opts, :server),
       secret_key_base: String.duplicate("gizzard-test", 6),
       live_view: [signing_salt: "gizzard-test"],
-      pubsub_server: Gizzard.TestApp.PubSub
+      pubsub_server: Gizzard.TestApp.PubSub,
+      render_errors: [formats: [html: Gizzard.TestApp.ErrorHTML], layout: false]
     )
 
     Supervisor.start_link(
@@ -28,16 +29,17 @@ defmodule Gizzard.TestApp.Router do
   import Phoenix.LiveView.Router
 
   pipeline :browser do
-    plug(:accepts, ["html"])
-    plug(:fetch_session)
-    plug(:put_root_layout, html: {Gizzard.TestApp.Layouts, :root})
-    plug(:protect_from_forgery)
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :put_root_layout, html: {Gizzard.TestApp.Layouts, :root}
+    plug :protect_from_forgery
   end
 
   scope "/", Gizzard.TestApp do
-    pipe_through(:browser)
+    pipe_through :browser
 
-    live("/basic", BasicLive)
+    live "/basic", BasicLive
+    live "/probe", ProbeLive
   end
 end
 
@@ -47,11 +49,16 @@ defmodule Gizzard.TestApp.Endpoint do
 
   @session_options [store: :cookie, key: "_gizzard_test", signing_salt: "gizzard-test"]
 
-  socket("/live", Phoenix.LiveView.Socket, websocket: [connect_info: [session: @session_options]])
+  socket "/live", Phoenix.LiveView.Socket, websocket: [connect_info: [session: @session_options]]
 
-  plug(Plug.Static, at: "/assets", from: Path.expand("../../tmp/test_app/client", __DIR__))
-  plug(Plug.Session, @session_options)
-  plug(Gizzard.TestApp.Router)
+  plug Plug.Static, at: "/assets", from: Path.expand("../../tmp/test_app/client", __DIR__)
+  plug Plug.Session, @session_options
+  plug Gizzard.TestApp.Router
+end
+
+defmodule Gizzard.TestApp.ErrorHTML do
+  @moduledoc false
+  def render(template, _assigns), do: template
 end
 
 defmodule Gizzard.TestApp.Layouts do
