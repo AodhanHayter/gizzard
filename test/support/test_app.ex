@@ -17,7 +17,11 @@ defmodule Gizzard.TestApp do
     )
 
     Supervisor.start_link(
-      [{Phoenix.PubSub, name: Gizzard.TestApp.PubSub}, Gizzard.TestApp.Endpoint],
+      [
+        {Phoenix.PubSub, name: Gizzard.TestApp.PubSub},
+        Gizzard.TestApp.SSRRenderer,
+        Gizzard.TestApp.Endpoint
+      ],
       strategy: :one_for_one
     )
   end
@@ -35,11 +39,27 @@ defmodule Gizzard.TestApp.Router do
     plug :protect_from_forgery
   end
 
+  # Server rendering, by the test plug in test/support/ssr_plug.ex.
+  pipeline :ssr do
+    plug Gizzard.TestApp.SSRPlug
+  end
+
   scope "/", Gizzard.TestApp do
     pipe_through :browser
 
     live "/basic", BasicLive
     live "/probe", ProbeLive
+    live "/rows", RowsLive
+    live "/isolation", IsolationLive
+    live "/toggle", ToggleLive
+    live "/stale", StaleLive
+  end
+
+  scope "/", Gizzard.TestApp do
+    pipe_through [:browser, :ssr]
+
+    live "/ssr", SsrLive
+    live "/ssr/stale", StaleLive
   end
 end
 

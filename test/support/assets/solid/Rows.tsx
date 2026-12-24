@@ -1,11 +1,7 @@
 import { For } from "solid-js";
 
 export interface RowsProps {
-  readonly items: ReadonlyArray<{
-    readonly id: string;
-    readonly name: string;
-    readonly qty: number;
-  }>;
+  readonly items: ReadonlyArray<{ readonly name: string; readonly qty: number }>;
 }
 
 export default function Rows(props: RowsProps) {

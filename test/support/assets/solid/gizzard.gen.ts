@@ -13,6 +13,11 @@ import type { SlowProps } from "./Slow";
 export const { hooks, ready, render } = defineIslands({
   probe: { schema: "3B8F3CF3", load: () => import("./Probe") } satisfies Island<ProbeProps>,
   rows: { schema: "E7FBB34B", load: () => import("./Rows") } satisfies Island<RowsProps>,
+  coded_rows: {
+    schema: "3C03E28A",
+    keys: { items: "code" },
+    load: () => import("./Rows"),
+  } satisfies Island<RowsProps>,
   counter: { schema: "21FA1509", load: () => import("./Counter") } satisfies Island<CounterProps>,
   boom_render: {
     schema: "214AEF3F",

@@ -30,6 +30,18 @@ defmodule Gizzard.TestApp.Islands do
 
   @rows %Island{name: :rows, props: [%Prop{name: :items, type: {:list, @row}}]}
 
+  # Rows identified by a field other than `id`.
+  @coded_rows %Island{
+    name: :coded_rows,
+    props: [
+      %Prop{
+        name: :items,
+        key: :code,
+        type: {:list, %{code: :string, name: :string, qty: :integer}}
+      }
+    ]
+  }
+
   @counter %Island{
     name: :counter,
     props: [%Prop{name: :label, type: :string}, %Prop{name: :count, type: :integer}]
@@ -48,7 +60,8 @@ defmodule Gizzard.TestApp.Islands do
   @slow %Island{name: :slow, props: [%Prop{name: :label, type: :string}]}
 
   @doc false
-  def declarations, do: [@probe, @rows, @counter, @boom_render, @boom_effect, @slow]
+  def declarations,
+    do: [@probe, @rows, @coded_rows, @counter, @boom_render, @boom_effect, @slow]
 
   attr :id, :string, default: "probe"
   attr :class, :string, default: nil
@@ -103,6 +116,24 @@ defmodule Gizzard.TestApp.Islands do
       data-name="rows"
       data-schema={Island.schema(declaration(:rows))}
       data-p-items={Island.encode!(declaration(:rows), @id, :items, @items)}
+    >
+      <div data-root></div>
+    </solid-island>
+    """
+  end
+
+  attr :id, :string, default: "coded_rows"
+  attr :items, :list, required: true
+
+  def coded_rows(assigns) do
+    ~H"""
+    <solid-island
+      id={@id}
+      phx-hook="Gizzard"
+      phx-update="ignore"
+      data-name="coded_rows"
+      data-schema={Island.schema(declaration(:coded_rows))}
+      data-p-items={Island.encode!(declaration(:coded_rows), @id, :items, @items)}
     >
       <div data-root></div>
     </solid-island>
@@ -208,6 +239,7 @@ defmodule Gizzard.TestApp.Islands do
 
   defp declaration(:probe), do: @probe
   defp declaration(:rows), do: @rows
+  defp declaration(:coded_rows), do: @coded_rows
   defp declaration(:counter), do: @counter
   defp declaration(:stale_counter), do: @stale_counter
   defp declaration(:boom_render), do: @boom_render
