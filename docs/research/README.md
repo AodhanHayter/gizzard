@@ -83,11 +83,13 @@ Ordered by how much each could change the design.
 6. **SSR runtime.** Check whether Solid 2's server build runs in QuickBEAM, and benchmark it against a Node pool.
 7. **Ash experiments on current versions.** They ran on Ash 3.33.3 and ash_phoenix 2.3.25; the pins are 3.42.1 and 2.3.27.
 
-## Decisions for the owner
+## Decisions
 
-1. **Which live_solidjs is the target?** The published 0.0.1, or 0.0.1 plus the unmerged 0.0.2 branch, which adds props diffing, `s-on:` handlers, named slots, a sigil, a prop schema and five more hooks. The [parity checklist](prior-art/live_solidjs.md#10-feature-parity-checklist) has 150 items, 17 of them from 0.0.2; 15 are marked as bugs in the original and 3 as documented but missing. The recommendation is the combined set, meeting the intended behaviour where the original is broken.
-2. **Solid 2 only?** Recommended. Supporting 1.9 doubles the store, effect and compiler code.
-3. **Is Vite acceptable as a requirement?** Recommended for the first release. A no-Node build is possible but high risk.
+Made by the owner on 2026-12-23.
+
+1. **Target: the combined feature set.** live_solidjs 0.0.1 plus its unmerged 0.0.2 branch, which adds props diffing, `s-on:` handlers, named slots, a sigil, a prop schema and five more hooks. The [parity checklist](prior-art/live_solidjs.md#10-feature-parity-checklist) has 150 items, 17 of them from 0.0.2; 15 are marked as bugs in the original and 3 as documented but missing. Gizzard meets the intended behaviour where the original is broken.
+2. **Solid 2 only.** Supporting 1.9 would double the store, effect and compiler code.
+3. **Vite is required.** Stock `mix phx.new` cannot compile Solid JSX.
 
 ## Not verified
 
