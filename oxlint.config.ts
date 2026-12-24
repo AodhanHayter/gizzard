@@ -17,6 +17,16 @@ export default defineConfig({
     "deps/**",
     "priv/static/**",
     "tmp/**",
+    "tools/oxlint/anti-slop/**",
   ],
-  rules: reactRulesOff,
+  jsPlugins: [
+    ...(cloudflare.jsPlugins ?? []),
+    { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+  ],
+  rules: {
+    ...reactRulesOff,
+    // Untrusted input is decoded once, in a type guard, so `typeof` is allowed only there.
+    "anti-slop/no-runtime-typeof": ["error", { allowInTypeGuards: true }],
+    "anti-slop/no-unknown-parameters": "error",
+  },
 });

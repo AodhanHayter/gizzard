@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.4.0",
+    "@oxlint/plugins": "1.99.0",
     "@playwright/test": "^1.66.1",
     "@solidjs/vite-plugin": "^3.0.1",
     "@solidjs/web": "^2.0.6",
