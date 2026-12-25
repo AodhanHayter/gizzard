@@ -78,10 +78,32 @@ export function settleWaiting(state: HostState, hook: HookContext | undefined): 
   state.waiting.clear();
 }
 
+// What LiveView patches on its own: the element of a LiveView, or a node that one sent through a portal.
+const PATCHED = "[data-phx-session], [data-phx-teleported]";
+
 /**
  * Whether LiveView would route the island's events to a LiveView: it is inside one, or in a portal that one
  * sent it to. This is the rule of LiveView's own `closestViewEl`.
  */
 export function inLiveView(host: Element): boolean {
-  return host.closest("[data-phx-session], [data-phx-teleported]") !== null;
+  return host.closest(PATCHED) !== null;
+}
+
+/**
+ * The closest element around `el` that is locked, as `locked` tells, and so holds back LiveView's changes to `el`.
+ * A lock outside a nested LiveView or a portal does not reach what is inside.
+ */
+export function closestLock(
+  el: Element,
+  locked: (around: Element) => boolean,
+): Element | undefined {
+  for (let around = el.parentElement; around !== null; around = around.parentElement) {
+    if (locked(around)) {
+      return around;
+    }
+    if (around.matches(PATCHED)) {
+      return undefined;
+    }
+  }
+  return undefined;
 }

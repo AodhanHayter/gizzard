@@ -1,8 +1,11 @@
 // The rows of one `{:stream, _}` prop, mirrored from the stream container that LiveView keeps beside the island.
 import { notJson } from "./diagnostics.js";
+import { closestLock } from "./host.js";
 import { parseRow } from "./json.js";
 import type { Row } from "./json.js";
 import { report } from "./report.js";
+
+const isLocked = (el: Element): boolean => el.hasAttribute("data-phx-ref-lock");
 
 export class RowMirror {
   readonly #id: string;
@@ -21,7 +24,7 @@ export class RowMirror {
     // container at once and the rest with the unlock, so what is there under a lock is a state the server never
     // had.
     this.#observer = new MutationObserver(() => {
-      const lock = this.#observed?.closest("[data-phx-ref-lock]");
+      const lock = this.#observed && closestLock(this.#observed, isLocked);
       if (lock) {
         this.#observer.observe(lock, { attributeFilter: ["data-phx-ref-lock"] });
       } else {

@@ -8,7 +8,7 @@ import {
   removedIsland,
   targetCount,
 } from "./diagnostics.js";
-import { hostState, inLiveView } from "./host.js";
+import { closestLock, hostState, inLiveView } from "./host.js";
 import type { Commands, HookContext, PushTarget } from "./host.js";
 import type { Json, Payload } from "./json.js";
 import { describeHost, report } from "./report.js";
@@ -23,18 +23,8 @@ const HELD_POLL_MS = 10;
 // `phx-change-loading` on a form. The changes to what is inside are shown only then.
 const LOADING = /^phx-[a-z]+-loading$/u;
 
-// One LiveView's locks do not hold back the patches of another that is nested in it.
-function isHeld(host: Element): boolean {
-  for (let el = host.parentElement; el !== null; el = el.parentElement) {
-    if (Array.from(el.classList).some((name) => LOADING.test(name))) {
-      return true;
-    }
-    if (el.hasAttribute("data-phx-session")) {
-      return false;
-    }
-  }
-  return false;
-}
+const isLoading = (el: Element): boolean =>
+  Array.from(el.classList).some((name) => LOADING.test(name));
 
 // While a live link is pending, LiveView keeps the changes of the main LiveView back, and not the replies.
 // Nothing public says so: `phx:page-loading-start` is not sent for the browser's back button.
@@ -46,7 +36,9 @@ function linkIsPending(host: Element): boolean {
 // there is nothing to wait for: the island is gone, or the connection is.
 async function applied(host: Element): Promise<void> {
   const held = () =>
-    host.isConnected && hostState(host).online && (isHeld(host) || linkIsPending(host));
+    host.isConnected &&
+    hostState(host).online &&
+    (closestLock(host, isLoading) !== undefined || linkIsPending(host));
   if (!held()) {
     return;
   }

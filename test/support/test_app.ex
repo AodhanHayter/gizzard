@@ -82,6 +82,7 @@ defmodule Gizzard.TestApp.Router do
     live "/streams/away", StreamsAwayLive
     live "/slots", SlotsLive
     live "/slot-places", SlotPlacesLive
+    live "/form-boundaries", FormBoundariesLive
     get "/dead", DeadPage, []
 
     live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do
