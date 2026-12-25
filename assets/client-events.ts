@@ -8,7 +8,7 @@ import {
   removedIsland,
   targetCount,
 } from "./diagnostics.js";
-import { closestLock, hostState, inLiveView } from "./host.js";
+import { closestLock, hostState, inLiveView, partId } from "./host.js";
 import type { Commands, HookContext, PushTarget } from "./host.js";
 import type { Json, Payload } from "./json.js";
 import { describeHost, report } from "./report.js";
@@ -199,19 +199,17 @@ export async function withHook(host: HTMLElement, use: (hook: HookContext) => vo
   }
 }
 
-/** Gives files to the `live_file_input` of the upload `name`, in the island's LiveView or its `phx-target`. */
+/**
+ * Gives files to the island's own `live_file_input` of the upload `name`. LiveView looks for it by name in what it is
+ * given: a LiveView can have others of that name, in its components, and then takes none.
+ */
 export async function uploadFiles(
   host: HTMLElement,
   name: string,
   files: Array<File>,
 ): Promise<void> {
   await withHook(host, (hook) => {
-    const target = host.dataset["target"];
-    if (target === undefined) {
-      hook.upload(name, files);
-    } else {
-      hook.uploadTo(target, name, files);
-    }
+    hook.uploadTo(document.getElementById(partId(host, "_form")) ?? host, name, files);
   });
 }
 

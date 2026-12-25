@@ -28,7 +28,6 @@ export interface HookContext {
     event: string,
     payload: Payload,
   ) => Promise<Array<PromiseSettledResult<{ reply: Json | undefined }>>>;
-  upload: (name: string, files: Array<File>) => void;
   uploadTo: (target: PushTarget, name: string, files: Array<File>) => void;
 }
 
@@ -54,7 +53,10 @@ export interface HostState {
   listeners: Map<string, Set<(payload: Json) => void>>;
 }
 
-/** The DOM id of the template of the slot `name` of a host. `Gizzard.Island.part_id/2` makes the same one. */
+/**
+ * The DOM id of the template of the slot `name` of a host, or of its form as `_form`. `Gizzard.Island.part_id/2` makes
+ * the same one.
+ */
 export const partId = (host: Element, name: string): string => `gz:${host.id}:${name}`;
 
 /** The host whose stream `name` has this container. */

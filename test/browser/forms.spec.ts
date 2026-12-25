@@ -1,6 +1,19 @@
 // `createForm` against an Ecto changeset and an AshPhoenix form: one page, one component, two form sources.
 import type { Page } from "@playwright/test";
 
+import {
+  control,
+  error,
+  line,
+  lines,
+  names,
+  oneRecord,
+  saved,
+  server,
+  socket,
+  state,
+  values,
+} from "./checkout-page.js";
 import { expect, open, test } from "./fixtures.js";
 import { connect, keep } from "./server-nodes.js";
 
@@ -11,47 +24,6 @@ declare global {
   }
 }
 
-interface Saved {
-  email: string;
-  note: string | null;
-  count: number | null;
-  due: string | null;
-  express: boolean;
-  size: string | null;
-  country: string | null;
-  tags: Array<string>;
-  city: string | null;
-  lines: Array<[string, number | null]>;
-  password_length: number;
-  files: Array<string>;
-}
-
-interface Server {
-  changes: number;
-  last: { target?: Array<string>; f?: { email?: string; note?: string } };
-  saves: Array<Saved>;
-}
-
-async function server(page: Page): Promise<Server> {
-  const value: unknown = JSON.parse((await page.locator("#server").textContent()) ?? "{}");
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test page wrote this text
-  return value as Server;
-}
-
-const saved = async (page: Page): Promise<Saved | undefined> => (await server(page)).saves.at(-1);
-
-const control = (page: Page, name: string) =>
-  page.locator(`solid-island [name="f[${name}]"]:not([type=hidden])`);
-const error = (page: Page, id: string) => page.locator(`#f_${id}_error`);
-const lines = (page: Page) => page.locator("solid-island fieldset.line");
-const names = (page: Page) => lines(page).locator("input.name");
-const line = (page: Page, index: number) => lines(page).nth(index);
-const state = (page: Page) => page.locator("#state");
-
-// All in one look, so that a row that is removed meanwhile is not waited for.
-const values = (inputs: ReturnType<typeof names>): Promise<Array<string>> =>
-  inputs.evaluateAll((all: Array<HTMLInputElement>) => all.map((input) => input.value));
-
 /** The frames that the server sends over the socket, from now on. */
 function received(page: Page): Array<string> {
   const frames: Array<string> = [];
@@ -60,11 +32,6 @@ function received(page: Page): Array<string> {
   });
   return frames;
 }
-
-const socket = (page: Page, call: "connect" | "disconnect") =>
-  page.evaluate((method) => {
-    window.liveSocket[method]();
-  }, call);
 
 /** Records every value that a text control holds from now on: what is typed, and what is written to it. */
 async function record(page: Page, selector: string): Promise<() => Promise<Array<string>>> {
@@ -268,6 +235,47 @@ for (const source of ["ecto", "ash"]) {
       ]);
     });
 
+    test("a list inside a row of a list: its rows are added, moved and removed", async ({
+      page,
+    }) => {
+      await open(page, path);
+      const parts = line(page, 1).locator(".part");
+      const labels = parts.locator("input.label");
+      for (const [index, label] of ["bolt", "nut", "gear"].entries()) {
+        await line(page, 1).locator(".add-part").click();
+        await expect(parts).toHaveCount(index + 1);
+        await labels.nth(index).fill(label);
+      }
+      await expect(state(page)).toContainText("valid:true dirty:true pending:false");
+
+      await parts.nth(2).locator(".part-up").click();
+      await expect.poll(() => values(labels)).toEqual(["bolt", "gear", "nut"]);
+      // The rows inside go with the row that holds them.
+      await line(page, 1).locator(".front").click();
+      await expect.poll(() => values(names(page))).toEqual(["pear", "apple"]);
+      const moved = line(page, 0).locator(".part");
+      await expect.poll(() => values(moved.locator("input"))).toEqual(["bolt", "gear", "nut"]);
+      await moved.nth(0).locator(".part-remove").click();
+      await expect.poll(() => values(moved.locator("input"))).toEqual(["gear", "nut"]);
+      await line(page, 1).locator(".add-part").click();
+      await expect(line(page, 1).locator(".part")).toHaveCount(1);
+      await line(page, 1).locator("input.label").fill("screw");
+      await expect(state(page)).toContainText("valid:true dirty:true pending:false");
+
+      await page.locator("#submit").click();
+      await expect
+        .poll(async () => (await saved(page))?.parts)
+        .toEqual([["gear", "nut"], ["screw"]]);
+      expect((await saved(page))?.lines.map(([name]) => name)).toEqual(["pear", "apple"]);
+
+      // Every inner row can go, and the inner list stays empty.
+      await line(page, 1).locator(".part-remove").click();
+      await expect(line(page, 1).locator(".part")).toHaveCount(0);
+      await page.locator("#submit").click();
+      await expect.poll(async () => (await server(page)).saves.length).toBe(2);
+      expect((await saved(page))?.parts).toEqual([["gear", "nut"], []]);
+    });
+
     test("every row can be removed, and the list stays empty", async ({ page }) => {
       await open(page, path);
       await line(page, 0).locator(".remove").click();
@@ -338,7 +346,7 @@ for (const source of ["ecto", "ash"]) {
     });
 
     test("a rejoin recovers the form from what the controls hold", async ({ page }) => {
-      await open(page, `${path}&key=${test.info().testId}`);
+      await open(page, `${path}&${oneRecord()}`);
       await page.locator("#add-line").click();
       await expect(lines(page)).toHaveCount(3);
       await names(page).nth(2).fill("kiwi");
@@ -422,7 +430,7 @@ for (const source of ["ecto", "ash"]) {
 
     test("a server-rendered form hydrates, and is usable before the join", async ({ page }) => {
       const kept = await keep(page, "solid-island [data-root] :is(input, textarea, select)");
-      await page.goto(`/ssr${path}&manual`);
+      await page.goto(`/ssr${path}&manual&${oneRecord()}`);
       await page.waitForFunction(() => window.islandsReady === true);
 
       await expect(control(page, "email")).toHaveValue("a@b.c");
@@ -452,7 +460,7 @@ for (const source of ["ecto", "ash"]) {
         await held;
         await route.continue();
       });
-      await page.goto(`/ssr${path}`, { waitUntil: "commit" });
+      await page.goto(`/ssr${path}&${oneRecord()}`, { waitUntil: "commit" });
       // Before hydration, the controls hold what the server rendered into them.
       await expect(control(page, "email")).toHaveValue("a@b.c");
       await expect(control(page, "count")).toHaveValue("1");

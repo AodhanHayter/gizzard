@@ -21,8 +21,8 @@ defmodule Gizzard.InfoTest do
     islands = Info.islands(:gizzard)
 
     assert Enum.map(islands, & &1.name) ==
-             ~w(async_list boom_effect boom_render card checkout coded_rows counter dialog feed fetched keyless_rows
-         lazy_note links nav_bar order panel person_card probe rows server_only slow todos)a
+             ~w(async_list boom_effect boom_render card checkout coded_rows contact counter dialog feed fetched
+         keyless_rows lazy_note links nav_bar order panel person_card probe rows server_only slow todos)a
 
     assert %{
              module: Gizzard.TestApp.Islands,

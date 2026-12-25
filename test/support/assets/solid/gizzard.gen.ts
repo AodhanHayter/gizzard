@@ -41,6 +41,10 @@ export interface CheckoutProps {
     readonly express: boolean;
     readonly lines: ReadonlyArray<{
       readonly name: string;
+      readonly parts: ReadonlyArray<{
+        readonly label: string;
+      }>;
+      readonly pin: string;
       readonly qty: number;
     }>;
     readonly note: string;
@@ -63,6 +67,19 @@ export interface CodedRowsProps {
     readonly name: string;
     readonly qty: number;
   }>;
+}
+
+// prettier-ignore
+/** A small form with an upload, of which a page holds several. */
+export interface ContactProps {
+  readonly form: LiveForm<{
+    readonly email: string;
+    readonly lines: ReadonlyArray<{
+      readonly name: string;
+    }>;
+    readonly password: string;
+  }>;
+  readonly photos: Upload;
 }
 
 // prettier-ignore
@@ -269,7 +286,7 @@ export const { hooks, ready, render } = defineIslands({
     load: () => import("./Card"),
   } satisfies Island<CardProps>,
   checkout: {
-    schema: "B60B5FA3",
+    schema: "84F5B296",
     load: () => import("./Checkout"),
   } satisfies Island<CheckoutProps>,
   coded_rows: {
@@ -277,6 +294,10 @@ export const { hooks, ready, render } = defineIslands({
     keys: { items: "code" },
     load: () => import("./Rows"),
   } satisfies Island<CodedRowsProps>,
+  contact: {
+    schema: "CAAF13F9",
+    load: () => import("./Contact"),
+  } satisfies Island<ContactProps>,
   counter: {
     schema: "A431707F",
     load: () => import("./Counter"),

@@ -64,17 +64,28 @@ defmodule Gizzard.TestApp.Checkout.Line do
   schema "lines" do
     field :name, :string
     field :qty, :integer
+    field :pin, :string, virtual: true, redact: true
     field :position, :integer
     field :internal, :string
     field :checkout_id, :integer
+
+    # A list inside a row of a list.
+    embeds_many :parts, Part, on_replace: :delete do
+      field :label, :string
+    end
   end
 
   def changeset(line, params, position) do
     line
-    |> cast(params, [:name, :qty])
+    |> cast(params, [:name, :qty, :pin])
     |> change(position: position)
     |> validate_required([:name])
     |> validate_number(:qty, greater_than: 0)
+    |> cast_embed(:parts,
+      with: &(&1 |> cast(&2, [:label]) |> validate_required([:label])),
+      sort_param: :parts_sort,
+      drop_param: :parts_drop
+    )
   end
 end
 

@@ -125,7 +125,14 @@ defmodule Gizzard.TestApp.Islands do
     tags: {:list, :string},
     password: {:write_only, :string},
     address: %{city: :string},
-    lines: {:list, %{name: :string, qty: :integer}}
+    lines:
+      {:list,
+       %{
+         name: :string,
+         qty: :integer,
+         pin: {:write_only, :string},
+         parts: {:list, %{label: :string}}
+       }}
   }
 
   @doc "A checkout form with every kind of control, nested forms and two uploads."
@@ -134,4 +141,17 @@ defmodule Gizzard.TestApp.Islands do
   attr :docs, :upload, required: true
   event :cancel_upload, %{upload: :string, ref: :string}
   solid :checkout
+
+  @doc "A small form with an upload, of which a page holds several."
+  attr :form,
+       {:form,
+        %{
+          email: :string,
+          password: {:write_only, :string},
+          lines: {:list, %{name: :string}}
+        }},
+       required: true
+
+  attr :photos, :upload, required: true
+  solid :contact
 end

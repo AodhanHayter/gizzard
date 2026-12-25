@@ -62,12 +62,30 @@ function LineFields(props: {
 }) {
   const name = props.line.field("name");
   const qty = props.line.field("qty");
+  const parts = props.line.list("parts");
   return (
     <fieldset class="line">
       <input class="name" autocomplete="off" {...name.input()} />
       <Errors of={name} />
       <input class="qty" type="number" {...qty.input()} />
       <Errors of={qty} />
+      <input class="pin" type="password" autocomplete="off" {...props.line.field("pin").input()} />
+      <For each={parts.rows()}>
+        {(part, index) => (
+          <span class="part">
+            <input class="label" autocomplete="off" {...part.field("label").input()} />
+            <button type="button" class="part-up" onClick={() => parts.move(index(), index() - 1)}>
+              Part up
+            </button>
+            <button type="button" class="part-remove" onClick={() => part.remove()}>
+              Remove part
+            </button>
+          </span>
+        )}
+      </For>
+      <button type="button" class="add-part" onClick={() => parts.add()}>
+        Add part
+      </button>
       <button type="button" class="remove" onClick={() => props.line.remove()}>
         Remove
       </button>
@@ -95,6 +113,8 @@ export default function Checkout(props: CheckoutProps) {
   const city = form.field("address.city");
   const lines = form.list("lines");
   const [dialog, setDialog] = createSignal(false);
+  const [locked, setLocked] = createSignal(false);
+  const [lockedM, setLockedM] = createSignal(false);
 
   return (
     <section>
@@ -119,13 +139,23 @@ export default function Checkout(props: CheckoutProps) {
       <Errors of={count} />
       <label for={due.id}>Due</label>
       <input type="date" {...due.input()} />
+      <button type="button" id="lock" onClick={() => setLocked((now) => !now)}>
+        Lock the choices
+      </button>
+      <button type="button" id="lock-m" onClick={() => setLockedM((now) => !now)}>
+        Lock size m
+      </button>
       <label>
-        <input {...express.input({ type: "checkbox" })} /> Express
+        <input {...express.input({ type: "checkbox" })} disabled={locked()} /> Express
       </label>
       <For each={["s", "m", "l"]}>
         {(option) => (
           <label>
-            <input {...size.input({ type: "radio", value: option })} /> {option}
+            <input
+              {...size.input({ type: "radio", value: option })}
+              disabled={locked() || (option === "m" && lockedM())}
+            />{" "}
+            {option}
           </label>
         )}
       </For>
@@ -137,11 +167,16 @@ export default function Checkout(props: CheckoutProps) {
         <option value="ie">Ireland</option>
       </select>
       <label for={tags.id}>Tags</label>
-      <select multiple {...tags.input()}>
-        <option value="a">A</option>
-        <option value="b">B</option>
-        <option value="c">C</option>
-      </select>
+      {/* Not a sibling of the lines, which the verify recipes find by `fieldset.line:nth-of-type()`. */}
+      <div>
+        <fieldset disabled={locked()}>
+          <select multiple {...tags.input()}>
+            <option value="a">A</option>
+            <option value="b">B</option>
+            <option value="c">C</option>
+          </select>
+        </fieldset>
+      </div>
       <label for={password.id}>Password</label>
       <input type="password" autocomplete="off" {...password.input()} />
       <Errors of={password} />
