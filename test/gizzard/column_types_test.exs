@@ -5,6 +5,7 @@ defmodule Gizzard.ColumnTypesTest do
 
   alias Gizzard.TestApp.ColumnTypes.Basket
   alias Gizzard.TestApp.ColumnTypes.Order
+  alias Gizzard.TestApp.Comment
   alias Gizzard.TestApp.Ticket
   alias Gizzard.TypeScript
   alias Gizzard.Wire
@@ -84,5 +85,26 @@ defmodule Gizzard.ColumnTypesTest do
 
     assert TypeScript.type({Ticket, [:status]}) =~ ~s(readonly status: "open" | "closed" | null;)
     assert %{"status" => "open"} = Wire.to_plain!(ticket, Ticket, [:ticket])
+  end
+
+  test "a has_many whose read may be forbidden, which Ash then replaces, may be null" do
+    type = {Ticket, [comments: [:text]]}
+    ticket = Ash.create!(Ticket, %{}, authorize?: false)
+
+    comment = Ash.create!(Comment, %{text: "hi", ticket_id: ticket.id}, authorize?: false)
+    admin = Ash.load!(ticket, [:comments], actor: %{role: :admin})
+    user = Ash.load!(ticket, [:comments], actor: %{role: :user})
+
+    assert %Ash.ForbiddenField{} = user.comments
+    assert Wire.to_plain!(user, type, [:ticket]) == %{"comments" => nil}
+    assert Wire.to_plain!(admin, type, [:ticket]) == %{"comments" => [%{"text" => comment.text}]}
+
+    assert TypeScript.type(type) == """
+           {
+             readonly comments: ReadonlyArray<{
+               readonly text: string | null;
+             }> | null;
+           }\
+           """
   end
 end

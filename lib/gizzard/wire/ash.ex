@@ -64,7 +64,7 @@ if Code.ensure_loaded?(Ash) do
           {:ok, nullable(type(type, []), empty? or protected?(resource))}
 
         relationship = Ash.Resource.Info.public_relationship(resource, name) ->
-          {:ok, related(relationship.cardinality, relationship.destination)}
+          {:ok, related(relationship)}
 
         true ->
           :error
@@ -76,8 +76,11 @@ if Code.ensure_loaded?(Ash) do
       do: match?(%{field?: false}, Ash.Resource.Info.public_calculation(resource, name))
 
     # A related record can be filtered out by a policy, so a single one can always be missing.
-    defp related(:one, destination), do: {:nullable, destination}
-    defp related(:many, destination), do: {:list, destination}
+    defp related(%{cardinality: :one, destination: destination}), do: {:nullable, destination}
+
+    # With `allow_forbidden_field?`, a read that is refused leaves `%Ash.ForbiddenField{}` for the whole list.
+    defp related(%{cardinality: :many, destination: destination} = relationship),
+      do: nullable({:list, destination}, relationship.allow_forbidden_field?)
 
     defp attribute(resource, attribute) do
       type = type(attribute.type, attribute.constraints)
