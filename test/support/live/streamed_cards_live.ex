@@ -4,6 +4,7 @@ defmodule Gizzard.TestApp.StreamedCardsLive do
   # its host, so each row needs one element around it.
   #
   #   ?bare=1   the cards are direct children of the stream container, which Gizzard warns about
+  #   ?form=1   one island with a form is a direct child of a stream container, which Gizzard warns about too
   #
   # The op `insert` adds a row at the end.
   use Phoenix.LiveView
@@ -16,8 +17,10 @@ defmodule Gizzard.TestApp.StreamedCardsLive do
     {:ok,
      socket
      |> assign(topic: if(connected?(socket), do: Ops.subscribe(nil)), renders: 0)
-     |> assign(bare: params["bare"] == "1")
-     |> stream(:cards, for(id <- 1..3, do: %{id: id}))}
+     |> assign(bare: params["bare"] == "1", form: params["form"] == "1")
+     |> allow_upload(:photos, accept: :any)
+     |> stream(:cards, for(id <- 1..3, do: %{id: id}))
+     |> stream(:contacts, [%{id: 1}])}
   end
 
   def handle_info({:ops, ops}, socket) do
@@ -36,6 +39,16 @@ defmodule Gizzard.TestApp.StreamedCardsLive do
       <.card :for={{dom_id, card} <- @streams.cards} id={dom_id} title={"card #{card.id}"}>
         <:footer>footer {card.id}</:footer>
       </.card>
+    </div>
+    <div :if={@form} id="contacts" phx-update="stream">
+      <.contact
+        :for={{dom_id, _contact} <- @streams.contacts}
+        id={dom_id}
+        form={to_form(%{"email" => "a@b.c"}, as: "f")}
+        photos={@uploads.photos}
+        phx-change="validate"
+        phx-submit="save"
+      />
     </div>
     <div :if={!@bare} id="cards" phx-update="stream">
       <div :for={{dom_id, card} <- @streams.cards} id={dom_id}>

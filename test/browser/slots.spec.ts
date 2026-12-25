@@ -239,9 +239,19 @@ test("an island with a slot that is itself a row of a native stream logs GZ417",
   problems,
 }) => {
   problems.require(
-    /gizzard GZ417: <.card id="cards-[123]"> is a direct child of the stream container #cards, but its slots and streams are rendered beside it, so LiveView counts and removes them apart from it. Put one element around each island, and give that element the DOM id of the row./u,
+    /gizzard GZ417: <.card id="cards-[123]"> is a direct child of the stream container #cards, but its form, slots and streams are rendered beside it, so LiveView counts and removes them apart from it. Put one element around each island, and give that element the DOM id of the row./u,
   );
   await open(page, "/streamed-cards?bare=1");
+});
+
+test("an island with a form that is itself a row of a native stream logs GZ417", async ({
+  page,
+  problems,
+}) => {
+  problems.require(
+    /gizzard GZ417: <.contact id="contacts-1"> is a direct child of the stream container #contacts, but its form, slots and streams are rendered beside it/u,
+  );
+  await open(page, "/streamed-cards?form=1");
 });
 
 test("a slot changes at once inside a locked form, while the props wait", async ({ page }) => {
