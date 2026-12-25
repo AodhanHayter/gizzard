@@ -3,6 +3,7 @@ if Code.ensure_loaded?(Ash) do
     @moduledoc false
     # What an Ash resource's public fields are, and the Gizzard type of each. Compiled only with Ash.
 
+    alias Ash.Query.Aggregate
     alias Ash.Type.NewType
 
     @scalars %{
@@ -57,11 +58,11 @@ if Code.ensure_loaded?(Ash) do
           {:ok, nullable(type, calculation.allow_nil? or protected?(resource))}
 
         aggregate = Ash.Resource.Info.public_aggregate(resource, name) ->
-          {:ok, type} = Ash.Resource.Info.aggregate_type(resource, aggregate)
+          type = aggregate_type(resource, aggregate)
 
           # These three have a value when there are no rows. The others are nil unless given a default.
           empty? = aggregate.kind not in [:count, :exists, :list] and aggregate.default == nil
-          {:ok, nullable(type(type, []), empty? or protected?(resource))}
+          {:ok, nullable(type, empty? or protected?(resource))}
 
         relationship = Ash.Resource.Info.public_relationship(resource, name) ->
           {:ok, related(relationship)}
@@ -74,6 +75,14 @@ if Code.ensure_loaded?(Ash) do
     @spec in_calculations?(module, atom) :: boolean
     def in_calculations?(resource, name),
       do: match?(%{field?: false}, Ash.Resource.Info.public_calculation(resource, name))
+
+    defp aggregate_type(_resource, %{kind: :custom, type: type}), do: type(type, [])
+
+    # `Ash.Resource.Info.aggregate_type/2` leaves out the constraints of the field that is read.
+    defp aggregate_type(resource, aggregate) do
+      {:ok, type, constraints} = Aggregate.aggregate_type(resource, aggregate)
+      type(type, constraints)
+    end
 
     # A related record can be filtered out by a policy, so a single one can always be missing.
     defp related(%{cardinality: :one, destination: destination}), do: {:nullable, destination}

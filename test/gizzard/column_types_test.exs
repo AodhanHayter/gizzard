@@ -87,6 +87,43 @@ defmodule Gizzard.ColumnTypesTest do
     assert %{"status" => "open"} = Wire.to_plain!(ticket, Ticket, [:ticket])
   end
 
+  test "an aggregate has the constraints of the field that it reads" do
+    type = {Ticket, [:latest, :mood, :moods]}
+
+    assert TypeScript.type(type) == """
+           {
+             readonly latest: {
+               readonly type: "count";
+               readonly value: number;
+             } | {
+               readonly type: "link";
+               readonly value: string;
+             } | null;
+             readonly mood: "happy" | "sad" | null;
+             readonly moods: ReadonlyArray<"happy" | "sad">;
+           }\
+           """
+
+    ticket = Ash.create!(Ticket, %{}, authorize?: false)
+    comment = %{ticket_id: ticket.id, attachment: 4, mood: :sad}
+    Ash.create!(Comment, comment, authorize?: false)
+    ticket = Ash.load!(ticket, [:latest, :mood, :moods], authorize?: false)
+
+    assert Wire.to_plain!(ticket, type, [:ticket]) == %{
+             "latest" => %{"type" => "count", "value" => 4},
+             "mood" => "sad",
+             "moods" => ["sad"]
+           }
+  end
+
+  test "a custom aggregate has the type it declares" do
+    assert TypeScript.type({Ticket, [:texts]}) =~ "readonly texts: string | null;"
+
+    assert Wire.to_plain!(%Ticket{texts: "a, b"}, {Ticket, [:texts]}, [:t]) == %{
+             "texts" => "a, b"
+           }
+  end
+
   test "a has_many whose read may be forbidden, which Ash then replaces, may be null" do
     type = {Ticket, [comments: [:text]]}
     ticket = Ash.create!(Ticket, %{}, authorize?: false)

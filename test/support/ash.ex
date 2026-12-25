@@ -166,6 +166,24 @@ defmodule Gizzard.TestApp.Ticket do
     calculate :score, :integer, expr(1), public?: true, field?: false
     calculate :private_score, :integer, expr(2), field?: false
   end
+
+  aggregates do
+    first :latest, :comments, :attachment, public?: true
+    first :mood, :comments, :mood, public?: true
+    list :moods, :comments, :mood, public?: true
+    list :all_moods, :comments, :mood, public?: true, include_nil?: true
+
+    # The ETS data layer cannot load it. The tests put its value in the struct.
+    custom :texts, :comments, :string do
+      public? true
+      implementation {Gizzard.TestApp.JoinTexts, []}
+    end
+  end
+end
+
+defmodule Gizzard.TestApp.JoinTexts do
+  @moduledoc false
+  use Ash.Resource.Aggregate.CustomAggregate
 end
 
 # `salary` is under a field policy: only an admin may see it.
