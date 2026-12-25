@@ -2,9 +2,10 @@ defmodule Gizzard.TestApp.OrderLive do
   @moduledoc false
   # An island, and a hook that does what an island's would, to record the order in which a reply, a server push
   # and the new props arrive. `?lock=` puts both inside an element that LiveView locks: a form for `change` and
-  # `submit`, and for `click` an element that a button beside them names with `loading:`. The event is slow, so
-  # that a test can lock the element while it is unanswered, and the locking event is slower, so that the element
-  # is still locked when the reply arrives.
+  # `submit`, for `click` an element that a button beside them names with `loading:`, and for `own-click` and
+  # `disable-with` an element with a `phx-click` of its own, which a click in the island sends too. The event is
+  # slow, so that a test can lock the element while it is unanswered, and the locking event is slower, so that the
+  # element is still locked when the reply arrives.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
@@ -58,6 +59,8 @@ defmodule Gizzard.TestApp.OrderLive do
       id="around"
       phx-change={@lock == "change" && "change"}
       phx-submit={@lock == "submit" && "change"}
+      phx-click={@lock in ["own-click", "disable-with"] && "change"}
+      phx-disable-with={@lock == "disable-with" && "saving"}
     >
       <input id="native" name="native" value={@native} autocomplete="off" />
       <button :if={@lock == "submit"} id="lock" phx-disable-with="saving">save</button>

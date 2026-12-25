@@ -7,7 +7,7 @@ import type { Mark } from "../support/assets/js/trace";
 import { expect, open, test } from "./fixtures";
 
 // What a test does while the island's event is unanswered.
-type Hold = "change" | "submit" | "click" | "patch" | "back";
+type Hold = "change" | "submit" | "click" | "own-click" | "patch" | "back";
 
 // Marks "unlocked" when LiveView takes the element's loading class away, which the syncing-changes guide says it
 // keeps until it has acknowledged every event.
@@ -27,6 +27,11 @@ async function watchUnlock(page: Page) {
 
 // Lets the island's event go while the server still works on it, and then does what holds the props back.
 async function holdWhileInFlight(page: Page, hold: Hold) {
+  // The click that sent the island's event has locked the element too.
+  if (hold === "own-click") {
+    await expect(page.locator("#around.phx-click-loading")).toBeVisible();
+    return;
+  }
   await page.waitForTimeout(100);
   if (hold === "patch") {
     await page.click("#patch", { noWaitAfter: true });
@@ -55,7 +60,7 @@ async function trace(page: Page, length: number): Promise<Array<Mark>> {
 }
 
 // The holds that mark the element around the island, and so end with "unlocked".
-const LOCKS = new Set<Hold | undefined>(["change", "submit", "click"]);
+const LOCKS = new Set<Hold | undefined>(["change", "submit", "click", "own-click"]);
 
 const names = (marks: Array<Mark>) => marks.map(({ what }) => what);
 
@@ -84,6 +89,7 @@ async function record(page: Page, button: string, hold?: Hold): Promise<Array<st
 const situations = {
   change: "in a form locked by phx-change",
   click: "in an element locked by a phx-click with phx-disable-with",
+  "own-click": "in an element that is locked by its own phx-click",
 };
 
 test("LiveView's own order without a lock", async ({ page }) => {
@@ -104,7 +110,7 @@ test("an island's event without a lock", async ({ page }) => {
   ]);
 });
 
-for (const lock of ["change", "click"] as const) {
+for (const lock of ["change", "click", "own-click"] as const) {
   // Under a lock the reply and the server push overtake the props, which wait for the element's acknowledgement.
   // The props are applied before the loading class goes, which the runtime relies on.
   test(`LiveView's own order ${situations[lock]}`, async ({ page }) => {
@@ -128,6 +134,21 @@ for (const lock of ["change", "click"] as const) {
     ]);
   });
 }
+
+// LiveView writes the text of `phx-disable-with` over what is in the element, and the island goes with it.
+test("an island's event resolves when phx-disable-with replaces the island", async ({ page }) => {
+  await open(page, "/order?lock=disable-with");
+  await page.evaluate(() => {
+    window.trace = [];
+  });
+
+  await page.click("#order button");
+
+  await expect(page.locator("#order")).toHaveCount(0);
+  expect(names(await trace(page, 2))).toEqual(["island event", "island reply 1"]);
+  // The patch that waited for the lock brings a new island.
+  await expect(page.locator("#order[gz-ready] .count")).toHaveText("1");
+});
 
 // `phx-submit` marks its form as loading and does not lock it, so nothing is held back. An event's promise waits
 // for the submit all the same.
