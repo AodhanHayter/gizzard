@@ -147,7 +147,7 @@ defmodule Gizzard.TestApp.SSRRenderer do
   defp open do
     Port.open({:spawn_executable, System.find_executable("node")}, [
       :binary,
-      line: 1_000_000,
+      line: 16_000_000,
       args: [@runner, @bundle]
     ])
   end

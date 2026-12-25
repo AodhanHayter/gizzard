@@ -78,6 +78,7 @@ defmodule Gizzard.TestApp.StreamsLive do
   #   ?form=1    all of it is inside a `phx-change` form
   #   ?out=1     the island is rendered through `<.portal>` to a target outside that form
   #   ?bad=      one row, or the whole stream, is wrong: `struct`, `extra` or `list`
+  #   ?only=     `native` or `island` renders only that one, for measurements
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
@@ -92,11 +93,23 @@ defmodule Gizzard.TestApp.StreamsLive do
   def mount(params, _session, socket) do
     topic = if connected?(socket), do: Ops.subscribe(params["t"]), else: params["t"]
     count = String.to_integer(params["n"] || "3")
-    rows = for id <- Seed.ids(topic, Enum.to_list(1..count//1)), do: Lines.row(%{"id" => id})
+    # Rows of ordinary length in a large page, so that its size says something.
+    long = if count > 100, do: "Order line with a description of ordinary length, number "
+
+    rows =
+      for id <- Seed.ids(topic, Enum.to_list(1..count//1)),
+          do: Lines.row(%{"id" => id, "text" => long && "#{long}#{id}"})
 
     {:ok,
      socket
-     |> assign(topic: topic, truth: rows, v: 0, renders: 0, bad: params["bad"])
+     |> assign(
+       topic: topic,
+       truth: rows,
+       v: 0,
+       renders: 0,
+       bad: params["bad"],
+       only: params["only"]
+     )
      |> assign(
        form: params["form"] == "1",
        out: params["out"] == "1",
@@ -134,7 +147,7 @@ defmodule Gizzard.TestApp.StreamsLive do
       data-process={inspect(self())}
       data-topic={@topic}
       data-renders={@renders}
-      data-rows={Enum.map_join(@truth, "\n", &"#{&1.id}:#{&1.text}")}
+      data-rows={if length(@truth) < 100, do: Enum.map_join(@truth, "\n", &"#{&1.id}:#{&1.text}")}
     >
     </div>
     <div id="ops">
@@ -171,14 +184,14 @@ defmodule Gizzard.TestApp.StreamsLive do
 
   defp lists(assigns) do
     ~H"""
-    <ul id="native" phx-update="stream">
+    <ul :if={@only != "island"} id="native" phx-update="stream">
       <li :for={{dom_id, line} <- @streams.native} id={dom_id}>{line.text}</li>
     </ul>
     <.portal :if={@out} id="out" target="#outside">
       <.feed lines={@streams.lines} v={@v} />
     </.portal>
     <.stream_value :if={!@out and @bad == "list"} lines={@truth} />
-    <.feed :if={!@out and @bad != "list"} lines={@streams.lines} v={@v} />
+    <.feed :if={!@out and @bad != "list" and @only != "native"} lines={@streams.lines} v={@v} />
     """
   end
 
