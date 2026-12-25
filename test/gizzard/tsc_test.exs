@@ -3,11 +3,11 @@ defmodule Gizzard.TscTest do
   # sends, and names the prop when it does not. Needs the npm packages: `npm ci`.
   use ExUnit.Case, async: false
 
+  alias Gizzard.TestApp.Compile
   alias Gizzard.TestApp.EveryType
   alias Gizzard.TypeScript
 
   @moduletag timeout: 120_000
-  @tsc Path.expand("node_modules/.bin/tsc")
   @oxfmt Path.expand("node_modules/.bin/oxfmt")
 
   @correct """
@@ -18,34 +18,23 @@ defmodule Gizzard.TscTest do
   }
   """
 
-  setup_all do
-    if not File.exists?(@tsc),
-      do: flunk("node_modules is missing. Run `npm ci` before `mix test`.")
+  @nothing """
+  export default function Nothing() {
+    return <p />;
+  }
+  """
 
+  setup_all do
     [{_path, generated}] = TypeScript.files(EveryType.load!().__gizzard__())
     %{generated: generated}
   end
 
-  # Writes the generated file beside components in a directory of its own, and type-checks it.
   defp check(generated, everything) do
-    directory = "tmp/tsc/#{System.unique_integer([:positive])}"
-    File.mkdir_p!("#{directory}/shop")
-
-    File.write!("#{directory}/gizzard.gen.ts", generated)
-    File.write!("#{directory}/shop/Everything.tsx", everything)
-
-    File.write!("#{directory}/Nothing.tsx", """
-    export default function Nothing() {
-      return <p />;
-    }
-    """)
-
-    File.write!(
-      "#{directory}/tsconfig.json",
-      ~s({ "extends": "../../../tsconfig.json", "include": ["**/*.ts", "**/*.tsx"] })
-    )
-
-    System.cmd(@tsc, ["-p", "#{directory}/tsconfig.json", "--pretty", "false"])
+    Compile.type_check([
+      {"gizzard.gen.ts", generated},
+      {"shop/Everything.tsx", everything},
+      {"Nothing.tsx", @nothing}
+    ])
   end
 
   test "a component that takes the generated props passes", %{generated: generated} do
@@ -92,7 +81,6 @@ defmodule Gizzard.TscTest do
     on_exit(fn -> File.rm!(path) end)
 
     assert {output, 0} = System.cmd(@oxfmt, ["--check", path], stderr_to_stdout: true)
-
     assert output =~ "correct format"
   end
 end

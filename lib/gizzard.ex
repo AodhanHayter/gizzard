@@ -20,6 +20,13 @@ defmodule Gizzard do
   the declared props it takes `id` (the island's name by default), `class` and `ssr`.
 
   An attribute with neither `required: true` nor a `default:` may be left out, and arrives as `null`.
+
+  ## Where the files are
+
+  Components, and the `gizzard.gen.ts` that `mix compile.gizzard` writes for them, are in the nearest
+  `assets/solid/` directory at or above the declaring module's file, up to the project's own, which for a
+  Phoenix application is `assets/solid/`. There is no option for the path. `solid :order_form` renders
+  `OrderForm.tsx` there, and `from:` names another file relative to it.
   """
 
   @doc false

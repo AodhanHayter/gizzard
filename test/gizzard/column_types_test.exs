@@ -1,0 +1,80 @@
+defmodule Gizzard.ColumnTypesTest do
+  # The types that a field list takes from Ecto and Ash beyond the common ones, as the browser is told of them
+  # and as their values are sent.
+  use ExUnit.Case, async: true
+
+  alias Gizzard.TestApp.ColumnTypes.Basket
+  alias Gizzard.TestApp.ColumnTypes.Order
+  alias Gizzard.TypeScript
+  alias Gizzard.Wire
+
+  test "Ecto enum arrays, typed maps, UUIDs and a custom column type that is a Gizzard.Type" do
+    type = {Order, [:kinds, :prices, :total, :code]}
+
+    assert TypeScript.type(type) == """
+           {
+             readonly kinds: ReadonlyArray<"gift" | "rush"> | null;
+             readonly prices: Record<string, string> | null;
+             readonly total: number | null;
+             readonly code: string | null;
+           }\
+           """
+
+    order = %Order{kinds: [:rush], prices: %{"tea" => Decimal.new("1.50")}, total: 150}
+
+    assert Wire.to_plain!(order, type, [:order]) == %{
+             "kinds" => ["rush"],
+             "prices" => %{"tea" => "1.50"},
+             "total" => 1.5,
+             "code" => nil
+           }
+  end
+
+  test "Ash new types, constrained atoms, struct instances and aggregates" do
+    type =
+      {Basket, [:slug, :origin, :kind, :tags, :gift, :total, :first_title, :titles, :any_line]}
+
+    assert TypeScript.type(type) == """
+           {
+             readonly slug: string;
+             readonly origin: {
+               readonly x: number;
+             };
+             readonly kind: "a" | "b";
+             readonly tags: ReadonlyArray<string>;
+             readonly gift: {
+               readonly city: string | null;
+               readonly street: string | null;
+             } | null;
+             readonly total: string | null;
+             readonly first_title: string | null;
+             readonly titles: ReadonlyArray<string>;
+             readonly any_line: boolean;
+           }\
+           """
+
+    basket = %Basket{
+      slug: "tea",
+      origin: %{x: 1},
+      kind: :a,
+      tags: [%Ash.CiString{string: "Hot"}],
+      gift: nil,
+      total: Decimal.new("2.5"),
+      first_title: nil,
+      titles: ["Tea"],
+      any_line: true
+    }
+
+    assert Wire.to_plain!(basket, type, [:basket]) == %{
+             "slug" => "tea",
+             "origin" => %{"x" => 1},
+             "kind" => "a",
+             "tags" => ["Hot"],
+             "gift" => nil,
+             "total" => "2.5",
+             "first_title" => nil,
+             "titles" => ["Tea"],
+             "any_line" => true
+           }
+  end
+end

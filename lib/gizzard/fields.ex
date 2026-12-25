@@ -12,6 +12,7 @@ defmodule Gizzard.Fields do
   @type fields :: [{atom, Gizzard.Type.t()}]
 
   @ecto_types %{
+    Ecto.UUID => :string,
     id: :integer,
     integer: :integer,
     binary_id: :string,
@@ -27,8 +28,7 @@ defmodule Gizzard.Fields do
     naive_datetime: NaiveDateTime,
     naive_datetime_usec: NaiveDateTime,
     utc_datetime: DateTime,
-    utc_datetime_usec: DateTime,
-    "Elixir.Ecto.UUID": :string
+    utc_datetime_usec: DateTime
   }
 
   @doc "What a module used as a type is."

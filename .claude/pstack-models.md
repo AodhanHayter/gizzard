@@ -17,6 +17,6 @@ interrogate reviewers: opus, openai-codex/gpt-6.3-astra
 thermos reviewers: opus
 no-comments reviewer: opus
 
-default effort: session
+default effort: medium
 session hook: on
 pi agent host: rex

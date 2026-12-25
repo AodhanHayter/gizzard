@@ -1,9 +1,32 @@
 defmodule Gizzard.TestApp.Compile do
   @moduledoc false
   # Compiles source files as a project would and returns what the compiler printed. Each call gets its own
-  # directory under tmp/ and its own module namespace, which the sources write as `NS`.
+  # directory under tmp/ and its own module namespace, which the sources write as `NS`. The names repeat from
+  # one run to the next, so a directory is emptied before it is used and removed after.
 
   import ExUnit.CaptureIO
+
+  @doc """
+  Type-checks `files`, components beside a `gizzard.gen.ts`, with this repository's `tsconfig.json`. Returns
+  what `tsc` printed and its status. Needs `npm ci`.
+  """
+  def type_check(files) do
+    tsc = Path.expand("node_modules/.bin/tsc")
+
+    if not File.exists?(tsc),
+      do: raise("node_modules is missing. Run `npm ci` before `mix test`.")
+
+    directory = "tmp/tsc/#{System.unique_integer([:positive])}"
+    config = ~s({ "extends": "../../../tsconfig.json", "include": ["**/*.ts", "**/*.tsx"] })
+
+    write(directory, [{"tsconfig.json", config} | files])
+
+    try do
+      System.cmd(tsc, ["-p", Path.join(directory, "tsconfig.json"), "--pretty", "false"])
+    after
+      File.rm_rf!(directory)
+    end
+  end
 
   @doc "Compiles the `.ex` files of `files`, with the others (components) written beside them."
   def compile(files), do: files |> build() |> elem(1)
@@ -18,17 +41,12 @@ defmodule Gizzard.TestApp.Compile do
     namespace = "GizzardCompiled#{System.unique_integer([:positive])}"
     directory = Path.join("tmp/compiled", namespace)
 
-    sources =
-      for {path, source} <- files do
-        path = Path.join(directory, path)
-        File.mkdir_p!(Path.dirname(path))
-        File.write!(path, String.replace(source, "NS", namespace))
-        path
-      end
+    files = for {path, source} <- files, do: {path, String.replace(source, "NS", namespace)}
+    sources = write(directory, files)
 
-    output =
+    {result, output} =
       as_a_project_compiles(fn ->
-        capture_io(:stderr, fn ->
+        with_io(:stderr, fn ->
           sources
           |> Enum.filter(&String.ends_with?(&1, ".ex"))
           |> Kernel.ParallelCompiler.compile_to_path(Path.join(directory, "ebin"),
@@ -37,6 +55,9 @@ defmodule Gizzard.TestApp.Compile do
         end)
       end)
 
+    # A module is otherwise loaded on first use, from a directory that is removed below.
+    with {:ok, modules, _warnings} <- result, do: Enum.each(modules, &Code.ensure_loaded!/1)
+
     output =
       output
       |> String.replace(~r/\e\[[0-9;]*m/, "")
@@ -44,7 +65,19 @@ defmodule Gizzard.TestApp.Compile do
       |> String.replace(namespace, "NS")
       |> String.trim()
 
+    File.rm_rf!(directory)
     {namespace, output}
+  end
+
+  defp write(directory, files) do
+    File.rm_rf!(directory)
+
+    for {path, content} <- files do
+      path = Path.join(directory, path)
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, content)
+      path
+    end
   end
 
   # `mix test` compiles without debug information or inferred signatures, which moves some error locations.
