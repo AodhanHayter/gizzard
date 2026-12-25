@@ -129,18 +129,20 @@ defmodule Gizzard.SolidTest do
            """
   end
 
-  test "an island with a type of a later phase raises when it renders, naming the phase", %{
-    islands: islands
-  } do
-    error =
-      assert_raise CompileError, fn ->
-        render_component(Function.capture(islands, :feed, 1), photos: nil)
-      end
+  test "an upload prop given something else is refused with what to pass", %{islands: islands} do
+    message = message(islands, :feed, photos: nil)
 
-    assert Regex.replace(~r"tmp/compiled/\w+/", Exception.message(error), "") ==
-             "lib/islands.ex:17: gizzard GZ107: <.feed> cannot be rendered yet. attr :photos has type " <>
-               ":upload, and uploads arrive in phase 6 of Gizzard. " <>
-               "Remove the attr until then."
+    assert Regex.replace(~r"tmp/compiled/\w+/", message, "") == """
+           gizzard GZ301: <.feed id="feed"> cannot send prop `photos`.
+
+             at:       photos
+             expected: an upload
+             got:      nil
+
+           Allow it with allow_upload/3 and pass {@uploads.name}.
+
+           The type is declared at lib/islands.ex:16.
+           """
   end
 
   test "an ordinary component between islands keeps LiveView's behaviour", %{islands: islands} do

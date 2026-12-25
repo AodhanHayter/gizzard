@@ -204,6 +204,7 @@ defmodule Gizzard.Declaration do
         check_island!(env, name)
         slots = Enum.map(slots, &check_slot!(env, name, &1))
         check_children!(env, name, attrs, slots)
+        check_one_form!(env, name, attrs)
         island = %{island(env, name, attrs, opts) | events: events, pushes: pushes, slots: slots}
         check_functions!(env, island)
         Module.put_attribute(env.module, :gizzard_islands, island)
@@ -429,18 +430,24 @@ defmodule Gizzard.Declaration do
     end
   end
 
-  # A form is a whole prop with a shape of its own, and always there.
-  defp check_form!(env, %{name: name, type: {:form, shape}, opts: opts, line: line}) do
-    if opts[:required] != true do
+  # One `<form>` stands beside an island, and the controls of its one form join it.
+  defp check_one_form!(env, island, attrs) do
+    with [_first, %{name: name, line: line} | _] <-
+           Enum.filter(attrs, &match?(%{type: {:form, _}}, &1)) do
       error!(env, line, "GZ112", """
-      attr #{inspect(name)} is a form, which is never left out. Declare it with:
-
-          attr #{inspect(name)}, #{inspect({:form, shape})}, required: true
+      attr #{inspect(name)} of solid #{inspect(island)} is a second form. An island has one form. Declare the fields
+      of both in one shape, or make an island of each.
       """)
     end
+  end
 
+  # A form is a whole prop with a shape of its own, and always there. So is an upload.
+  defp check_form!(env, %{name: name, type: {:form, shape}, line: line} = attr) do
+    check_required!(env, attr, "a form")
     check_fields!(env, name, line, shape, [])
   end
+
+  defp check_form!(env, %{type: :upload} = attr), do: check_required!(env, attr, "an upload")
 
   defp check_form!(env, %{name: name, type: type, line: line}) do
     if part = form_part(type) do
@@ -449,6 +456,16 @@ defmodule Gizzard.Declaration do
       its own, and {:write_only, type} is a field of one. Write, for example:
 
           attr #{inspect(name)}, {:form, %{password: {:write_only, :string}}}, required: true
+      """)
+    end
+  end
+
+  defp check_required!(env, %{name: name, type: type, opts: opts, line: line}, what) do
+    if opts[:required] != true do
+      error!(env, line, "GZ112", """
+      attr #{inspect(name)} is #{what}, which is never left out. Declare it with:
+
+          attr #{inspect(name)}, #{inspect(type)}, required: true
       """)
     end
   end
@@ -478,9 +495,12 @@ defmodule Gizzard.Declaration do
     end)
   end
 
-  # The first part of a type that only a form, or a field of one, can be.
+  # The first part of a type that only a form, a field of one or an upload can be.
+  defp form_part(:upload), do: :upload
   defp form_part({wrapper, _} = type) when wrapper in [:form, :write_only], do: type
-  defp form_part({wrapper, type}) when wrapper in @wrappers, do: form_part(type)
+  # A stream's rows are checked by `check_stream!/2`, which says what a row is.
+  defp form_part({wrapper, type}) when wrapper in @wrappers and wrapper != :stream,
+    do: form_part(type)
 
   defp form_part(shape) when is_non_struct_map(shape),
     do: shape |> Map.values() |> Enum.find_value(&form_part/1)

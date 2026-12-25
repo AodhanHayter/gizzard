@@ -41,6 +41,33 @@ defmodule Gizzard.TscTest do
     assert {"", 0} = check(generated, @correct)
   end
 
+  test "a field path that the shape does not declare fails", %{generated: generated} do
+    component = fn path ->
+      """
+      import type { FieldPath, ListPath } from "gizzard";
+      import type { EverythingProps } from "../gizzard.gen";
+
+      type Shape = NonNullable<EverythingProps["form"]["~shape"]>;
+
+      export default function Everything(props: EverythingProps) {
+        const field: FieldPath<Shape> = "#{path}";
+        const list: ListPath<Shape> = "lines";
+        return <p>{props.form.id + field + list}</p>;
+      }
+      """
+    end
+
+    for path <- ["email", "password", "tags", "address.city"] do
+      assert {"", 0} = check(generated, component.(path))
+    end
+
+    for path <- ["emial", "address", "address.zip", "lines", "lines.name"] do
+      assert {output, status} = check(generated, component.(path))
+      assert status != 0
+      assert output =~ "Type '\"#{path}\"' is not assignable"
+    end
+  end
+
   test "a prop of another type fails, naming the prop", %{generated: generated} do
     wrong = """
     export default function Everything(props: { readonly whole: string }) {

@@ -87,6 +87,7 @@ defmodule Gizzard.TestApp.Router do
     live "/slot-places", SlotPlacesLive
     live "/form-boundaries", FormBoundariesLive
     live "/streamed-cards", StreamedCardsLive
+    live "/checkout", CheckoutLive
     live "/spike/controls", SpikeControlsLive
     live "/spike/nested", SpikeNestedLive
     live "/spike/uploads", SpikeUploadsLive
@@ -106,6 +107,7 @@ defmodule Gizzard.TestApp.Router do
     pipe_through [:browser, :ssr]
 
     live "/ssr", SsrLive
+    live "/ssr/checkout", CheckoutLive
     live "/ssr/stale", StaleLive
     live "/ssr/ash", AshLive
     live "/ssr/nav", NavLive

@@ -71,6 +71,35 @@ defmodule Gizzard.Wire do
     )
   end
 
+  # Only what the client shows: never a path, a file's contents or what an uploader keeps about one.
+  defp plain(%{__struct__: Phoenix.LiveView.UploadConfig} = upload, :upload, at) do
+    %{
+      "ref" => upload.ref,
+      "name" => to_string(upload.name),
+      "accept" => if(upload.accept == :any, do: "", else: upload.accept),
+      "max_entries" => upload.max_entries,
+      "max_file_size" => upload.max_file_size,
+      "errors" => Enum.map(Phoenix.Component.upload_errors(upload), &upload_error/1),
+      "entries" =>
+        Enum.with_index(upload.entries, fn entry, index ->
+          %{
+            "ref" => entry.ref,
+            "client_name" => string!(entry.client_name, [:client_name, index, :entries] ++ at),
+            "progress" => entry.progress,
+            "errors" => Enum.map(Phoenix.Component.upload_errors(upload, entry), &upload_error/1)
+          }
+        end)
+    }
+  end
+
+  defp plain(value, :upload, at) do
+    fail!(at,
+      expected: "an upload",
+      got: describe(value),
+      hint: "Allow it with allow_upload/3 and pass {@uploads.name}."
+    )
+  end
+
   defp plain(value, :boolean, _at) when is_boolean(value), do: value
   defp plain(value, :integer, at) when is_integer(value), do: integer!(value, at)
   defp plain(value, :float, _at) when is_float(value), do: value
@@ -317,6 +346,11 @@ defmodule Gizzard.Wire do
 
   defp key!(key, at),
     do: fail!(at, expected: "a string, atom or integer key", got: describe(key) <> " as a key")
+
+  # The reason of a failed writer or of external metadata can hold anything, so only its kind is sent.
+  defp upload_error(error) when is_atom(error), do: Atom.to_string(error)
+  defp upload_error({kind, _reason}) when is_atom(kind), do: Atom.to_string(kind)
+  defp upload_error(_error), do: "failed"
 
   # The string that a struct's own module makes of it.
   defp text!(value, function, at), do: value |> call!(function, at) |> plain(:string, at)

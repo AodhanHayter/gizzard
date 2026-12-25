@@ -105,6 +105,26 @@ defmodule Gizzard.Island do
   @spec form_id(String.t()) :: String.t()
   def form_id(id), do: part_id(id, "_form")
 
+  @doc "Whether the island has a form or an upload prop, and so a `<form>` beside it."
+  @spec form?(t) :: boolean
+  def form?(%__MODULE__{props: props}), do: Enum.any?(props, &joins_form?(&1.type))
+
+  defp joins_form?({:form, _shape}), do: true
+  defp joins_form?(type), do: type == :upload
+
+  @doc """
+  The upload of the prop `name`, for its `live_file_input`. Anything else raises `Gizzard.EncodeError`.
+  """
+  @spec upload!(t, String.t(), atom, term) :: Phoenix.LiveView.UploadConfig.t()
+  def upload!(%__MODULE__{}, _id, _name, value)
+      when is_struct(value, Phoenix.LiveView.UploadConfig),
+      do: value
+
+  def upload!(%__MODULE__{} = island, id, name, value) do
+    prop = Enum.find(island.props, &(&1.name == name))
+    named(island, id, prop.line, fn -> Wire.to_plain!(value, :upload, [name]) end)
+  end
+
   @doc """
   What the stream holder of the prop `name` enumerates: the stream itself, or no rows for `nil` and `[]`.
   Anything else raises `Gizzard.EncodeError`, since its rows would be left out without a word.

@@ -106,11 +106,17 @@ export interface EverythingProps {
     readonly text: string;
   }>>;
   readonly form: LiveForm<{
+    readonly address: {
+      readonly city: string | null;
+    };
     readonly email: string;
+    readonly express: boolean;
     readonly lines: ReadonlyArray<{
       readonly name: string;
       readonly qty: number;
     }>;
+    readonly password: string;
+    readonly tags: ReadonlyArray<string>;
   }>;
   readonly photos: Upload;
   readonly close: () => void;
@@ -156,7 +162,7 @@ export type NothingProps = Record<string, never>;
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
   everything: {
-    schema: "12921E3A",
+    schema: "A047C0B4",
     keys: { rows: "sku" },
     load: () => import("./shop/Everything"),
   } satisfies Island<EverythingProps>,

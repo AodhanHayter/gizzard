@@ -2,52 +2,15 @@ defmodule Gizzard.Template do
   @moduledoc false
   # The function body of an island's component. Each prop and event gets its own interpolation, so that LiveView
   # resends only the attributes that changed. A stream is rendered as a stream container before the host, so that
-  # its rows are in the page when the host's element is connected.
+  # its rows are in the page when the host's element is connected. An island with a form or an upload gets a
+  # `<form>` of LiveView's own before it, which the component's controls join by their `form` attribute. Beside it
+  # and not around it: an island inside a locked form shows nothing new until the reply.
 
   alias Gizzard.Island
 
   @spec body(Island.t()) :: Macro.t()
-  def body(%Island{} = island) do
-    case Enum.find_value(island.props, &later_prop/1) do
-      nil ->
-        quote do: Phoenix.Component.sigil_H(unquote({:<<>>, [], [host(island)]}), [])
-
-      {prop, type, what, phase} ->
-        quote do
-          Gizzard.Template.__later__(var!(assigns), unquote(Macro.escape(island)), %{
-            prop: unquote(prop),
-            type: unquote(Macro.escape(type)),
-            what: unquote(what),
-            phase: unquote(phase)
-          })
-        end
-    end
-  end
-
-  @doc false
-  @spec __later__(map, Island.t(), map) :: no_return
-  def __later__(_assigns, island, %{prop: prop, type: type, what: what, phase: phase}) do
-    raise CompileError,
-      file: island.file,
-      line: island.line,
-      description:
-        "gizzard GZ107: <.#{island.name}> cannot be rendered yet. attr #{inspect(prop)} has type " <>
-          "#{inspect(type)}, and #{what} arrive in phase #{phase} of Gizzard. Remove the attr until then."
-  end
-
-  defp later_prop(prop) do
-    with {what, phase} <- later(prop.type), do: {prop.name, prop.type, what, phase}
-  end
-
-  defp later(:upload), do: {"uploads", 6}
-
-  defp later({wrapper, type}) when wrapper in [:list, :map, :nullable, :page, :async],
-    do: later(type)
-
-  defp later(shape) when is_non_struct_map(shape),
-    do: Enum.find_value(Map.values(shape), &later/1)
-
-  defp later(_type), do: nil
+  def body(%Island{} = island),
+    do: quote(do: Phoenix.Component.sigil_H(unquote({:<<>>, [], [host(island)]}), []))
 
   defp host(island) do
     data = "__gizzard__(#{inspect(island.name)})"
@@ -78,7 +41,8 @@ defmodule Gizzard.Template do
 
     portals = Enum.map_join(island.slots, &portal(&1.name))
 
-    holders <>
+    form(island, data) <>
+      holders <>
       """
       <solid-island
         id={@id}
@@ -95,6 +59,34 @@ defmodule Gizzard.Template do
         <div data-root></div>
       </solid-island>
       """ <> portals
+  end
+
+  # LiveView keeps what a user would otherwise have to rebuild: `_target`, `_unused_`, debouncing, locking a
+  # submit, recovery after a reconnect and uploads. The hidden inputs of nested forms are not here: the form is
+  # locked while a change is unanswered, and they would fall behind the controls beside it.
+  defp form(island, data) do
+    if Island.form?(island) do
+      inputs =
+        for %{type: :upload, name: name} <- island.props, into: "" do
+          upload =
+            "Gizzard.Island.upload!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])"
+
+          "  <.live_file_input upload={#{upload}} />\n"
+        end
+
+      """
+      <form
+        id={Gizzard.Island.form_id(@id)}
+        phx-change={assigns[:"phx-change"]}
+        phx-submit={assigns[:"phx-submit"]}
+        phx-target={assigns[:"phx-target"]}
+        hidden
+      >
+      #{inputs}</form>
+      """
+    else
+      ""
+    end
   end
 
   defp portal(name) do

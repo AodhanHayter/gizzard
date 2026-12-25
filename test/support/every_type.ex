@@ -74,8 +74,17 @@ defmodule Gizzard.TestApp.EveryType do
     attr :rows, {:list, %{sku: :string}}, key: :sku, required: true
     attr :feed, {:stream, %{id: :string, text: :string}}, required: true
 
-    attr :form, {:form, %{email: :string, lines: {:list, %{name: :string, qty: :integer}}}},
-      required: true
+    attr :form,
+         {:form,
+          %{
+            email: :string,
+            express: :boolean,
+            password: {:write_only, :string},
+            tags: {:list, :string},
+            address: %{city: {:nullable, :string}},
+            lines: {:list, %{name: :string, qty: :integer}}
+          }},
+         required: true
 
     attr :photos, :upload, required: true
     attr :close, Phoenix.LiveView.JS, required: true

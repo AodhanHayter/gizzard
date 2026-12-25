@@ -112,4 +112,26 @@ defmodule Gizzard.TestApp.Islands do
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"
+
+  # The same fields for the Ecto `Checkout` and the Ash `Purchase` of the forms suite.
+  @checkout %{
+    email: :string,
+    note: :string,
+    count: :integer,
+    due: Date,
+    express: :boolean,
+    size: :string,
+    country: :string,
+    tags: {:list, :string},
+    password: {:write_only, :string},
+    address: %{city: :string},
+    lines: {:list, %{name: :string, qty: :integer}}
+  }
+
+  @doc "A checkout form with every kind of control, nested forms and two uploads."
+  attr :form, {:form, @checkout}, required: true
+  attr :photos, :upload, required: true
+  attr :docs, :upload, required: true
+  event :cancel_upload, %{upload: :string, ref: :string}
+  solid :checkout
 end

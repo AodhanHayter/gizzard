@@ -69,6 +69,48 @@ defmodule Gizzard.DiagnosticsTest do
              """
     end
 
+    test "a form island without its events" do
+      islands = """
+      defmodule NS.Islands do
+        use Gizzard
+
+        attr :form, {:form, %{email: :string}}, required: true
+        solid :cart
+      end
+      """
+
+      page = """
+      defmodule NS.Page do
+        use Phoenix.Component
+        import NS.Islands
+
+        def render(assigns) do
+          ~H\"\"\"
+          <.cart form={@form} />
+          \"\"\"
+        end
+      end
+      """
+
+      files = [{"assets/solid/Cart.tsx", ""}, {"lib/islands.ex", islands}, {"lib/page.ex", page}]
+
+      assert Compile.compile(files) == """
+             warning: missing required attribute "phx-change" for component NS.Islands.cart/1
+                 │
+               7 │     <.cart form={@form} />
+                 │     ~~~~~~~~~~~~~~~~~~~~~~
+                 │
+                 └─ lib/page.ex:7: (file)
+
+                 warning: missing required attribute "phx-submit" for component NS.Islands.cart/1
+                 │
+               7 │     <.cart form={@form} />
+                 │     ~~~~~~~~~~~~~~~~~~~~~~
+                 │
+                 └─ lib/page.ex:7: (file)\
+             """
+    end
+
     test "a missing required prop" do
       assert call(~S|<.cart currency="USD" />|) == """
              warning: missing required attribute "items" for component NS.Islands.cart/1

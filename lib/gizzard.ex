@@ -19,6 +19,13 @@ defmodule Gizzard do
   with one `data-p-<prop>` attribute per prop, so that LiveView resends only the props that changed. Besides
   the declared props it takes `id` (the island's name by default), `class` and `ssr`.
 
+  ## Forms and uploads
+
+  An attribute of type `{:form, shape}` takes a `%Phoenix.HTML.Form{}`, and one of type `:upload` takes
+  `@uploads.name`; both are `required: true`. The island then gets a `<form>` of LiveView's own beside it, with
+  the call's `phx-change`, `phx-submit` and `phx-target`, and a `live_file_input` for each upload. The component
+  renders the controls with `createForm` and `createUpload`, which join them to that form.
+
   ## Streams and slots
 
   An attribute of type `{:stream, t}` takes `@streams.name`. Its rows are rendered into a hidden stream
@@ -159,6 +166,18 @@ defmodule Gizzard do
         default: island.ssr,
         doc: "`false` leaves server rendering out."
       )
+
+      if Gizzard.Island.form?(island) do
+        Phoenix.Component.attr(:"phx-change", :any,
+          required: true,
+          doc: "The event of each change of the form, as on `<.form>`."
+        )
+
+        Phoenix.Component.attr(:"phx-submit", :any,
+          required: true,
+          doc: "The event of a submit, as on `<.form>`."
+        )
+      end
 
       def unquote(name)(assigns)
 
