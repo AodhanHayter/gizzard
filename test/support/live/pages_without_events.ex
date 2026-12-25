@@ -25,6 +25,7 @@ defmodule Gizzard.TestApp.RootedLive do
   def render(assigns) do
     ~H"""
     <p>a LiveView under a root layout with an island</p>
+    <.link id="other" navigate="/sticky/other">other page</.link>
     """
   end
 end

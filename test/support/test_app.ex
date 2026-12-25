@@ -59,12 +59,18 @@ defmodule Gizzard.TestApp.Router do
     live "/todos", TodosLive
     live "/nav", NavLive
     live "/nav/other", NavOtherLive
+    live "/leave", LeaveLive
     live "/async", AsyncLive
     live "/keyless", KeylessLive
     get "/dead", DeadPage, []
 
     live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do
       live "/rooted", RootedLive
+    end
+
+    live_session :sticky, root_layout: {Gizzard.TestApp.Layouts, :sticky} do
+      live "/sticky", RootedLive
+      live "/sticky/other", NavOtherLive
     end
   end
 
@@ -137,6 +143,26 @@ defmodule Gizzard.TestApp.Layouts do
       </head>
       <body>
         <.panel id="root" qty={1} on_set_qty="set_a" />
+        {@inner_content}
+      </body>
+    </html>
+    """
+  end
+
+  # As `root`, with an island in a sticky LiveView, which live navigation leaves in place.
+  def sticky(assigns) do
+    ~H"""
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+        <link rel="icon" href="data:," />
+        <script type="module" src={bundle(@conn)}>
+        </script>
+      </head>
+      <body>
+        {live_render(@conn, Gizzard.TestApp.SlowPanelLive, sticky: true)}
         {@inner_content}
       </body>
     </html>

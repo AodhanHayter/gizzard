@@ -3,10 +3,12 @@ defmodule Gizzard.TestApp.TodosLive do
   # A list whose island writes optimistically. The server is slow, so that the optimistic state can be seen. It
   # refuses to add a todo titled "reject" and to remove the one with the id "keep". With `?form=1` the island is
   # inside a `<form phx-change>` whose change takes longer than the events, so that the island is locked when
-  # their replies arrive.
+  # their replies arrive. As a nested LiveView it takes the same options from its session.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
+
+  def mount(:not_mounted_at_router, session, socket), do: mount(session, session, socket)
 
   def mount(params, _session, socket) do
     todos = [%{id: "milk", title: "Milk"}, %{id: "keep", title: "Rent"}]

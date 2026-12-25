@@ -17,6 +17,13 @@ function setOnline(host: HTMLElement, online: boolean): void {
   state.runtime?.setConnected(online);
 }
 
+// Refuses the events that have no reply yet.
+function loseReplies(lost: Iterable<() => void>): void {
+  for (const lose of lost) {
+    lose();
+  }
+}
+
 /**
  * The `Gizzard` hook. LiveView patches the prop attributes of an ignored host and then calls `updated`. The
  * island's lifecycle belongs to the custom element, not to this hook.
@@ -42,11 +49,7 @@ export const hook: IslandHook = {
   },
   disconnected() {
     setOnline(this.el, false);
-    const state = hostState(this.el);
-    for (const lose of state.lost) {
-      lose();
-    }
-    state.lost.clear();
+    loseReplies(hostState(this.el).lost);
   },
   reconnected() {
     const state = hostState(this.el);
@@ -55,9 +58,17 @@ export const hook: IslandHook = {
     state.runtime?.sync();
     state.runtime?.setGeneration(state.generation);
   },
+  // An island that was removed alone is outside its LiveView now, and LiveView still brings its replies. One that
+  // is inside went with its LiveView: a link was followed, or the parent of a nested LiveView disconnected or
+  // crashed. Nothing answers then, and `disconnected` is not called. The hook is kept, because it still runs JS
+  // commands and refuses an event at once.
   destroyed() {
-    const state = hostState(this.el);
-    state.hook = undefined;
-    settleWaiting(state, undefined);
+    if (!inLiveView(this.el)) {
+      return;
+    }
+    setOnline(this.el, false);
+    // An island in a portal is inside even when it was removed alone, maybe by the reply to its own event, which
+    // is delivered later in this task.
+    setTimeout(loseReplies, 0, [...hostState(this.el).lost]);
   },
 };
