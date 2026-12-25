@@ -50,17 +50,19 @@ test("a push reaches the one island with that id", async ({ page }) => {
   await expect(panel(page, "inner").notes).toHaveCount(0);
 });
 
-test("a push no longer reaches what was cleaned up", async ({ page }) => {
+test("two subscriptions that share one handler each hear a push, until each is cleaned up", async ({
+  page,
+}) => {
   await open(page, "/panels");
   await page.click("#push-a");
   await expect(panel(page, "a").notes).toHaveText(["for a"]);
-  expect(await page.evaluate(() => window.heard)).toEqual(["for a"]);
+  expect(await page.evaluate(() => window.heard)).toEqual(["for a", "for a"]);
 
   await panel(page, "a").press("mute");
   await page.click("#push-a");
 
   await expect(panel(page, "a").notes).toHaveText(["for a", "for a"]);
-  expect(await page.evaluate(() => window.heard)).toEqual(["for a"]);
+  expect(await page.evaluate(() => window.heard)).toEqual(["for a", "for a", "for a"]);
 });
 
 test("an event whose reply removes its island still resolves", async ({ page }) => {

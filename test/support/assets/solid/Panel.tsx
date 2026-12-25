@@ -12,16 +12,18 @@ declare global {
     refused?: string;
     /** The last quantity a panel was replied, for a panel that may be gone. */
     replied?: number;
-    /** The pushes that a panel's removable listener took. */
+    /** The pushes that a panel's two listeners took, which share one function. */
     heard?: Array<string>;
   }
 }
 
+const hear = ({ note }: PanelPushes["highlight"]) => {
+  window.heard = [...(window.heard ?? []), note];
+};
+
 // Listens for as long as it is rendered.
 function Listener() {
-  useServerEvent<PanelPushes>("highlight", ({ note }) => {
-    window.heard = [...(window.heard ?? []), note];
-  });
+  useServerEvent<PanelPushes>("highlight", hear);
   return null;
 }
 
@@ -64,6 +66,7 @@ export default function Panel(props: PanelProps) {
       <button type="button" class="more" onClick={more}>
         more
       </button>
+      <Listener />
       <Show when={listening()}>
         <Listener />
       </Show>

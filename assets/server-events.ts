@@ -54,8 +54,12 @@ export function subscribe(
 ): () => void {
   const { listeners } = hostState(host);
   const handlers = listeners.get(name) ?? new Set();
-  listeners.set(name, handlers.add(handler));
+  // Two subscriptions may share one handler, and a `Set` would keep it once.
+  const entry = (payload: Json) => {
+    handler(payload);
+  };
+  listeners.set(name, handlers.add(entry));
   return () => {
-    handlers.delete(handler);
+    handlers.delete(entry);
   };
 }
