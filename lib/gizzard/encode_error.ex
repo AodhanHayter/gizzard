@@ -3,7 +3,7 @@ defmodule Gizzard.EncodeError do
   Raised when a value cannot be sent as its declared type. Its code is `GZ301`.
 
   The message names the path to the value, the type, and what was received. It never prints the contents of a
-  struct.
+  struct or of a string, which may be secret.
   """
 
   # `island`, `id` and `declared_at` are filled in by `Gizzard.Island`, which knows them.

@@ -277,7 +277,7 @@ defmodule Gizzard.Wire do
 
   defp fail!(at, fields), do: raise(EncodeError, [at: Enum.reverse(at)] ++ fields)
 
-  # Never the contents of a struct, or of anything that can hold one.
+  # Never the contents of a struct, or of anything that can hold one, and never a string: it may be a token.
   defp describe(%module{}), do: "a %#{inspect(module)}{} struct"
   defp describe(value) when is_map(value), do: "a map"
   defp describe(value) when is_list(value), do: "a list"
@@ -286,5 +286,18 @@ defmodule Gizzard.Wire do
   defp describe(value) when is_pid(value), do: "a pid"
   defp describe(value) when is_port(value), do: "a port"
   defp describe(value) when is_reference(value), do: "a reference"
-  defp describe(value), do: inspect(value, limit: 8, printable_limit: 80)
+
+  defp describe(value) when is_binary(value) do
+    kind = if String.valid?(value), do: "string", else: "binary"
+    "a #{kind} of #{count(byte_size(value), "byte")}"
+  end
+
+  defp describe(value) when is_bitstring(value),
+    do: "a bitstring of #{count(bit_size(value), "bit")}"
+
+  # A number, a boolean, an atom or nil.
+  defp describe(value), do: inspect(value)
+
+  defp count(1, unit), do: "1 #{unit}"
+  defp count(count, unit), do: "#{count} #{unit}s"
 end

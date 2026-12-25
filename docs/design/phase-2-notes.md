@@ -30,6 +30,7 @@ an embedded attribute leaves `original_value` nil.
 | 1.5 | Each interface and the registry carry `// prettier-ignore`, and islands are sorted by name | oxfmt and Prettier would rewrite unions and nested generics, and `--check` would then call the file stale |
 | 1.7 | The missing-component warning does not name `mix gizzard.gen.island` | That task is phase 7 |
 | 1.7 | A stream, form, upload or JS prop raises `GZ107` when the island renders, not when it compiles | The declaration must compile to get a TypeScript type, and a call site compiles to a plain function call |
+| 1.7 | `EncodeError` describes a string by its length, `got: a string of 1 byte`, where the design's example prints `got: "2"`. Numbers, booleans, atoms and `nil` are printed | A token passed where another type was declared would reach the log. The path, the type and the length are enough to find the mistake |
 | 2.2 | `solid` defines a bodyless head and then the body with `Kernel.def` | LiveView's `def` puts `%Struct{}` in the head for a required struct attribute, so a wrong value would raise `FunctionClauseError` instead of `EncodeError` |
 | 2.2 | `attr` keeps module aliases as compile-time dependencies | The field checks stay current when a schema or resource changes. A declaration module recompiles with them |
 | 2.3 | The schema digest covers the island's name and component file and each prop's name, TypeScript type and key | It is what the browser bundle was built from. Docs, defaults, `ssr` and line numbers do not change the bundle. Phase 1's digests changed |

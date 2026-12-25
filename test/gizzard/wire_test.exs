@@ -75,8 +75,39 @@ defmodule Gizzard.WireTest do
 
                at:       items[0].qty
                expected: :integer
-               got:      "2"
+               got:      a string of 1 byte
              """
+    end
+
+    test "a string or a binary is described and never quoted, since it may be a token" do
+      token = "SECRET-token"
+
+      for {type, field} <- [
+            {%{id: :integer}, "got:      a string of 12 bytes"},
+            {:integer, "got:      a string of 12 bytes"},
+            {{:values, :string, ["a"]}, "got:      a string of 12 bytes"},
+            {Date, "got:      a string of 12 bytes"}
+          ] do
+        text = message(token, type)
+        assert text =~ field
+        refute text =~ "SECRET"
+      end
+
+      assert message(<<0xFF, 0xFE>>, :integer) =~ "got:      a binary of 2 bytes"
+      assert message(<<1::3>>, :any) =~ "got: a bitstring of 3 bits"
+      assert message(%{<<1::3>> => 1}, :map) =~ "got:      a bitstring of 3 bits as a key"
+    end
+
+    test "numbers, booleans, atoms and nil are printed as they are" do
+      for {value, text} <- [
+            {12, "12"},
+            {1.5, "1.5"},
+            {true, "true"},
+            {:draft, ":draft"},
+            {nil, "nil"}
+          ] do
+        assert message(value, Date) =~ "got:      #{text}\n"
+      end
     end
 
     test "a missing field" do

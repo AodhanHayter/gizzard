@@ -100,7 +100,7 @@ defmodule Gizzard.HostTest do
 
              at:       count
              expected: :integer
-             got:      "2"
+             got:      a string of 1 byte
 
            The type is declared at test/support/islands.ex:30.
            """

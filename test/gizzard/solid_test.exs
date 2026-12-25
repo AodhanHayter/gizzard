@@ -102,7 +102,7 @@ defmodule Gizzard.SolidTest do
     assert %{"id" => "second", "class" => "wide", "data-class" => "wide"} = host
   end
 
-  test "a computed value outside values: is refused with the type and the value", %{
+  test "a computed value outside values: is refused with the values it may have", %{
     islands: islands
   } do
     assert message(islands, :cart, items: [], size: "s", currency: "GBP") =~ """
@@ -110,13 +110,13 @@ defmodule Gizzard.SolidTest do
 
              at:       currency
              expected: one of ["EUR", "USD"]
-             got:      "GBP"
+             got:      a string of 3 bytes
            """
   end
 
   test "a wrong struct is Gizzard's error and not a FunctionClauseError", %{islands: islands} do
     assert message(islands, :cart, items: [], size: "s", at: "2026-01-01") =~
-             "at:       at\n  expected: Date\n  got:      \"2026-01-01\""
+             "at:       at\n  expected: Date\n  got:      a string of 10 bytes"
   end
 
   test "a required prop missing from a spread is nil, which its type refuses", %{islands: islands} do
