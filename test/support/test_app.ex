@@ -91,6 +91,8 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr/nav", NavLive
     live "/ssr/links", LinksLive
     live "/ssr/panels", PanelsLive
+    live "/ssr/streams", StreamsLive
+    live "/ssr/slots", SlotsLive
   end
 end
 

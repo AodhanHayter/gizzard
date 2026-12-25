@@ -2,8 +2,12 @@ defmodule Gizzard.TestApp.SSRPlug do
   @moduledoc false
   # TEST SUPPORT ONLY. This is not `Gizzard.SSR`, the production plug of a later phase. It has no pool, time
   # budget, telemetry, adapter or failure policy, and it trusts that the test pages hold no `<solid-island` text
-  # outside real elements. It is ported from the server-rendering spike, so that the browser suite can run the
-  # hydration path of the runtime.
+  # outside real elements, and no template inside a template. It is ported from the server-rendering spike, so
+  # that the browser suite can run the hydration path of the runtime.
+  #
+  # It renders the islands that are not in a template, with the rows of their streams, and fills the `<gz-slot>`
+  # elements of the result with the content of the slots' templates. An island inside a slot stays for the
+  # browser to render.
   #
   # `?csp=1` adds a Content-Security-Policy that blocks inline scripts, and so the hydration script.
 
@@ -30,28 +34,45 @@ defmodule Gizzard.TestApp.SSRPlug do
     register_before_send(conn, &fill/1)
   end
 
+  @template ~r/<template [^>]*>.*?<\/template>/s
+
   defp fill(conn) do
     body = IO.iodata_to_binary(conn.resp_body)
+    document = LazyHTML.from_document(body)
 
     hosts =
-      body |> LazyHTML.from_document() |> LazyHTML.query("solid-island") |> LazyHTML.attributes()
+      document
+      |> LazyHTML.query("solid-island")
+      |> LazyHTML.attributes()
+      |> Enum.map(&Map.new/1)
 
     %{"script" => script, "islands" => islands} =
       SSRRenderer.render(
-        for attributes <- hosts, attributes = Map.new(attributes) do
-          %{id: attributes["id"], name: attributes["data-name"], attributes: attributes}
+        for attributes <- hosts do
+          %{
+            id: attributes["id"],
+            name: attributes["data-name"],
+            attributes: attributes,
+            rows: rows(document, attributes)
+          }
         end
       )
 
-    [head | chunks] = String.split(body, "<solid-island")
+    # Templates are taken out while the hosts are filled: what is in one is not on the page yet.
+    templates = @template |> Regex.scan(body) |> Enum.map(&hd/1)
+
+    [head | chunks] =
+      @template |> Regex.split(body) |> Enum.join("<template/>") |> String.split("<solid-island")
+
     true = length(chunks) == length(hosts)
 
     # The hydration script goes inside the first filled host, before its root.
     {filled, _script} =
       Enum.map_reduce(Enum.zip(chunks, hosts), script, fn {chunk, attributes}, script ->
-        case islands[Map.new(attributes)["id"]] do
+        case islands[attributes["id"]] do
           %{"ok" => true, "html" => html} ->
             [before, rest] = :binary.split(chunk, @root)
+            html = fill_slots(html, body, attributes)
 
             {["<solid-island ssr", before, script, "<div data-root>", html, "</div>", rest], ""}
 
@@ -60,7 +81,36 @@ defmodule Gizzard.TestApp.SSRPlug do
         end
       end)
 
-    %{conn | resp_body: [head, filled]} |> delete_resp_header("content-length")
+    [first | parts] = [head, filled] |> IO.iodata_to_binary() |> String.split("<template/>")
+    restored = [first, Enum.zip_with(templates, parts, &[&1, &2])]
+
+    %{conn | resp_body: restored} |> delete_resp_header("content-length")
+  end
+
+  defp rows(document, attributes) do
+    for {"data-r-" <> name, holder} <- attributes, into: %{} do
+      rows =
+        document
+        |> LazyHTML.query("[id=#{inspect(holder)}] > [data-row]")
+        |> LazyHTML.attributes()
+        |> Enum.map(&Map.new/1)
+
+      {name, Enum.map(rows, &%{id: &1["id"], row: &1["data-row"]})}
+    end
+  end
+
+  # A slot's template holds the node that LiveView teleports into the host at the join.
+  defp fill_slots(html, body, attributes) do
+    Enum.reduce(attributes, html, fn
+      {"data-s-" <> name, _}, html ->
+        template = ~r/<template id="#{attributes["id"]}-#{name}"[^>]*>(.*?)<\/template>/s
+        [_, content] = Regex.run(template, body)
+
+        String.replace(html, ~r/<gz-slot [^>]*data-slot="#{name}"[^>]*>/, &(&1 <> content))
+
+      _attribute, html ->
+        html
+    end)
   end
 end
 
