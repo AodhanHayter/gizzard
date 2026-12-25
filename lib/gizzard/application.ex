@@ -1,8 +1,11 @@
 defmodule Gizzard.Application do
   @moduledoc false
-  # Starts the process of the server rendering adapter that `config :gizzard, :ssr` names.
+  # Starts the process of the server rendering adapter that `config :gizzard, :ssr` names. Whatever becomes of it,
+  # this application starts and runs on, because in a release the VM ends with it.
 
   use Application
+
+  alias Gizzard.SSR.Keeper
 
   @impl Application
   def start(_type, _args) do
@@ -18,5 +21,5 @@ defmodule Gizzard.Application do
   end
 
   defp child(nil, _opts), do: []
-  defp child(adapter, opts), do: [adapter.child_spec(opts)]
+  defp child(adapter, opts), do: Keeper.children(adapter, opts)
 end

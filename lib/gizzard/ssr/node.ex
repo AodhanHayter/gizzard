@@ -1,7 +1,7 @@
 defmodule Gizzard.SSR.Node do
   @moduledoc """
   The production adapter of `Gizzard.SSR`: a pool of Node processes that run the server bundle which `vite build`
-  writes with the `gizzard/vite` plugin. It needs `node` 24 or later on `PATH`.
+  writes with the `gizzard/vite` plugin. It needs `node` 24 or later on `PATH`, and no other program.
 
       config :gizzard, :ssr, {Gizzard.SSR.Node, bundle: {:my_app, "priv/ssr/server.mjs"}}
 
@@ -13,12 +13,22 @@ defmodule Gizzard.SSR.Node do
       directory, which also holds in a release.
     * `pool_size:` - the number of Node processes. Each renders one page at a time. The default is the number of
       schedulers, at most 4.
-    * `timeout:` - the milliseconds that one page may take, the wait for a free process included. Default 1000. A
-      process that is over it is killed, because a synchronous render cannot be interrupted.
+    * `timeout:` - the time budget of one page in milliseconds. Default 1000.
     * `name:` - the name of the pool, for a second one. Default `Gizzard.SSR.Node`.
 
-  A process that dies is started again. One that dies before it has rendered anything is started again after a
-  pause that doubles up to 30 seconds. A bundle that does not start is logged once.
+  The rules of the pool:
+
+    * **The budget is how long a page waits**, for a free process and for its render together. After it the page is
+      sent as it was.
+    * **A page waits at most half of the budget for a free process.** When every process is busy for that long, the
+      page is sent without server rendering, so that what is rendered under load still has time to end.
+    * **A process is killed when one render has run for the whole budget**, because a synchronous render cannot be
+      interrupted. A render that started late may run on after its page was sent, and its process is kept.
+    * **A process that ends is started again**, at once if it had rendered something or ended in a render. One that
+      ends before that did not start properly: the pause doubles from 100 ms to 30 seconds with each in a row. A
+      bundle that does not start is logged once.
+
+  A process ends when its stdin closes, also in the middle of a loop. So none outlives the pool or the VM.
   """
 
   use GenServer
@@ -26,14 +36,14 @@ defmodule Gizzard.SSR.Node do
   @behaviour Gizzard.SSR.Adapter
 
   alias Gizzard.SSR.Adapter
+  alias Gizzard.SSR.Keeper
 
   require Logger
 
   @timeout 1_000
   # A Node process that is not ready by then is killed and counted as one that did not start.
   @boot_timeout 10_000
-  @first_pause 100
-  @longest_pause 30_000
+  @no_process "no Node process is running"
 
   @impl Adapter
   def child_spec(opts) do
@@ -51,14 +61,16 @@ defmodule Gizzard.SSR.Node do
     timeout = Keyword.get(opts, :timeout, @timeout)
     request = JSON.encode!(%{islands: batch, nonce: opts[:nonce]})
 
+    # The request holds the page's data. As a function it can be in a message, a state or an error, and no log or
+    # crash report prints it.
     # The pool keeps the time itself. The call's own timeout only guards against a pool that is stuck.
-    case GenServer.call(name, {:render, request, timeout}, timeout + 1_000) do
+    case GenServer.call(name, {:render, fn -> request end, timeout}, timeout + 1_000) do
       {:ok, frame} -> Adapter.decode(frame)
       {:error, reason} -> {:error, reason}
     end
   catch
     :exit, {:timeout, _} -> {:error, :timeout}
-    :exit, {:noproc, _} -> {:error, "the pool is not running"}
+    :exit, _ -> {:error, "the pool is not running"}
   end
 
   @impl GenServer
@@ -70,16 +82,22 @@ defmodule Gizzard.SSR.Node do
         _ -> raise ArgumentError, no_bundle()
       end
 
-    # So that `terminate/2` runs, and no Node process outlives the pool.
+    # A port that fails while it is written to sends an exit signal.
     Process.flag(:trap_exit, true)
+    # Keeps the mailbox, where the answers of Node are, out of crash reports and crash dumps.
+    Process.flag(:sensitive, true)
 
     state = %{
       bundle: bundle,
-      # One per Node process. `status` is `:booting`, `:idle` or `{:busy, request}`.
+      # One per Node process, by its port, which ends the process when it closes, as it does when the pool ends.
+      # `status` is `:booting`, `:idle` or `{:busy, ref, timer}`, with the timer that kills it.
       workers: %{},
-      # The requests that are waiting or running: who asked, what, and the timer of its budget.
+      # The requests that have no answer yet: who asked, what, its budget, when that ends, and the timer that
+      # answers it in time.
       requests: %{},
+      # Those that have no process yet, the oldest first.
       queue: :queue.new(),
+      # How many processes in a row ended before they had rendered anything.
       failures: 0,
       logged: false
     }
@@ -90,13 +108,20 @@ defmodule Gizzard.SSR.Node do
 
   @impl GenServer
   def handle_call({:render, _, _}, _from, %{workers: workers} = state) when workers == %{},
-    do: {:reply, {:error, "no Node process is running"}, state}
+    do: {:reply, {:error, @no_process}, state}
 
-  def handle_call({:render, request, timeout}, from, state) do
+  def handle_call({:render, request, budget}, from, state) do
     ref = make_ref()
-    timer = Process.send_after(self(), {:expired, ref}, timeout)
-    state = put_in(state.requests[ref], %{from: from, request: request, timer: timer})
 
+    request = %{
+      from: from,
+      request: request,
+      budget: budget,
+      deadline: System.monotonic_time(:millisecond) + budget,
+      timer: Process.send_after(self(), {:waited, ref}, div(budget, 2))
+    }
+
+    state = put_in(state.requests[ref], request)
     {:noreply, dispatch(%{state | queue: :queue.in(ref, state.queue)})}
   end
 
@@ -104,31 +129,40 @@ defmodule Gizzard.SSR.Node do
   def handle_info({port, {:data, frame}}, state) when is_map_key(state.workers, port) do
     case state.workers[port].status do
       :booting -> {:noreply, booted(state, port, JSON.decode(frame))}
-      {:busy, ref} -> {:noreply, answered(state, port, ref, frame)}
-      :idle -> {:noreply, stop(state, port)}
+      {:busy, ref, timer} -> {:noreply, answered(state, port, ref, timer, frame)}
+      # Nobody asked it anything.
+      :idle -> {:noreply, ended(state, port)}
     end
   end
 
-  def handle_info({port, {:exit_status, status}}, state) when is_map_key(state.workers, port) do
-    reason = "the Node process exited with status #{status}"
+  def handle_info({port, {:exit_status, status}}, state) when is_map_key(state.workers, port),
+    do: {:noreply, died(state, port, "the Node process exited with status #{status}")}
 
-    state =
-      case state.workers[port].status do
-        :booting -> log_once(state, reason)
-        {:busy, ref} -> reply(state, ref, {:error, reason})
-        :idle -> state
-      end
+  # Instead of the status, when the port failed first.
+  def handle_info({:EXIT, port, _reason}, state) when is_map_key(state.workers, port),
+    do: {:noreply, died(state, port, "the Node process ended")}
 
-    {:noreply, stop(state, port)}
+  # It may have found a process while this message was on its way.
+  def handle_info({:waited, ref}, state) do
+    if :queue.member(ref, state.queue) do
+      waited = div(state.requests[ref].budget, 2)
+      state = reply(state, ref, {:error, "every Node process was busy for #{waited} ms"})
+      {:noreply, %{state | queue: :queue.delete(ref, state.queue)}}
+    else
+      {:noreply, state}
+    end
   end
 
-  def handle_info({:expired, ref}, state) do
-    running = Enum.find(state.workers, fn {_, worker} -> worker.status == {:busy, ref} end)
-    state = reply(state, ref, {:error, :timeout})
+  # The page is not kept waiting. The render goes on, until it is overdue itself.
+  def handle_info({:expired, ref}, state), do: {:noreply, reply(state, ref, {:error, :timeout})}
 
-    case running do
-      {port, _} -> {:noreply, stop(state, port)}
-      nil -> {:noreply, %{state | queue: :queue.delete(ref, state.queue)}}
+  def handle_info({:overdue, port, ref}, state) do
+    case state.workers[port] do
+      %{status: {:busy, ^ref, _}} ->
+        {:noreply, state |> reply(ref, {:error, :timeout}) |> ended(port)}
+
+      _ ->
+        {:noreply, state}
     end
   end
 
@@ -136,7 +170,7 @@ defmodule Gizzard.SSR.Node do
     case state.workers[port] do
       %{status: :booting} ->
         state = log_once(state, "it was not ready after #{@boot_timeout} ms")
-        {:noreply, stop(state, port)}
+        {:noreply, ended(state, port)}
 
       _ ->
         {:noreply, state}
@@ -149,13 +183,15 @@ defmodule Gizzard.SSR.Node do
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl GenServer
-  def terminate(_reason, state), do: Enum.each(state.workers, &kill/1)
+  # A message can be an answer of Node, which is a page's HTML. The requests in the state are functions.
+  def format_status(status),
+    do: status |> Map.replace(:message, :removed_by_gizzard) |> Map.replace(:log, [])
 
   defp boot(state) do
     case open(state.bundle) do
-      {:ok, port, os_pid} ->
+      {:ok, port} ->
         Process.send_after(self(), {:boot_expired, port}, @boot_timeout)
-        put_in(state.workers[port], %{os_pid: os_pid, status: :booting, served: false})
+        put_in(state.workers[port], %{status: :booting, served: false})
 
       {:error, reason} ->
         state |> log_once(reason) |> boot_later()
@@ -177,8 +213,7 @@ defmodule Gizzard.SSR.Node do
             env: [{~c"NODE_ENV", ~c"production"}]
           ])
 
-        {:os_pid, os_pid} = Port.info(port, :os_pid)
-        {:ok, port, os_pid}
+        {:ok, port}
     end
   rescue
     error -> {:error, Exception.message(error)}
@@ -194,7 +229,6 @@ defmodule Gizzard.SSR.Node do
     dispatch(%{state | logged: false})
   end
 
-  # The process exits by itself after this.
   defp booted(state, port, answer) do
     reason =
       case answer do
@@ -202,24 +236,42 @@ defmodule Gizzard.SSR.Node do
         _ -> "it answered with something else than that it is ready"
       end
 
-    state = log_once(state, reason)
-    put_in(state.workers[port].status, :idle) |> stop(port)
+    state |> log_once(reason) |> ended(port)
   end
 
-  defp answered(state, port, ref, frame) do
+  defp answered(state, port, ref, timer, frame) do
+    Process.cancel_timer(timer)
     state = reply(state, ref, {:ok, frame})
-    worker = %{state.workers[port] | status: :idle, served: true}
-    dispatch(%{put_in(state.workers[port], worker) | failures: 0})
+    dispatch(%{put_in(state.workers[port], %{status: :idle, served: true}) | failures: 0})
   end
 
   defp dispatch(state) do
     with {port, _} <- Enum.find(state.workers, fn {_, worker} -> worker.status == :idle end),
          {{:value, ref}, queue} <- :queue.out(state.queue) do
-      Port.command(port, state.requests[ref].request)
-      dispatch(put_in(%{state | queue: queue}.workers[port].status, {:busy, ref}))
+      # When the process has died and the news is still in the mailbox, the request stays in the queue.
+      if write(port, state.requests[ref].request),
+        do: %{state | queue: queue} |> started(port, ref) |> dispatch(),
+        else: state |> ended(port) |> dispatch()
     else
       _ -> state
     end
+  end
+
+  defp write(port, request) do
+    Port.command(port, request.())
+  rescue
+    # The port is closed.
+    ArgumentError -> false
+  end
+
+  defp started(state, port, ref) do
+    request = state.requests[ref]
+    Process.cancel_timer(request.timer)
+    timer = Process.send_after(self(), {:expired, ref}, request.deadline, abs: true)
+    overdue = Process.send_after(self(), {:overdue, port, ref}, request.budget)
+
+    state = put_in(state.requests[ref].timer, timer)
+    put_in(state.workers[port].status, {:busy, ref, overdue})
   end
 
   defp reply(state, ref, answer) do
@@ -234,43 +286,54 @@ defmodule Gizzard.SSR.Node do
     end
   end
 
-  # Ends one process and starts another, at once if the old one had rendered something.
-  defp stop(state, port) do
-    {worker, workers} = Map.pop(state.workers, port)
-    kill({port, worker})
+  defp died(state, port, reason) do
+    state =
+      case state.workers[port].status do
+        :booting -> log_once(state, reason)
+        {:busy, ref, _} -> reply(state, ref, {:error, reason})
+        :idle -> state
+      end
+
+    ended(state, port)
+  end
+
+  # Puts another process in the place of one, which this kills if it still runs.
+  defp ended(state, port) do
+    {worker, workers} = Map.pop!(state.workers, port)
+    close(port)
     state = %{state | workers: workers}
 
     # At once, and not by a message to itself: a request that is already waiting would find no process.
-    state = if worker.served, do: boot(state), else: boot_later(state)
+    state =
+      if worker.served or match?({:busy, _, _}, worker.status),
+        do: boot(state),
+        else: boot_later(state)
 
     # With no process left, what waits would wait in vain.
-    if workers == %{} and not worker.served, do: give_up(state), else: state
+    if state.workers == %{}, do: give_up(state), else: state
   end
 
   defp give_up(state) do
     state =
-      state.requests
-      |> Map.keys()
-      |> Enum.reduce(state, &reply(&2, &1, {:error, "no Node process is running"}))
+      state.queue
+      |> :queue.to_list()
+      |> Enum.reduce(state, &reply(&2, &1, {:error, @no_process}))
 
     %{state | queue: :queue.new()}
   end
 
   defp boot_later(state) do
-    pause = min(@first_pause * Integer.pow(2, min(state.failures, 16)), @longest_pause)
-    Process.send_after(self(), :boot, pause)
+    Process.send_after(self(), :boot, Keeper.pause(state.failures))
     %{state | failures: state.failures + 1}
   end
 
-  # A render in a loop does not read that its stdin closed, so the process is killed.
-  defp kill({port, %{os_pid: os_pid}}) do
-    if Port.info(port) do
-      System.cmd("kill", ["-9", Integer.to_string(os_pid)], stderr_to_stdout: true)
-      Port.close(port)
-    end
+  # This closes the stdin of the process, which then kills itself: see `assets/stdin.ts`. No signal is sent from
+  # here, because the BEAM can send one only with an external program, and a slim image has none.
+  defp close(port) do
+    Port.close(port)
   rescue
     # It was gone already.
-    ArgumentError -> :ok
+    ArgumentError -> true
   end
 
   defp log_once(%{logged: true} = state, _reason), do: state

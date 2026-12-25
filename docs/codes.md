@@ -22,11 +22,11 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ402` | browser | The server rendered islands but the hydration script did not run |
 | `GZ403` | browser, server render | The server's declarations differ from the ones the browser bundle was built from. The island does not start, or stops updating |
 | `GZ404` | browser | An island did not load or did not start |
-| `GZ405` | browser, server render | An island's component, a push handler or a JS command threw |
-| `GZ406` | browser | A prop attribute or a stream row is not JSON |
+| `GZ405` | browser, server render | An island's component, a push handler or a JS command threw. On the server: a promise that nobody catches, or a throw in a timer, which Node prints to its stderr. No page is affected |
+| `GZ406` | browser, server render | A prop attribute or a stream row is not JSON |
 | `GZ407` | browser, development | Rows of a list have no key field |
 | `GZ408` | browser | The islands could not start |
-| `GZ409` | server render | Something that only one of the two builds has was used in the other |
+| `GZ409` | server render | Something that only one of the two builds has was used in the other, such as an event or a push while the server renders |
 | `GZ410` | browser | An event was pushed from an island that is not inside a LiveView, such as one in the root layout or a controller's page |
 | `GZ411` | browser | An event got no reply: the connection was lost, the LiveView crashed, the push timed out or the LiveView did not join |
 | `GZ412` | browser | A target matched no element or more than one, so there is no single reply |
@@ -41,12 +41,13 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ504` | test | `emit/3`, `assert_push/3` or `slot_html/2` was given an event, push or slot that the island does not declare or does not wire, or an island that was not read from a live view |
 | `GZ505` | test | The payload given to `emit/3`, or a key in the pattern of `assert_push/3`, does not match the declaration |
 | `GZ506` | test | `Gizzard.Test.island/2` was given an element that holds the island but not the slot or the stream that is rendered beside it |
-| `GZ601` | server render | An island could not be rendered on the server, so the browser renders it. The log has the error and its source position |
+| `GZ601` | server render | An island could not be rendered on the server, so the browser renders it. The log has the error and its source position. The text of an error that a component throws is the component's own, with any data that it put there |
 | `GZ602` | server render | The islands of a page took longer than the adapter's time budget, so the page was sent as it was |
-| `GZ603` | server render | The adapter is not available, so pages are sent without server rendering. Logged at most once a minute |
+| `GZ603` | server render | The adapter is not available, or each of its processes is busy, so pages are sent without server rendering. Logged at most once a minute |
 | `GZ604` | server render | The adapter's answer is not one for the islands that it was asked for |
 | `GZ605` | server render | The server bundle did not start in Node, or there is no `node`. Logged once, until it starts |
 | `GZ606` | server render | An island's DOM id cannot be a render id, so the browser renders that island |
 | `GZ607` | router, server render, application start | `plug Gizzard.SSR` got an option that it does not take, `config :gizzard, :ssr` is not a module or `{module, options}`, or `Gizzard.SSR.Node` got no `bundle:` |
 | `GZ609` | server render | The plug failed. The page was sent as it was |
 | `GZ610` | server render | The conn assign that `nonce:` names holds no nonce. Logged at most once a minute |
+| `GZ611` | application start | The adapter did not start, for example because of its options. Pages are sent without server rendering, and Gizzard tries again after a growing pause. Logged once, until it starts |

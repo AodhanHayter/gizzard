@@ -7,6 +7,12 @@ defmodule Gizzard.SSR.NodeTest do
 
   alias Gizzard.TestApp
 
+  defmodule Raw do
+    @moduledoc false
+    def log(event, %{config: test}),
+      do: send(test, {:logged, inspect(event, limit: :infinity, printable_limit: :infinity)})
+  end
+
   @misbehaving Path.expand("../support/ssr_bundle.mjs", __DIR__)
 
   setup_all do
@@ -27,7 +33,39 @@ defmodule Gizzard.SSR.NodeTest do
   end
 
   defp render(pool, islands, opts \\ []),
-    do: Gizzard.SSR.Node.render(islands, pool ++ opts)
+    do: Gizzard.SSR.Node.render(islands, Keyword.merge(pool, opts))
+
+  # Renders once the pool is up, and gives the id of the process that did.
+  defp warm(pool, name \\ "say") do
+    pool
+    |> render([island("a", name, %{"data-p-ms" => "200"})], timeout: 10_000)
+    |> os_pid("a")
+  end
+
+  # Every event that reaches the logger, whole and before Elixir drops or shortens any, as a handler of the
+  # application's own can see them.
+  defp raw_log(work) do
+    %{filters: filters} = :logger.get_primary_config()
+    :ok = :logger.set_primary_config(:filters, [])
+    :ok = :logger.add_handler(:raw, __MODULE__.Raw, %{config: self()})
+
+    try do
+      capture_log(work)
+    after
+      :logger.remove_handler(:raw)
+      :logger.set_primary_config(:filters, filters)
+    end
+
+    raw([])
+  end
+
+  defp raw(events) do
+    receive do
+      {:logged, event} -> raw([event | events])
+    after
+      0 -> Enum.join(events, "\n")
+    end
+  end
 
   defp island(id, name, attributes \\ %{}),
     do: %{id: id, name: name, attributes: attributes, rows: %{}}
@@ -239,17 +277,120 @@ defmodule Gizzard.SSR.NodeTest do
       assert length(Enum.uniq(pids)) == 2
     end
 
-    test "counts the wait for a free process against the time budget" do
-      pool = pool(timeout: 1_000)
+    test "keeps a request that arrives before it learns that its only process died" do
+      pool = pool(timeout: 5_000)
+      first = pool |> render([island("a", "say")]) |> os_pid("a")
+      server = Process.whereis(pool[:name])
+
+      # Held, so that the request is ahead of the news of the death.
+      :sys.suspend(server)
+      waiting = Task.async(fn -> render(pool, [island("a", "say")]) end)
+      Process.sleep(50)
+      {_, 0} = System.cmd("kill", ["-9", to_string(first)])
+      assert gone?(first)
+      Process.sleep(50)
+      :sys.resume(server)
+
+      assert {:ok, _} = Task.await(waiting)
+      assert Process.whereis(pool[:name]) == server
+    end
+
+    test "prints no request when it crashes, and tells the caller" do
+      pool = pool(timeout: 5_000)
       render(pool, [island("a", "say")])
-      batch = [island("a", "sleep", %{"data-p-ms" => "700"})]
+      server = Process.whereis(pool[:name])
+      secret = %{"data-p-ms" => "300", "data-p-email" => "SECRET"}
+
+      # One that runs, one that is queued, and one in the mailbox.
+      callers =
+        for _ <- 1..2, do: Task.async(fn -> render(pool, [island("a", "sleep", secret)]) end)
+
+      Process.sleep(50)
+      refute inspect(:sys.get_status(server), limit: :infinity) =~ "SECRET"
+      :sys.suspend(server)
+      callers = [Task.async(fn -> render(pool, [island("a", "sleep", secret)]) end) | callers]
+      Process.sleep(50)
+
+      log =
+        raw_log(fn ->
+          # An impossible state, which the next message meets: its error holds the state.
+          :sys.replace_state(server, &Map.delete(&1, :workers))
+          ref = Process.monitor(server)
+          :sys.resume(server)
+          assert_receive {:DOWN, ^ref, _, _, _}
+          assert Task.await_many(callers) |> Enum.all?(&match?({:error, _}, &1))
+        end)
+
+      assert log =~ "KeyError" or log =~ "key_error" or log =~ "badkey"
+      refute log =~ "SECRET"
+    end
+
+    test "gives a render that started late the whole budget before it kills the process" do
+      pool = pool(timeout: 1_000)
+      first = warm(pool)
+      sleep = fn ms -> [island("a", "sleep", %{"data-p-ms" => ms})] end
+
+      running = Task.async(fn -> render(pool, sleep.("400")) end)
+      Process.sleep(50)
+
+      # It starts after 350 ms and needs 800, so its caller leaves before it ends: the wait counts for the caller.
+      {time, answer} = :timer.tc(fn -> render(pool, sleep.("800")) end, :millisecond)
+      assert answer == {:error, :timeout}
+      assert time in 990..1_120
+      assert {:ok, _} = Task.await(running)
+      assert pool |> render([island("a", "say")], timeout: 5_000) |> os_pid("a") == first
+    end
+
+    test "does not start a render whose request has waited for half the budget" do
+      pool = pool(timeout: 1_000)
+      warm(pool)
+      batch = [island("a", "sleep", %{"data-p-ms" => "800"})]
+      running = Task.async(fn -> render(pool, batch) end)
+      Process.sleep(50)
+
+      {time, answer} = :timer.tc(fn -> render(pool, batch) end, :millisecond)
+
+      assert answer == {:error, "every Node process was busy for 500 ms"}
+      assert time in 490..700
+      assert {:ok, _} = Task.await(running)
+    end
+
+    test "works on at its capacity when more is asked of it" do
+      pool = pool(pool_size: 4, timeout: 1_000)
+
+      # Four processes and 40 ms are at most 100 renders per second. 150 are asked for, for 3 seconds.
+      first = for _ <- 1..4, do: Task.async(fn -> warm(pool, "sleep") end)
+      started = first |> Task.await_many() |> MapSet.new()
 
       answers =
-        [Task.async(fn -> render(pool, batch) end), Task.async(fn -> render(pool, batch) end)]
+        for _ <- 1..150 do
+          Process.sleep(20)
+          batch = [island("a", "sleep", %{"data-p-ms" => "40"})]
+          for _ <- 1..3, do: Task.async(fn -> render(pool, batch) end)
+        end
+        |> List.flatten()
         |> Task.await_many()
 
-      assert Enum.count(answers, &match?({:ok, _}, &1)) == 1
-      assert Enum.count(answers, &(&1 == {:error, :timeout})) == 1
+      served = for {:ok, _} = answer <- answers, do: os_pid(answer, "a")
+      refused = for {:error, reason} <- answers, uniq: true, do: reason
+
+      assert length(served) > 200
+      assert MapSet.subset?(MapSet.new(served), started)
+      assert refused -- [:timeout, "every Node process was busy for 500 ms"] == []
+    end
+
+    test "does not count a render over the budget as a process that did not start" do
+      pool = pool(timeout: 5_000)
+
+      for _ <- 1..3 do
+        # The first render of its process, so the process never answered.
+        assert render(pool, [island("a", "loop")], timeout: 1_000) == {:error, :timeout}
+        assert {:ok, _} = render(pool, [island("a", "say")])
+        os_pid = warm(pool)
+        {_, 0} = System.cmd("kill", ["-9", to_string(os_pid)])
+        assert gone?(os_pid)
+        Process.sleep(50)
+      end
     end
 
     test "keeps what a component logs off the protocol" do
