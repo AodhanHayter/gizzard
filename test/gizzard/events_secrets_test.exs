@@ -73,9 +73,14 @@ defmodule Gizzard.EventsSecretsTest do
   end
 
   describe "a refused call prints neither the payload nor the socket" do
-    test "for a payload of the wrong type, a missing key or a struct", %{islands: islands} do
+    test "for a payload of the wrong type, a missing or extra key or a struct", %{
+      islands: islands
+    } do
       for payload <- [
             %{id: %Account{scores: ["SECRET"]}},
+            %{id: %Ash.CiString{string: {"SECRET"}}},
+            %{id: "SECRET", token: "SECRET"},
+            Ash.CiString.new("SECRET"),
             %{id: {"SECRET"}},
             %{token: "SECRET"},
             %Account{scores: ["SECRET"]},

@@ -87,6 +87,7 @@ for (const [what, leave, comeBack] of [
     const inner = panel(page, "inner");
     await expect(inner.status).toHaveText("online 0");
     const first = await page.locator("#inner-pid").textContent();
+    const island = await inner.host.elementHandle();
 
     await inner.more();
     await inFlight(page);
@@ -96,8 +97,10 @@ for (const [what, leave, comeBack] of [
     await expect(inner.status).toHaveText("offline 0");
     await comeBack(page);
 
-    // LiveView builds the elements of a nested LiveView anew when its parent joins again.
+    // LiveView builds the elements of a nested LiveView anew when its parent joins again. So this is a new island,
+    // which has seen one server process, and its generation() is 0.
     await expect(page.locator("#inner-pid")).not.toHaveText(first ?? "", { timeout: 15_000 });
+    expect(await island?.evaluate((element) => element.isConnected)).toBe(false);
     await expect(inner.status).toHaveText("online 0");
     await expect(inner.qty).toHaveText("1");
     await inner.more();
@@ -209,4 +212,11 @@ test("an island in a sticky LiveView keeps its event through a navigation", asyn
   await expect(inner.qty).toHaveText("3");
   await expect(inner.notes).toHaveText(["set 2", "set 3"]);
   await expect(inner.status).toHaveText("online 0");
+
+  // LiveView joins a sticky one again by itself, and keeps its elements.
+  await disconnect(page);
+  await expect(inner.status).toHaveText("offline 0");
+  await connect(page);
+  await expect(inner.status).toHaveText("online 1");
+  await expect(inner.qty).toHaveText("1");
 });
