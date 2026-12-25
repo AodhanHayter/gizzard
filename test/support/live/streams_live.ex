@@ -83,13 +83,14 @@ defmodule Gizzard.TestApp.StreamsLive do
   import Gizzard.TestApp.Islands
 
   alias Gizzard.TestApp.Lines
+  alias Gizzard.TestApp.Ops
   alias Gizzard.TestApp.Seed
   alias Phoenix.LiveView.JS
 
   @streams [:native, :lines]
 
   def mount(params, _session, socket) do
-    topic = params["t"] || "default"
+    topic = if connected?(socket), do: Ops.subscribe(params["t"]), else: params["t"]
     count = String.to_integer(params["n"] || "3")
     rows = for id <- Seed.ids(topic, Enum.to_list(1..count//1)), do: Lines.row(%{"id" => id})
 
@@ -113,18 +114,25 @@ defmodule Gizzard.TestApp.StreamsLive do
   # A stream needs an `:id` to make a DOM id.
   defp ids([struct | rest]), do: [Map.put(struct, :id, "1") | rest]
 
-  # `renders` counts the applied events, so that a test knows when the page shows one.
-  def handle_event("ops", %{"ops" => ops}, socket) do
-    socket = Enum.reduce(ops, socket, &Lines.apply_op(&1, &2, @streams))
-    {:noreply, update(socket, :renders, &(&1 + 1))}
-  end
+  # The page's buttons send `ops` as an event, and a test sends them from outside.
+  def handle_event("ops", %{"ops" => ops}, socket), do: {:noreply, apply_ops(socket, ops)}
 
   def handle_event("change", _params, socket), do: {:noreply, socket}
+
+  def handle_info({:ops, ops}, socket), do: {:noreply, apply_ops(socket, ops)}
+
+  # `renders` counts the applied batches, so that a test knows when the page shows one.
+  defp apply_ops(socket, ops) do
+    socket = Enum.reduce(ops, socket, &Lines.apply_op(&1, &2, @streams))
+    update(socket, :renders, &(&1 + 1))
+  end
 
   def render(assigns) do
     ~H"""
     <div
       id="truth"
+      data-process={inspect(self())}
+      data-topic={@topic}
       data-renders={@renders}
       data-rows={Enum.map_join(@truth, "\n", &"#{&1.id}:#{&1.text}")}
     >

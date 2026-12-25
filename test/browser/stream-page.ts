@@ -5,7 +5,9 @@ import type { Page } from "@playwright/test";
 import { expect } from "./fixtures";
 
 export interface Op {
-  op: "insert" | "delete" | "reset" | "prop" | "seed" | "crash";
+  op: "insert" | "delete" | "reset" | "prop" | "seed" | "crash" | "set";
+  /** The assigns that `set` sets, on `/slots`. */
+  set?: Record<string, string | number | boolean>;
   id?: number;
   ids?: Array<number>;
   text?: string;
@@ -14,22 +16,19 @@ export interface Op {
   update_only?: boolean;
 }
 
-/** How many events the LiveView has applied and the page shows. */
+/** How many batches of ops the LiveView has applied and the page shows. */
 async function renders(page: Page): Promise<number> {
   return Number(await page.locator("#truth").getAttribute("data-renders"));
 }
 
-// Sends the event without waiting for it.
+// Sends the ops without waiting for them. They reach the LiveView from outside the page: an event of the page's
+// own would unlock a locked form.
 async function push(page: Page, ops: Array<Op>): Promise<void> {
-  await page.locator("#ops").evaluate((element: HTMLElement, value) => {
-    window.liveSocket.execJS(
-      element,
-      JSON.stringify([["push", { event: "ops", value: { ops: value } }]]),
-    );
-  }, ops);
+  const topic = await page.locator("#truth").getAttribute("data-topic");
+  await page.request.post(`/ops/${topic}`, { data: ops });
 }
 
-/** Has the server apply `ops` in one render, and waits until the page shows it. */
+/** Has the server apply `ops` in one render, and waits until the page shows it. A lock does not hide that. */
 export async function send(page: Page, ops: Array<Op>): Promise<void> {
   const before = await renders(page);
   await push(page, ops);
@@ -38,8 +37,10 @@ export async function send(page: Page, ops: Array<Op>): Promise<void> {
 
 /** Makes the LiveView crash, and waits until a new one has mounted. */
 export async function crash(page: Page): Promise<void> {
+  const process = await page.locator("#truth").getAttribute("data-process");
   await push(page, [{ op: "crash" }]);
-  await expect.poll(() => renders(page)).toBe(0);
+  await expect(page.locator("#truth")).not.toHaveAttribute("data-process", process ?? "");
+  await expect(page.locator("[data-phx-main].phx-connected")).toBeVisible();
 }
 
 /** Disconnects and joins again, to a new mount. */
@@ -52,6 +53,48 @@ export async function rejoin(page: Page): Promise<void> {
     window.liveSocket.connect();
   });
   await expect(page.locator("[data-phx-main].phx-connected")).toBeVisible();
+}
+
+export interface HeldForm {
+  /** Types in the page's form, whose change event is kept back, so that the form stays locked. */
+  lock: () => Promise<void>;
+  /** Lets the held event go and waits for the unlock. */
+  release: () => Promise<void>;
+}
+
+/** Call before the page is opened. */
+export async function holdFormEvents(page: Page): Promise<HeldForm> {
+  const held: Array<() => void> = [];
+  let holding = false;
+  await page.routeWebSocket(/\/live\/websocket/u, (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      if (holding && String(message).includes('"type":"form"')) {
+        held.push(() => {
+          server.send(message);
+        });
+      } else {
+        server.send(message);
+      }
+    });
+    server.onMessage((message) => {
+      socket.send(message);
+    });
+  });
+  return {
+    lock: async () => {
+      holding = true;
+      await page.locator("#typed").pressSequentially("x");
+      await expect(page.locator("#form[data-phx-ref-lock]")).toHaveCount(1);
+    },
+    release: async () => {
+      holding = false;
+      for (const send of held.splice(0)) {
+        send();
+      }
+      await expect(page.locator("[data-phx-ref-lock]")).toHaveCount(0);
+    },
+  };
 }
 
 export interface Rows {

@@ -5,11 +5,12 @@ defmodule Gizzard.TestApp.SlotsLive do
   #
   #   ?lock=1   the cards are inside a `phx-change` form
   #
-  # `ops` sets assigns: `%{"op" => "set", "set" => %{"text" => "new"}}`.
+  # An op sets assigns, `%{"op" => "set", "set" => %{"text" => "new"}}`, or crashes the LiveView.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
 
+  alias Gizzard.TestApp.Ops
   alias Gizzard.TestApp.SlotCounter
 
   @settable ~w(text body head title count hook label footer)a
@@ -17,6 +18,7 @@ defmodule Gizzard.TestApp.SlotsLive do
   def mount(params, _session, socket) do
     {:ok,
      assign(socket,
+       topic: if(connected?(socket), do: Ops.subscribe(nil)),
        locked: params["lock"] == "1",
        renders: 0,
        title: "title 0",
@@ -33,22 +35,8 @@ defmodule Gizzard.TestApp.SlotsLive do
      )}
   end
 
-  def handle_event("ops", %{"ops" => ops}, socket) do
-    socket =
-      Enum.reduce(ops, socket, fn %{"op" => "set", "set" => values}, socket ->
-        assign(
-          socket,
-          for(
-            name <- @settable,
-            key = Atom.to_string(name),
-            Map.has_key?(values, key),
-            do: {name, values[key]}
-          )
-        )
-      end)
-
-    {:noreply, update(socket, :renders, &(&1 + 1))}
-  end
+  # The page's buttons send `ops` as an event, and a test sends them from outside.
+  def handle_event("ops", %{"ops" => ops}, socket), do: {:noreply, apply_ops(socket, ops)}
 
   def handle_event("clicked", _params, socket),
     do: {:noreply, update(socket, :clicked, &(&1 + 1))}
@@ -67,13 +55,32 @@ defmodule Gizzard.TestApp.SlotsLive do
   def handle_event("push", %{"to" => id}, socket),
     do: {:noreply, push_panel(socket, id, :highlight, %{note: "for #{id}"})}
 
-  def handle_event("crash", _params, _socket), do: raise("crash on purpose")
+  def handle_info({:ops, ops}, socket), do: {:noreply, apply_ops(socket, ops)}
+
+  defp apply_ops(socket, ops) do
+    socket = Enum.reduce(ops, socket, &apply_op/2)
+    update(socket, :renders, &(&1 + 1))
+  end
+
+  defp apply_op(%{"op" => "crash"}, _socket), do: raise("crash on purpose")
+
+  defp apply_op(%{"op" => "set", "set" => values}, socket) do
+    set = Map.new(values, fn {name, value} -> {String.to_existing_atom(name), value} end)
+    assign(socket, Map.take(set, @settable))
+  end
 
   def render(assigns) do
     ~H"""
-    <div id="truth" data-renders={@renders} data-clicked={@clicked} data-got={@got}></div>
+    <div
+      id="truth"
+      data-process={inspect(self())}
+      data-topic={@topic}
+      data-renders={@renders}
+      data-clicked={@clicked}
+      data-got={@got}
+    >
+    </div>
     <div id="ops"></div>
-    <button id="crash" type="button" phx-click="crash">crash</button>
     <button id="push-slotted" type="button" phx-click="push" phx-value-to="slotted">push slotted</button>
     <button id="push-ported" type="button" phx-click="push" phx-value-to="ported">push ported</button>
     <form :if={@locked} id="form" phx-change="change">

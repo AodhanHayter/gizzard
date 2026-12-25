@@ -4,6 +4,7 @@ import { IslandRuntime } from "./island.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
 import { dropPushes } from "./server-events.js";
+import { defineSlot } from "./slots.js";
 
 export interface Loader {
   loaded: ReadonlyMap<string, LoadedIsland>;
@@ -28,7 +29,7 @@ function begin(host: HTMLElement, island: LoadedIsland, how: "hydrate" | "render
   }
 }
 
-/** Defines `<solid-island>`, which starts and stops the island it holds. */
+/** Defines `<gz-slot>`, and `<solid-island>`, which starts and stops the island it holds. */
 export function defineElement({ loaded, load }: Loader, hydratable: boolean): void {
   // True only while `define` upgrades the hosts that are already on the page. Solid hydrates them in that one
   // synchronous pass. A host that misses it must not hydrate later: a late hydrate is a silent client render.
@@ -78,6 +79,8 @@ export function defineElement({ loaded, load }: Loader, hydratable: boolean): vo
     }
   }
 
+  // First, so that the elements that islands place are upgraded.
+  defineSlot();
   customElements.define("solid-island", SolidIsland);
   passOpen = false;
 }

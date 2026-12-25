@@ -10,6 +10,7 @@ import type { Callback, Carried, Props, PropValue } from "./json.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
 import { RowMirror } from "./rows.js";
+import { IslandSlot } from "./slots.js";
 import { deliverQueued, subscribe } from "./server-events.js";
 import { islandTree } from "./tree.js";
 
@@ -34,6 +35,8 @@ export class IslandRuntime {
   readonly #functions = new Map<string, Callback>();
   // The stream props, each mirrored from its container.
   readonly #streams = new Map<string, RowMirror>();
+  // The slot props that the host has carried, each with the element it keeps for the island's life.
+  readonly #slots = new Map<string, IslandSlot>();
   readonly #store;
   readonly #connected;
   readonly #generation;
@@ -89,11 +92,16 @@ export class IslandRuntime {
     if (how === "hydrate") {
       this.#dispose = hydrate(tree, root, options);
     } else {
+      // LiveView's slot nodes can be in the server's HTML, and must outlive it.
+      for (const slot of this.#slots.values()) {
+        slot.keep();
+      }
       // In the same task as the render, so the server's HTML stays readable until then.
       root.replaceChildren();
       this.#dispose = render(tree, root, undefined, options);
     }
     flush();
+    this.#placeSlots();
     this.#host.removeAttribute("ssr");
     this.#host.setAttribute("gz-ready", "");
     deliverQueued(this.#host);
@@ -109,9 +117,14 @@ export class IslandRuntime {
     }
     this.#syncClass();
     const changed = this.#readChanged();
-    if (changed.size === 0) {
-      return;
+    if (changed.size > 0) {
+      this.#apply(changed);
     }
+    // LiveView may have teleported a slot's node into the host without a prop changing.
+    this.#placeSlots();
+  }
+
+  #apply(changed: Map<string, PropValue | undefined>): void {
     this.#warnUnkeyed(changed);
 
     this.#store[1]((draft) => {
@@ -191,6 +204,18 @@ export class IslandRuntime {
     return true;
   }
 
+  #placeSlots(): void {
+    for (const slot of this.#slots.values()) {
+      slot.place();
+    }
+  }
+
+  #slot(prop: string, name: string): IslandSlot {
+    const slot = this.#slots.get(prop) ?? new IslandSlot(this.#host, prop, name);
+    this.#slots.set(prop, slot);
+    return slot;
+  }
+
   #key(prop: string): string {
     return this.#streams.has(prop) ? "__dom_id" : (this.#island.keys[prop] ?? "id");
   }
@@ -223,7 +248,7 @@ export class IslandRuntime {
         report(notJson(describeHost(this.#host), name), error);
       }
     }
-    // Only `data-e-*` goes away, when a call no longer passes an optional event.
+    // `data-e-*` and `data-s-*` go away, when a call no longer passes an optional event or a slot.
     for (const name of this.#raw.keys()) {
       const attribute = carried(name);
       if (attribute !== undefined && !this.#host.hasAttribute(name)) {
@@ -246,6 +271,9 @@ export class IslandRuntime {
     }
     if (kind === "event") {
       return this.#function(prop, (payload) => callEvent(this.#host, name, payload));
+    }
+    if (kind === "slot") {
+      return this.#slot(prop, name).value;
     }
     if (value === NO_COMMAND) {
       return null;

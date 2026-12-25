@@ -46,6 +46,8 @@ defmodule Gizzard.TestApp.Router do
     plug Gizzard.TestApp.SSRPlug
   end
 
+  post "/ops/:topic", Gizzard.TestApp.Ops, []
+
   scope "/", Gizzard.TestApp do
     pipe_through :browser
 

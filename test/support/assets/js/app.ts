@@ -35,10 +35,20 @@ const Measure: Hook = {
   },
 };
 
+// A hook on an element inside a slot: what it was called with, in order.
+const logHook = (call: string) => () => {
+  window.hookLog = [...(window.hookLog ?? []), call];
+};
+const Count: Hook = {
+  mounted: logHook("mounted"),
+  updated: logHook("updated"),
+  destroyed: logHook("destroyed"),
+};
+
 const csrfToken = document.querySelector<HTMLMetaElement>("meta[name=csrf-token]")?.content;
 const liveSocket = new LiveSocket("/live", Socket, {
   params: { _csrf_token: csrfToken },
-  hooks: { ...hooks, Measure },
+  hooks: { ...hooks, Count, Measure },
 });
 window.liveSocket = liveSocket;
 window.renderIslands = render;

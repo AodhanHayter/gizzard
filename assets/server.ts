@@ -8,6 +8,7 @@ import { carried, NO_COMMAND, parseProp, parseRow } from "./json.js";
 import type { Json, Props } from "./json.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, Registry, Rendered, RenderInput } from "./registry.js";
+import { createSlotElement } from "./slot-element.js";
 import { islandTree } from "./tree.js";
 
 export type { Commands, PushTarget } from "./host.js";
@@ -56,6 +57,10 @@ function readProps({ attributes, rows = {} }: RenderInput): Props {
       props[prop] = (rows[prop] ?? []).map(({ id, row }) => parseRow(id, row));
     } else if (kind === "event") {
       props[prop] = unanswered;
+    } else if (kind === "slot") {
+      // Empty: what fills it is LiveView's HTML, which the caller has.
+      let element: ReturnType<typeof createSlotElement>;
+      props[prop] = () => (element ??= createSlotElement(found.name));
     } else {
       props[prop] = value === NO_COMMAND ? null : inert;
     }

@@ -1,4 +1,5 @@
 // Prop values as they cross the wire, and the one place where their text is parsed.
+import type { JSX } from "@solidjs/web";
 
 /** A value as JSON carries it. */
 export type Json = boolean | number | string | null | Array<Json> | { [key: string]: Json };
@@ -9,7 +10,10 @@ export type Payload = { [name: string]: Json };
 /** A function prop: `on_<name>`, or a JS command. */
 export type Callback = (payload?: Payload) => Promise<Json> | void;
 
-export type PropValue = Json | Callback;
+/** A slot prop: gives the slot's element where the component places it. */
+export type SlotValue = () => JSX.Element;
+
+export type PropValue = Json | Callback | SlotValue;
 
 /** The props of one island, by name. */
 export type Props = { [name: string]: PropValue };
@@ -62,11 +66,11 @@ export function isPush(detail: unknown): detail is { name: string; payload: Json
 }
 
 /**
- * How a host attribute carries a prop: as data, as a JS command, as the name of an event, or as the id of the
- * stream container that holds its rows.
+ * How a host attribute carries a prop: as data, as a JS command, as the name of an event, as the id of the
+ * stream container that holds its rows, or as the mark of a slot that was given.
  */
 export interface Carried {
-  kind: "data" | "command" | "event" | "rows";
+  kind: "data" | "command" | "event" | "rows" | "slot";
   /** The attribute's name without its prefix. */
   name: string;
   /** The prop's name. */
@@ -78,6 +82,7 @@ const PREFIXES = [
   { prefix: "data-j-", kind: "command", propPrefix: "" },
   { prefix: "data-e-", kind: "event", propPrefix: "on_" },
   { prefix: "data-r-", kind: "rows", propPrefix: "" },
+  { prefix: "data-s-", kind: "slot", propPrefix: "" },
 ] as const;
 
 /** The prop that a host attribute carries, if it carries one. */
@@ -87,7 +92,9 @@ export function carried(attribute: string): Carried | undefined {
     return undefined;
   }
   const name = attribute.slice(match.prefix.length);
-  return { kind: match.kind, name, prop: match.propPrefix + name };
+  const prop =
+    match.kind === "slot" && name === "inner_block" ? "children" : match.propPrefix + name;
+  return { kind: match.kind, name, prop };
 }
 
 /** What `data-j-*` holds for a command that was not given. */
