@@ -41,3 +41,11 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ504` | test | `emit/3`, `assert_push/3` or `slot_html/2` was given an event, push or slot that the island does not declare or does not wire, or an island that was not read from a live view |
 | `GZ505` | test | The payload given to `emit/3`, or a key in the pattern of `assert_push/3`, does not match the declaration |
 | `GZ506` | test | `Gizzard.Test.island/2` was given an element that holds the island but not the slot or the stream that is rendered beside it |
+| `GZ601` | server render | An island could not be rendered on the server, so the browser renders it. The log has the error and its source position |
+| `GZ602` | server render | The islands of a page took longer than the adapter's time budget, so the page was sent as it was |
+| `GZ603` | server render | The adapter is not available, so pages are sent without server rendering. Logged at most once a minute |
+| `GZ604` | server render | The adapter's answer is not one for the islands that it was asked for |
+| `GZ606` | server render | An island's DOM id cannot be a render id, so the browser renders that island |
+| `GZ607` | router, server render | `plug Gizzard.SSR` got an option that it does not take, or `config :gizzard, :ssr` is not a module or `{module, options}` |
+| `GZ609` | server render | The plug failed. The page was sent as it was |
+| `GZ610` | server render | The conn assign that `nonce:` names holds no nonce. Logged at most once a minute |

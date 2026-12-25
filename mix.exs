@@ -55,6 +55,7 @@ defmodule Gizzard.MixProject do
       {:phoenix, "~> 1.8"},
       live_view(),
       {:lazy_html, "~> 0.1"},
+      {:telemetry, "~> 1.0"},
       {:decimal, "~> 2.0 or ~> 3.0", optional: true},
       {:ecto, "~> 3.15", optional: true},
       {:ash, "~> 3.42", optional: true},
