@@ -5,9 +5,9 @@ defmodule Gizzard.EventsTest do
   # These mistakes are silent when the code compiles. Each is listed here and in docs/design/phase-3-notes.md:
   #
   #   * an extra key in a payload or a reply, because map patterns are open: it raises when it runs
-  #   * a payload whose type the checker does not know, such as `socket.assigns.count` or event params: when it
-  #     runs, the guard refuses it with a `FunctionClauseError`
-  #   * a wrong value inside a list, or inside a `{Module, fields}` struct: the guard sees only the list or the
+  #   * a payload whose type the checker does not know, such as `socket.assigns.count` or event params: it raises
+  #     when it runs
+  #   * a wrong value inside a list, or inside a `{Module, fields}` struct: the checker sees only the list or the
   #     struct, and the encoder refuses the value when it runs
   #   * a push to a DOM id that no island on the page has: nothing receives it, and nothing says so
   #   * `{:noreply, socket}` from the handler of an event that declares a reply: the promise resolves with no
@@ -235,6 +235,33 @@ defmodule Gizzard.EventsTest do
                    │
                    └─ lib/page.ex:5:23: NS.Page.go/1\
                """
+    end
+
+    # The checker must keep the payload of one push apart from that of another, and look inside it.
+    test "of a push payload that fits another push" do
+      for payload <- [
+            ~s|%{id: "a"}|,
+            ~s|%{id: "a", item: %{name: 1, qty: 2}}|,
+            ~s|%{id: "a", item: 1}|
+          ] do
+        warning = caller("  def go(socket), do: push_cart(socket, \"cart\", :rename, #{payload})")
+
+        assert warning =~ "incompatible types given to NS.Islands.push_cart/4"
+        assert warning =~ @expected
+      end
+
+      assert caller("""
+               def go(socket) do
+                 push_cart(socket, "cart", :rename, %{id: "a", item: %{name: "Tea", qty: 2}})
+               end
+             """) == ""
+    end
+
+    test "of a push to an id that is not a string" do
+      warning = caller(~s|  def go(socket), do: push_cart(socket, 1, :highlight, %{id: "a"})|)
+
+      assert warning =~ "dynamic(), -integer()-, :highlight, %{id: binary()}"
+      assert warning =~ @expected
     end
 
     test "of a reply of the wrong type" do
@@ -496,19 +523,22 @@ defmodule Gizzard.EventsTest do
                "got:      a %URI{} struct"
     end
 
-    test "the guard refuses a wrong type, a missing key, and a struct without the declared keys" do
-      module = Module.concat(compiled(), Islands)
-
-      for arguments <- [
-            [socket(), :set_qty, %{qty: "2"}],
-            [socket(), :set_qty, %{}],
-            [socket(), :set_qty, %URI{}]
+    test "a wrong type, a missing key, and a struct without the declared keys" do
+      for {payload, at, got} <- [
+            {%{qty: "2"}, "payload.qty", "a string of 1 byte"},
+            {%{}, "payload.qty", "no :qty key"},
+            {%URI{}, "payload", "a %URI{} struct"},
+            {nil, "payload", "nil"}
           ] do
-        assert_raise FunctionClauseError, fn -> apply(module, :reply_cart, arguments) end
+        message = refused(:reply_cart, [socket(), :set_qty, payload])
+
+        assert message =~ "reply_cart(socket, :set_qty, payload) cannot send its payload."
+        assert message =~ "at:       #{at}\n"
+        assert message =~ "got:      #{got}\n"
       end
     end
 
-    test "a wrong value where the guard cannot look" do
+    test "a wrong value where the checker cannot look" do
       module =
         Compile.load!([
           {"assets/solid/Cart.tsx", ""},
