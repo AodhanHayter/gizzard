@@ -28,6 +28,8 @@ export interface HookContext {
     event: string,
     payload: Payload,
   ) => Promise<Array<PromiseSettledResult<{ reply: Json | undefined }>>>;
+  upload: (name: string, files: Array<File>) => void;
+  uploadTo: (target: PushTarget, name: string, files: Array<File>) => void;
 }
 
 export interface Push {

@@ -48,10 +48,9 @@ const names = (page: Page) => lines(page).locator("input.name");
 const line = (page: Page, index: number) => lines(page).nth(index);
 const state = (page: Page) => page.locator("#state");
 
-async function values(inputs: ReturnType<typeof names>): Promise<Array<string>> {
-  const all = await inputs.all();
-  return Promise.all(all.map((input) => input.inputValue()));
-}
+// All in one look, so that a row that is removed meanwhile is not waited for.
+const values = (inputs: ReturnType<typeof names>): Promise<Array<string>> =>
+  inputs.evaluateAll((all: Array<HTMLInputElement>) => all.map((input) => input.value));
 
 /** The frames that the server sends over the socket, from now on. */
 function received(page: Page): Array<string> {
@@ -257,9 +256,11 @@ for (const source of ["ecto", "ash"]) {
       await page.evaluate(() => window.liveSocket.enableLatencySim(500));
       await page.locator("#submit").click();
       await expect(page.locator("#submit")).toBeDisabled();
+      await expect(control(page, "email")).not.toBeEditable();
       await expect(state(page)).toContainText("pending:true");
       await expect.poll(async () => (await server(page)).saves.length).toBe(1);
       await expect(page.locator("#submit")).toBeEnabled();
+      await expect(control(page, "email")).toBeEditable();
       await page.evaluate(() => window.liveSocket.disableLatencySim());
     });
 

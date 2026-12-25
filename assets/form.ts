@@ -13,7 +13,9 @@ import {
   focusedControl,
   hiddenInput,
   isControl,
+  lockControls,
   readControl,
+  unlockControls,
   writeControl,
 } from "./controls.js";
 import type { Control } from "./controls.js";
@@ -234,6 +236,8 @@ class FormState {
   // Holds the hidden inputs, before every control in the document.
   readonly #hidden = document.createElement("div");
   readonly #written = new WeakSet<Control>();
+  // The controls that a pending submit has made read-only.
+  #locked: Array<Control> = [];
   readonly #observers: Array<MutationObserver> = [];
   // Whether the server rendered the controls, whose text the user may have changed since.
   readonly #rendered: boolean;
@@ -312,6 +316,10 @@ class FormState {
     this.loadingChanged(next);
     if (next.submit && !last.submit) {
       this.#edited.clear();
+      this.#locked = lockControls(this.#host);
+    }
+    if (!next.submit && last.submit) {
+      unlockControls(this.#locked);
     }
     if (next.change || next.submit) {
       return;

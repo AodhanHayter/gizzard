@@ -110,6 +110,22 @@ export function changedSinceRender(control: Control): boolean {
   return control.value !== control.defaultValue;
 }
 
+// LiveView makes the inputs of a submitted form read-only until the reply, but none inside an ignored element.
+// With files to upload, it reads the form only after them, so what is typed meanwhile would be submitted.
+export function lockControls(root: Element): Array<Control> {
+  const locked = controlsIn(root).filter((control) => "readOnly" in control && !control.readOnly);
+  for (const control of locked) {
+    control.setAttribute("readonly", "");
+  }
+  return locked;
+}
+
+export function unlockControls(locked: ReadonlyArray<Control>): void {
+  for (const control of locked) {
+    control.removeAttribute("readonly");
+  }
+}
+
 export function hiddenInput([name = "", value = ""]: HiddenInput, form: string): HTMLInputElement {
   const input = document.createElement("input");
   input.type = "hidden";

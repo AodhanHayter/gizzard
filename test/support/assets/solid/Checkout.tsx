@@ -1,16 +1,56 @@
-import { createForm } from "gizzard";
-import type { Field, FormRow } from "gizzard";
+import { createForm, createUpload } from "gizzard";
+import type { Field, FormRow, Upload } from "gizzard";
 import { For } from "solid-js";
 
 import type { CheckoutProps } from "./gizzard.gen";
 
 type Line = NonNullable<CheckoutProps["form"]["~shape"]>["lines"][number];
 
+// Its height is kept when it is empty. An error that a reply removes would otherwise move what is below it,
+// between the press and the release of a click.
 function Errors(props: { readonly of: Field<unknown> }) {
   return (
-    <p class="errors" id={props.of.errorId}>
+    <p class="errors" id={props.of.errorId} style={{ "min-height": "1.2em" }}>
       {props.of.errors().join(", ")}
     </p>
+  );
+}
+
+function Files(props: {
+  readonly id: string;
+  readonly upload: Upload;
+  readonly cancel: (ref: string) => void;
+}) {
+  const upload = createUpload(() => props.upload);
+  return (
+    <fieldset id={props.id} {...upload.dropTarget()}>
+      <legend>{props.id}</legend>
+      <button type="button" class="pick" onClick={() => upload.pick()}>
+        Choose {props.id}
+      </button>
+      <button
+        type="button"
+        class="add"
+        onClick={() => upload.add([new File(["added"], "added.txt", { type: "text/plain" })])}
+      >
+        Add a file
+      </button>
+      <ul>
+        <For each={upload.entries()}>
+          {(entry) => (
+            <li>
+              <span>{entry.client_name}</span> <progress max="100" value={entry.progress} />{" "}
+              <span class="percent">{entry.progress}</span>{" "}
+              <span class="errors">{entry.errors.join(", ")}</span>{" "}
+              <button type="button" onClick={() => props.cancel(entry.ref)}>
+                Cancel
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+      <p class="errors">{upload.errors().join(", ")}</p>
+    </fieldset>
   );
 }
 
@@ -108,6 +148,16 @@ export default function Checkout(props: CheckoutProps) {
       <button type="button" id="add-line" onClick={() => lines.add()}>
         Add line
       </button>
+      <Files
+        id="photos"
+        upload={props.photos}
+        cancel={(ref) => void props.on_cancel_upload({ upload: "photos", ref })}
+      />
+      <Files
+        id="docs"
+        upload={props.docs}
+        cancel={(ref) => void props.on_cancel_upload({ upload: "docs", ref })}
+      />
       <button type="button" id="reset" onClick={() => form.reset()}>
         Reset
       </button>

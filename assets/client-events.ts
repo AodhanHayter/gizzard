@@ -199,6 +199,22 @@ export async function withHook(host: HTMLElement, use: (hook: HookContext) => vo
   }
 }
 
+/** Gives files to the `live_file_input` of the upload `name`, in the island's LiveView or its `phx-target`. */
+export async function uploadFiles(
+  host: HTMLElement,
+  name: string,
+  files: Array<File>,
+): Promise<void> {
+  await withHook(host, (hook) => {
+    const target = host.dataset["target"];
+    if (target === undefined) {
+      hook.upload(name, files);
+    } else {
+      hook.uploadTo(target, name, files);
+    }
+  });
+}
+
 export function commands(host: HTMLElement): Commands {
   const { hook } = hostState(host);
   if (hook === undefined) {

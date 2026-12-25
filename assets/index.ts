@@ -26,6 +26,8 @@ export type {
   InputProps,
   SubmitProps,
 } from "./form.js";
+export { createUpload } from "./upload.js";
+export type { UploadControls } from "./upload.js";
 export { Link } from "./link.js";
 export type { LinkProps } from "./link.js";
 export type * from "./types.js";
