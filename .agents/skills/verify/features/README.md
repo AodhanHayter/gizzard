@@ -5,7 +5,8 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | Feature | File | Entry points |
 |---|---|---|
 | Props reach an island and update it | [props-and-updates.md](props-and-updates.md) | `/toggle`, `/rows`, `/probe` |
-| Server-rendered islands hydrate | [hydration.md](hydration.md) | `/ssr`, `/ssr/ash` |
+| Server-rendered islands hydrate | [hydration.md](hydration.md) | `/ssr`, `/ssr/layouts`, `/ssr/nested`, `/ssr/deferred`, `/ssr/ash` |
+| Server rendering and its failures | [server-rendering.md](server-rendering.md) | `/ssr/server-only`, `/ssr?csp=strict` |
 | An island's failure or removal does not affect the others | [isolation-and-lifecycle.md](isolation-and-lifecycle.md) | `/isolation`, `/toggle`, `/stale` |
 | Only declared fields leave the server | [safe-encoding.md](safe-encoding.md) | `/ash`, `/ssr/ash` |
 | The declaration drives the component, the types and the tools | [declaration-and-types.md](declaration-and-types.md) | `mix gizzard.list`, `mix gizzard.types`, `mix compile` |
@@ -14,7 +15,7 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | A LiveView stream is a list prop | [streams.md](streams.md) | `/streams`, `/ssr/streams` |
 | HEEx slots inside an island | [slots.md](slots.md) | `/slots`, `/ssr/slots` |
 
-Not built yet, so not in the map: forms, uploads, a production SSR plug and the installer. Add a file here when a phase delivers one.
+Not built yet, so not in the map: forms, uploads and the installer. Add a file here when a phase delivers one.
 
 ## Baseline preconditions
 

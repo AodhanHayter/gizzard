@@ -33,6 +33,12 @@ else
   fail "GET /assets/app.js is not 200" "The test application was not built. Run stop.sh, then launch.sh"
 fi
 
+if curl -s http://127.0.0.1:4747/ssr | grep -q '<solid-island ssr'; then
+  ok "GET /ssr is rendered on the server"
+else
+  fail "GET /ssr is not rendered on the server" "See tmp/verify/server.log for a GZ6 code"
+fi
+
 if [ -f tmp/verify/server.rev ] && [ "$(head -1 tmp/verify/server.rev)" = "$(git rev-parse HEAD)" ]; then
   ok "launched from the current commit"
 else

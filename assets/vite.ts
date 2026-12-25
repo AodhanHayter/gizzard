@@ -30,6 +30,8 @@ function isRequest(value: unknown): value is Request {
   );
 }
 
+const isPath = (input: unknown): input is string => typeof input === "string";
+
 function isServerEntry(value: unknown): value is ServerEntry {
   return (
     typeof value === "object" &&
@@ -71,6 +73,11 @@ async function body(request: IncomingMessage): Promise<string> {
 }
 
 async function render(server: ViteDevServer, entry: string, text: string): Promise<string> {
+  if (entry === "") {
+    throw new Error(
+      "environments.ssr.build.rolldownOptions.input must be the path of one registry",
+    );
+  }
   const request: unknown = JSON.parse(text);
   if (!isRequest(request)) {
     throw new Error("the request is not a render request");
@@ -159,8 +166,8 @@ export default function gizzard(): PluginOption {
         };
       },
       configResolved(config) {
-        const input = config.environments["ssr"]?.build.rolldownOptions.input;
-        entry = [input].flat().join("");
+        const input: unknown = config.environments["ssr"]?.build.rolldownOptions.input;
+        entry = isPath(input) ? input : "";
       },
       configureServer(server) {
         server.middlewares.use((request, response, next) => {

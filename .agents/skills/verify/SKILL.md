@@ -17,7 +17,7 @@ This skill proves behaviour by hand for one change. It does not replace the suit
 .agents/skills/verify/scripts/launch.sh
 ```
 
-It builds the JavaScript package and the test application's bundles, compiles the Elixir, starts the server in the background and waits until `GET /basic` answers. It prints `launch: ready at http://127.0.0.1:4747 (pid N)` when the application is usable. A first run takes about a minute. Logs are `tmp/verify/build.log` and `tmp/verify/server.log`.
+It builds the JavaScript package and the test application's bundles, compiles the Elixir, starts the server, with its pools of Node processes for server rendering, in the background and waits until `GET /basic` answers. It prints `launch: ready at http://127.0.0.1:4747 (pid N)` when the application is usable. A first run takes about a minute. Logs are `tmp/verify/build.log` and `tmp/verify/server.log`.
 
 - The application has no database, no seed data and no sign-in. Each LiveView builds its own state when it mounts, so every page load starts fresh. The `/ash` pages create one record in an in-memory table on each load.
 - **The server has no code reloader.** After any change to `lib/`, `assets/` or `test/support/`, run `stop.sh` and `launch.sh` again. `doctor.sh` tells you when this is needed.
@@ -30,7 +30,7 @@ It builds the JavaScript package and the test application's bundles, compiles th
 .agents/skills/verify/scripts/doctor.sh
 ```
 
-Read-only. Run it first whenever anything looks off, and before a drive if you did not launch in this session. It checks that the server this skill started is alive and owns port 4747, that the page and the browser bundle are served, that it was launched from the current commit, and that no source file changed since launch. Each failed line names the fix. Exit code 0 means the instance is worth driving.
+Read-only. Run it first whenever anything looks off, and before a drive if you did not launch in this session. It checks that the server this skill started is alive and owns port 4747, that the page and the browser bundle are served, that `/ssr` is rendered on the server, that it was launched from the current commit, and that no source file changed since launch. Each failed line names the fix. Exit code 0 means the instance is worth driving.
 
 ## Drive
 
@@ -88,7 +88,7 @@ What counts as proof:
 - For "this is not sent", use the frame counts and sizes between two snapshots, or `--absent`. The DOM cannot show what travelled.
 - A run with console errors or warnings fails. Pass `--allow-problems` only for a page that fails on purpose (`/isolation`, `/stale`), and then read the `problems` list and confirm each entry is the expected one.
 - Prove a browser-sensitive change in all three engines with `--browser`.
-- Nothing here is mocked. The server is real Phoenix and Bandit, the client is the real bundle, and the Ash pages use a real in-memory data layer. The one stand-in is server rendering: `/ssr*` pages go through a test-only plug (`test/support/ssr_plug.ex`), not a production SSR plug, which does not exist yet.
+- Nothing here is mocked. The server is real Phoenix and Bandit, the client is the real bundle, and the Ash pages use a real in-memory data layer. The `/ssr*` pages go through `Gizzard.SSR` and its Node pool on the production server bundle. The only test code in that path, `test/support/ssr.ex`, chooses the pool and the policy from the query.
 
 For a Mix task, the proof is the command, its output and its exit code.
 

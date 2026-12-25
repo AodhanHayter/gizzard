@@ -5,8 +5,8 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed.
 
 > **Pre-release. Do not use it in an application.** Islands can be declared, encoded, type-checked and tested,
-> they can talk to their LiveView, and they take LiveView streams and HEEx slots. There are no forms, uploads,
-> production server rendering, installer or Hex package yet.
+> they can talk to their LiveView, they take LiveView streams and HEEx slots, and they can be rendered on the
+> server. There are no forms, uploads, installer or Hex package yet.
 
 ## Declare an island
 
@@ -337,8 +337,7 @@ stream. The island mirrors the container.
 - A change to any row costs time in proportion to the number of rows. Keep a stream that feeds an island to a
   few thousand rows: with 10,000 one insert took 13 ms in Chromium, against 3 ms for a native stream
   ([measured](docs/design/phase-4-notes.md#cost-of-a-stream)).
-- A server-rendered page sends the rows twice, as JSON for the browser and as HTML. Gizzard's server rendering
-  plug is not built yet.
+- A server-rendered page sends the rows twice, as JSON for the browser and as HTML.
 
 ### A stream inside a locked form
 
@@ -453,6 +452,104 @@ removes the islands themselves. The browser logs `GZ417`.
 
 DOM ids that start with `gz:` are Gizzard's own. Do not give one to an island or to another element.
 
+## Render on the server
+
+With server rendering, a page shows its islands before any JavaScript runs, and the browser adopts that HTML
+instead of building it again. `Gizzard.SSR` is a plug that fills the islands of the finished response, so no
+component and no call site changes. Add it to the pipeline of your pages:
+
+```elixir
+# lib/my_app_web/router.ex
+pipeline :browser do
+  plug Gizzard.SSR
+end
+```
+
+The plug does nothing until `config :gizzard, :ssr` names an adapter. Gizzard's application starts it.
+
+**In development**, the Vite development server renders, with your components as they are now and no build step:
+
+```elixir
+# config/dev.exs
+config :gizzard, :ssr, {Gizzard.SSR.Vite, url: "http://localhost:5173"}
+```
+
+When your pages come from Phoenix and the modules from Vite on a port of its own, tell Vite its origin, or an
+island with a `lazy()` part renders again in the browser:
+
+```ts
+// assets/vite.config.ts
+export default defineConfig({
+  server: { origin: "http://localhost:5173" },
+  plugins: [gizzard()],
+});
+```
+
+The development server answers this only for requests from its own machine, under the name `localhost`.
+
+**In a release**, a pool of Node processes runs the server bundle:
+
+```elixir
+# config/prod.exs
+config :gizzard, :ssr, {Gizzard.SSR.Node, bundle: {:my_app, "priv/ssr/server.mjs"}}
+```
+
+- `vite build`, with the `gizzard()` plugin and `assets/` as its root, writes `priv/ssr/server.mjs` beside the
+  browser bundle. Run it before `mix release`, for example from your `assets.deploy` alias.
+- **The machine or image that runs the release needs Node 24 or later on `PATH`.** Only this adapter needs Node
+  at run time. The bundle holds its dependencies, so no `node_modules` is needed there.
+- [`Gizzard.SSR.Node`](lib/gizzard/ssr/node.ex) has options for the size of the pool and the time budget of a
+  page, which is 1 second.
+
+### A Content-Security-Policy
+
+The plug writes inline scripts. If your policy does not allow them, give it the conn assign that holds the
+request's nonce:
+
+```elixir
+# lib/my_app_web/router.ex. A plug of yours assigns :csp_nonce and sets the policy.
+plug Gizzard.SSR, nonce: :csp_nonce
+```
+
+and put the nonce in the root layout, on your script tag and where Vite reads it for the tags that it adds:
+
+```heex
+<meta property="csp-nonce" nonce={@conn.assigns[:csp_nonce]} />
+<script type="module" src={~p"/assets/app.js"} nonce={@conn.assigns[:csp_nonce]}>
+</script>
+```
+
+### What is rendered on the server
+
+Rendered: the islands of the first response, in a LiveView, a nested LiveView, the root and app layouts, and a
+controller's page, with their props, the rows of their streams, the content of their slots, and the islands in
+those slots. What a component reads under `<Loading>`, and its `lazy()` parts, are in the HTML.
+
+Rendered in the browser instead:
+
+- islands that appear later: after live navigation, or added by a patch;
+- an island with `ssr={false}` on its call, or declared `solid :name, ssr: false`;
+- an island in `<noscript>`, in a `<template>`, or in a `<.portal>` of your own;
+- an island whose DOM id holds a space, a quote, `=`, `<`, `>`, `&` or a backtick;
+- every island of a response that is chunked, sent with `send_file`, or already compressed.
+
+Write a component so that it renders without a browser: do not read `window` or `document` while it renders.
+What you keep in a module's own variables is shared by every request that one Node process serves, so keep state
+in the component. **Strip `<solid-island>` from HTML that a user supplies**: the plug renders every island that
+it finds.
+
+### When something goes wrong
+
+A page never fails because of server rendering. A component that throws is rendered in the browser and the others
+stay server-rendered. When the adapter is down or over its time budget, the page is sent as it was. Each failure
+is logged with a [code](docs/codes.md), and the `[:gizzard, :ssr]` telemetry span reports it. In the browser, a
+component's chunk that fails to load is asked for once more, and then its island stays as the server sent it
+until the page is loaded again.
+
+**Cost:** on an Apple M4 Max, a 100 KB page with 20 small islands took 1.6 ms longer and a 1 MB page 10 ms,
+most of it finding the islands, and a page without islands took 0.1 ms per 100 KB longer
+([measured](docs/design/phase-5-notes.md#cost)).
+
 ## The rest of the LiveView
 
 ```tsx
@@ -543,13 +640,13 @@ Every error and warning has a code, listed in [docs/codes.md](docs/codes.md).
 
 The design is in [docs/design/core.md](docs/design/core.md). What the code does differently, what no test
 covers and what is still at risk are in the notes of [phase 1](docs/design/phase-1-notes.md),
-[phase 2](docs/design/phase-2-notes.md), [phase 3](docs/design/phase-3-notes.md) and
-[phase 4](docs/design/phase-4-notes.md).
+[phase 2](docs/design/phase-2-notes.md), [phase 3](docs/design/phase-3-notes.md),
+[phase 4](docs/design/phase-4-notes.md) and [phase 5](docs/design/phase-5-notes.md).
 
 ## Run all the tests
 
 You need [devenv](https://devenv.sh), which supplies Elixir, and Node 24 or later on your `PATH`, which it does
-not supply. Port 4747 must be free.
+not supply. Ports 4747, 4748 and 4749 must be free.
 
 ```sh
 devenv shell -- mix test.all
@@ -559,18 +656,19 @@ From a clean checkout, that command:
 
 1. fetches the Elixir dependencies;
 2. installs the npm packages, which some Elixir tests use to type-check generated files;
-3. runs the Elixir tests;
-4. installs the Chromium, Firefox and WebKit builds that Playwright drives;
-5. compiles the JavaScript package to `priv/static/`, runs `npm run lint` (oxlint, which also type-checks) and
-   `npm run fmt:check` (oxfmt), builds the test application and runs the browser suite against it in the three
-   browsers.
+3. compiles the JavaScript package to `priv/static/` and builds the test application, whose server bundle some
+   Elixir tests render with;
+4. runs the Elixir tests;
+5. installs the Chromium, Firefox and WebKit builds that Playwright drives;
+6. compiles the package again, runs `npm run lint` (oxlint, which also type-checks) and `npm run fmt:check`
+   (oxfmt), builds the test application and runs the browser suite against it in the three browsers.
 
 ## Run one part
 
 | Command (inside `devenv shell`) | What it does |
 |---|---|
-| `mix test` | The Elixir tests. Run `npm ci` first |
-| `mix test.browser` | Steps 2, 4 and 5 |
+| `mix test` | The Elixir tests. Run `npm ci`, `npm run build` and `npm run build:test-app` first |
+| `mix test.browser` | Steps 2, 5 and 6 |
 | `npm run lint` | Lint and type-check every TypeScript file |
 | `npm run fmt` | Format every TypeScript and JavaScript file |
 | `npx playwright test hydrate` | One browser spec. Run `npm run build` and `npm run build:test-app` first |

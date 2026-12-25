@@ -96,6 +96,32 @@ defmodule Gizzard.ReadmeTest do
              File.read!("test/support/assets/solid/Todos.tsx")
   end
 
+  test "the server rendering setup names adapters and options that the library takes" do
+    text = File.read!("README.md")
+
+    adapters =
+      for [value] <-
+            Regex.scan(~r/^config :gizzard, :ssr, (\{.+\})$/m, text, capture: :all_but_first) do
+        {{adapter, opts}, []} = Code.eval_string(value)
+
+        behaviours =
+          adapter.module_info(:attributes) |> Keyword.get_values(:behaviour) |> Enum.concat()
+
+        assert Gizzard.SSR.Adapter in behaviours
+        {adapter, Keyword.keys(opts)}
+      end
+
+    assert adapters == [{Gizzard.SSR.Vite, [:url]}, {Gizzard.SSR.Node, [:bundle]}]
+
+    plugs = Regex.scan(~r/^\s*plug Gizzard\.SSR(?:, (.+))?$/m, text)
+    assert [_, _] = plugs
+
+    for plug <- plugs do
+      {opts, []} = Code.eval_string("[#{Enum.at(plug, 1)}]")
+      Gizzard.SSR.init(opts)
+    end
+  end
+
   test "the setup keeps LiveView's compiler, in the README and in the compiler's own documentation" do
     for path <- ["README.md", "lib/mix/tasks/compile.gizzard.ex"] do
       [_, compilers] = Regex.run(~r/\[compilers: (.+), \.\.\.\]/, File.read!(path))
