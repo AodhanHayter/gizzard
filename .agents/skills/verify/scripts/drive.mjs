@@ -8,6 +8,10 @@
 // Steps run in the order given. A snapshot is taken after the page loads and after every step.
 //   --click <css>           click the element
 //   --fill <css>=<text>     fill an input
+//   --type <css>=<text>     type into a control as a user does, 60 ms between keys
+//   --choose <css>=<name>:<bytes>
+//                           click the element and pick one file of that name and size in the file chooser
+//   --value <css>=<text>    wait up to 5 s for the control's value to be <text>; fail if it never is
 //   --expect <css>=<text>   wait up to 5 s for the element's text to be exactly <text>; fail if it never is
 //   --absent <text>         fail if <text> is anywhere in the document or in a WebSocket frame so far
 //   --disconnect            liveSocket.disconnect()
@@ -51,7 +55,8 @@ for (let i = 0; i < rest.length; i += 1) {
     }
     if (flag === "--name") name = value;
     else if (flag === "--browser") engine = value;
-    else if (["--click", "--fill", "--expect", "--absent"].includes(flag)) steps.push({ kind: flag.slice(2), value });
+    else if (["--click", "--fill", "--type", "--choose", "--value", "--expect", "--absent"].includes(flag))
+      steps.push({ kind: flag.slice(2), value });
     else {
       console.error(`drive: unknown option ${flag}`);
       process.exit(2);
@@ -116,9 +121,15 @@ const snapshot = async (label) => {
   });
 };
 
+// At the `=` that is not inside an attribute selector such as `[name="f[email]"]`.
 const split = (value) => {
-  const at = value.indexOf("=");
-  return [value.slice(0, at), value.slice(at + 1)];
+  let depth = 0;
+  for (let at = 0; at < value.length; at += 1) {
+    if (value[at] === "[") depth += 1;
+    else if (value[at] === "]") depth -= 1;
+    else if (value[at] === "=" && depth === 0) return [value.slice(0, at), value.slice(at + 1)];
+  }
+  return [value, ""];
 };
 
 const failures = [];
@@ -135,11 +146,31 @@ try {
     const label = `${step.kind} ${step.value ?? ""}`.trim();
     if (step.kind === "click") {
       await page.locator(step.value).click();
-      // LiveView marks the clicked element while the event is unanswered.
-      await page.waitForFunction(() => document.querySelector(".phx-click-loading") === null);
+      // LiveView marks the clicked element, or the submitted form, while the event is unanswered.
+      await page.waitForFunction(() => document.querySelector(".phx-click-loading, .phx-submit-loading") === null);
     } else if (step.kind === "fill") {
       const [css, text] = split(step.value);
       await page.locator(css).fill(text);
+    } else if (step.kind === "type") {
+      const [css, text] = split(step.value);
+      await page.locator(css).pressSequentially(text, { delay: 60 });
+    } else if (step.kind === "choose") {
+      const [css, file] = split(step.value);
+      const [fileName, size] = file.split(":");
+      const chooser = page.waitForEvent("filechooser", { timeout: 5000 });
+      await page.locator(css).click();
+      await (await chooser).setFiles({
+        name: fileName,
+        mimeType: fileName.endsWith(".png") ? "image/png" : "text/plain",
+        buffer: Buffer.alloc(Number(size), "a"),
+      });
+    } else if (step.kind === "value") {
+      const [css, text] = split(step.value);
+      const control = page.locator(css);
+      const deadline = Date.now() + 5000;
+      while ((await control.inputValue()) !== text && Date.now() < deadline) await page.waitForTimeout(50);
+      const got = await control.inputValue();
+      if (got !== text) failures.push(`${label}: got ${JSON.stringify(got)}`);
     } else if (step.kind === "expect") {
       const [css, text] = split(step.value);
       const seen = await page

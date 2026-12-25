@@ -5,8 +5,8 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed.
 
 > **Pre-release. Do not use it in an application.** Islands can be declared, encoded, type-checked and tested,
-> they can talk to their LiveView, they take LiveView streams and HEEx slots, and they can be rendered on the
-> server. There are no forms, uploads, installer or Hex package yet.
+> they can talk to their LiveView, they take LiveView streams and HEEx slots, they can render forms and uploads,
+> and they can be rendered on the server. There is no installer or Hex package yet.
 
 ## Declare an island
 
@@ -452,6 +452,301 @@ removes the islands themselves. The browser logs `GZ417`.
 
 DOM ids that start with `gz:` are Gizzard's own. Do not give one to an island or to another element.
 
+## Render a form
+
+Solid renders the controls of a form, and LiveView owns the `<form>`. So `_target`, `_unused_`, debouncing,
+recovery after a reconnect and uploads are LiveView's own code, and your `handle_event/3` is the one that a
+HEEx form would use. Declare the fields that the controls hold, and the uploads:
+
+```elixir
+defmodule MyAppWeb.SignupIslands do
+  use Gizzard
+
+  @signup %{email: :string, password: {:write_only, :string}, guests: {:list, %{name: :string}}}
+
+  @doc "A signup form. Renders assets/solid/Signup.tsx."
+  attr :form, {:form, @signup}, required: true
+  attr :photos, :upload, required: true
+  event :cancel, %{ref: :string}
+  solid :signup
+end
+```
+
+The shape names every field that leaves the server: a scalar or a list of scalars for a control,
+`%{field: type}` for a nested form and `{:list, %{field: type}}` for a list of them. Nothing else of the form's
+data is sent, also not through a hidden input. An island has one `:form` attribute, and both kinds of attribute
+are `required: true`.
+
+The call passes `phx-change` and `phx-submit`, as for `<.form>`, and `phx-target` in a LiveComponent. The
+component reads the fields from `createForm`:
+
+```tsx
+// assets/solid/Signup.tsx
+import { createForm, createUpload } from "gizzard";
+import { For } from "solid-js";
+
+import type { SignupProps } from "./gizzard.gen";
+
+export default function Signup(props: SignupProps) {
+  const form = createForm(() => props.form);
+  const photos = createUpload(() => props.photos);
+  const email = form.field("email");
+  const password = form.field("password");
+  const guests = form.list("guests");
+
+  return (
+    <section>
+      <label for={email.id}>Email</label>
+      <input type="email" {...email.input()} />
+      <p id={email.errorId}>{email.errors().join(", ")}</p>
+      <label for={password.id}>Password</label>
+      <input type="password" {...password.input()} />
+
+      <For each={guests.rows()}>
+        {(guest) => (
+          <div>
+            <input aria-label="Guest" {...guest.field("name").input()} />
+            <button type="button" onClick={() => guest.remove()}>
+              Remove
+            </button>
+          </div>
+        )}
+      </For>
+      <button type="button" onClick={() => guests.add()}>
+        Add a guest
+      </button>
+
+      <div {...photos.dropTarget()}>
+        <button type="button" onClick={() => photos.pick()}>
+          Choose photos
+        </button>
+        <For each={photos.entries()}>
+          {(entry) => (
+            <p>
+              {entry.client_name} {entry.progress}% {entry.errors.join(", ")}
+              <button type="button" onClick={() => void props.on_cancel({ ref: entry.ref })}>
+                Cancel
+              </button>
+            </p>
+          )}
+        </For>
+      </div>
+
+      <button {...form.submit()}>Sign up</button>
+    </section>
+  );
+}
+```
+
+`field(path)` takes a path that the shape declares, such as `"email"` or `"address.city"`, and `tsc` refuses
+another one. `input()` gives the attributes to spread on an `<input>`, a `<select>` or a `<textarea>`: give it
+`{ type: "checkbox" }`, or `{ type: "radio", value: "s" }`, for those. `valid()`, `dirty()`, `pending()` and
+`reset()` tell and change the state of the form.
+
+### With an Ecto changeset
+
+```elixir
+defmodule MyApp.Signup do
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  embedded_schema do
+    field :email, :string
+    field :password, :string, virtual: true
+
+    embeds_many :guests, Guest, on_replace: :delete do
+      field :name, :string
+    end
+  end
+
+  def changeset(signup, params) do
+    signup
+    |> cast(params, [:email, :password])
+    |> validate_required([:email])
+    |> cast_embed(:guests,
+      with: fn guest, params -> guest |> cast(params, [:name]) |> validate_required([:name]) end,
+      sort_param: :guests_sort,
+      drop_param: :guests_drop
+    )
+  end
+end
+
+defmodule MyAppWeb.SignupLive do
+  use Phoenix.LiveView
+  import MyAppWeb.SignupIslands
+
+  def mount(_params, _session, socket) do
+    socket = allow_upload(socket, :photos, accept: ~w(.jpg .png), max_entries: 3)
+    {:ok, assign(socket, form: signup_form(%{}), saved: nil)}
+  end
+
+  def handle_event("validate", %{"signup" => params}, socket),
+    do: {:noreply, assign(socket, form: signup_form(params, :validate))}
+
+  def handle_event("save", %{"signup" => params}, socket) do
+    changeset = MyApp.Signup.changeset(%MyApp.Signup{}, params)
+
+    case Ecto.Changeset.apply_action(changeset, :insert) do
+      {:ok, signup} ->
+        files = consume_uploaded_entries(socket, :photos, fn _meta, entry -> {:ok, entry.client_name} end)
+        # Save `signup` and `files` here. A new form empties the island.
+        {:noreply, assign(socket, form: signup_form(%{}), saved: {signup.email, files})}
+
+      {:error, changeset} ->
+        {:noreply, assign(socket, form: to_form(changeset, as: "signup"))}
+    end
+  end
+
+  def handle_event("cancel", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :photos, ref)}
+
+  def render(assigns) do
+    ~H"""
+    <p :if={@saved}>Saved {elem(@saved, 0)}</p>
+    <.signup form={@form} photos={@uploads.photos} phx-change="validate" phx-submit="save" on_cancel="cancel" />
+    """
+  end
+
+  defp signup_form(params, action \\ nil) do
+    %MyApp.Signup{}
+    |> MyApp.Signup.changeset(params)
+    |> Map.put(:action, action)
+    |> to_form(as: "signup")
+  end
+end
+```
+
+Rows are added, moved and removed with the params that `cast_assoc/3` and `cast_embed/3` take as `sort_param:`
+and `drop_param:`. Name them `<field>_sort` and `<field>_drop`. **A `has_many` keeps a new order only if its
+rows record their position**, as `cast_assoc/3` documents: give `with:` a function of three arguments and put
+the position. Preload every association that the shape names.
+
+### With AshPhoenix
+
+The same island takes an `AshPhoenix.Form`. Configure its nested forms, here with `forms: [auto?: true]`:
+
+```elixir
+defmodule MyApp.Events do
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource MyApp.Events.Rsvp
+  end
+end
+
+defmodule MyApp.Events.Guest do
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :name, :string, public?: true, allow_nil?: false
+  end
+end
+
+defmodule MyApp.Events.Rsvp do
+  use Ash.Resource, domain: MyApp.Events, data_layer: Ash.DataLayer.Ets
+
+  actions do
+    create :create do
+      accept [:email, :guests]
+      argument :password, :string, sensitive?: true
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :email, :string, public?: true, allow_nil?: false
+    attribute :guests, {:array, MyApp.Events.Guest}, public?: true, default: []
+  end
+end
+
+defmodule MyAppWeb.RsvpLive do
+  use Phoenix.LiveView
+  import MyAppWeb.SignupIslands
+
+  def mount(_params, _session, socket) do
+    socket = allow_upload(socket, :photos, accept: ~w(.jpg .png), max_entries: 3)
+    {:ok, assign(socket, form: new_form(), saved: nil)}
+  end
+
+  def handle_event("validate", %{"rsvp" => params}, socket) do
+    form = AshPhoenix.Form.validate(socket.assigns.form.source, params)
+    {:noreply, assign(socket, form: to_form(form))}
+  end
+
+  def handle_event("save", %{"rsvp" => params}, socket) do
+    case AshPhoenix.Form.submit(socket.assigns.form.source, params: params) do
+      {:ok, rsvp} ->
+        {:noreply, assign(socket, form: new_form(), saved: rsvp.email)}
+
+      {:error, form} ->
+        {:noreply, assign(socket, form: to_form(form))}
+    end
+  end
+
+  def handle_event("cancel", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :photos, ref)}
+
+  def render(assigns) do
+    ~H"""
+    <p :if={@saved}>Saved {@saved}</p>
+    <.signup form={@form} photos={@uploads.photos} phx-change="validate" phx-submit="save" on_cancel="cancel" />
+    """
+  end
+
+  defp new_form do
+    MyApp.Events.Rsvp
+    |> AshPhoenix.Form.for_create(:create, forms: [auto?: true], as: "rsvp")
+    |> to_form()
+  end
+end
+```
+
+**Load the relationships that the shape names.** AshPhoenix gives no nested forms for one that was not loaded,
+and the island shows an empty list, as `<.inputs_for>` does.
+
+### What a form does
+
+- **The server's errors always apply.** An error is sent for a field that the user has used, as `<.input>` shows
+  it, and for every field after a submit. Errors are translated by `config :gizzard, :translate_error,
+  {MyAppWeb.CoreComponents, :translate_error}`, and without it only interpolated.
+- **A value from the server replaces what the user typed, except in the focused control and while a newer
+  change is unanswered.** So a slow reply never overwrites typing, and invalid text stays. After a submit the
+  server's form replaces every value. To empty or reset a form, assign a new one.
+- **Adding, removing and moving rows each take a round trip.** The server owns the rows, as with `inputs_for`.
+- **`submit()` has no reply.** It is a native submit button, disabled while the submit is unanswered, when the
+  text controls are read-only too. Your handler answers by assigning a form.
+- **A write-only field is submitted and never sent back**, so the server cannot fill it in. The control keeps
+  what the user typed until a submit succeeds.
+- **The params are untrusted input**, as with any LiveView form: cast them with a changeset or an Ash action,
+  and check that this user may do it.
+- The browser's own validation applies: an empty `required` control or a malformed `type="email"` blocks a
+  submit before it reaches the server.
+- **Do not use `phx-disable-with` on an element in an island.** LiveView writes its text over the element's
+  content, which Solid owns. Use `form.pending()`.
+- A control may be outside the island's element, such as in a dialog that Solid's `<Portal>` puts at the end of
+  the page.
+- A server-rendered form shows its values before JavaScript runs, and text typed before the island hydrates is
+  kept.
+
+### Uploads
+
+`:upload` takes `@uploads.name`. LiveView's own `live_file_input` is rendered in the form beside the island, so
+`allow_upload/3`, `consume_uploaded_entries/3`, auto upload, external uploaders and progress are LiveView's.
+`createUpload` gives `entries()`, `errors()`, `pick()` (call it from a click), `add(files)` and `dropTarget()`.
+The island gets each entry's ref, file name, progress and errors, and never a path or what an uploader keeps.
+To cancel an entry, declare an event whose handler calls `cancel_upload/3`, as above. An island with uploads
+and no form also gets the companion form, and needs `phx-change` and `phx-submit`.
+
+### Test a form
+
+The controls are not inside the `<form>` in the HTML that `Phoenix.LiveViewTest` sees, so send their params to
+the event, and read the form from the island:
+
+```elixir
+render_change(view, "validate", %{"signup" => %{"email" => ""}})
+assert %{"fields" => %{"email" => %{"errors" => [_ | _]}}} = props(island(view, "signup"))["form"]
+```
+
 ## Render on the server
 
 With server rendering, a page shows its islands before any JavaScript runs, and the browser adopts that HTML
@@ -660,7 +955,8 @@ Every error and warning has a code, listed in [docs/codes.md](docs/codes.md).
 The design is in [docs/design/core.md](docs/design/core.md). What the code does differently, what no test
 covers and what is still at risk are in the notes of [phase 1](docs/design/phase-1-notes.md),
 [phase 2](docs/design/phase-2-notes.md), [phase 3](docs/design/phase-3-notes.md),
-[phase 4](docs/design/phase-4-notes.md) and [phase 5](docs/design/phase-5-notes.md).
+[phase 4](docs/design/phase-4-notes.md), [phase 5](docs/design/phase-5-notes.md) and
+[phase 6](docs/design/phase-6-notes.md).
 
 ## Run all the tests
 

@@ -14,8 +14,10 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | Links and navigation from an island | [navigation.md](navigation.md) | `/nav`, `/ssr/nav` |
 | A LiveView stream is a list prop | [streams.md](streams.md) | `/streams`, `/ssr/streams` |
 | HEEx slots inside an island | [slots.md](slots.md) | `/slots`, `/ssr/slots` |
+| A form whose controls Solid renders | [forms.md](forms.md) | `/checkout`, `/ssr/checkout` |
+| Uploads from an island | [uploads.md](uploads.md) | `/checkout` |
 
-Not built yet, so not in the map: forms, uploads and the installer. Add a file here when a phase delivers one.
+Not built yet, so not in the map: the installer. Add a file here when a phase delivers one.
 
 ## Baseline preconditions
 

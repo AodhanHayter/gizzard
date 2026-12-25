@@ -6,6 +6,10 @@ defmodule Gizzard.TestApp.Compile do
 
   import ExUnit.CaptureIO
 
+  # An Ash resource or a schema derives `Inspect`, which a test compiles after the protocols were consolidated.
+  # A project compiles them before.
+  @consolidated ~r/ *warning: the Inspect protocol has already been consolidated.*?\(module\)/s
+
   @doc """
   Type-checks `files`, components beside a `gizzard.gen.ts`, with this repository's `tsconfig.json`. Returns
   what `tsc` printed and its status. Needs `npm ci`.
@@ -33,7 +37,8 @@ defmodule Gizzard.TestApp.Compile do
 
   @doc "As `compile/1`, for sources that print nothing. Returns the module that `NS` names."
   def load!(files) do
-    {namespace, ""} = build(files)
+    {namespace, output} = build(files)
+    "" = output |> String.replace(@consolidated, "") |> String.trim()
     Module.concat([namespace])
   end
 

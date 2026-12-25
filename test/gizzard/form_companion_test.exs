@@ -6,6 +6,7 @@ defmodule Gizzard.FormCompanionTest do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
+  alias Gizzard.TestApp.Compile
   alias Gizzard.TestApp.Islands
 
   @endpoint Gizzard.TestApp.Endpoint
@@ -93,6 +94,39 @@ defmodule Gizzard.FormCompanionTest do
         refute render(view) =~ "SECRET"
       end
     end
+  end
+
+  test "an island with an upload and no form gets the form too" do
+    namespace =
+      Compile.load!([
+        {"assets/solid/Avatar.tsx", ""},
+        {"lib/avatar.ex",
+         """
+         defmodule NS.Islands do
+           use Gizzard
+
+           attr :photo, :upload, required: true
+           solid :avatar
+         end
+
+         defmodule NS.Live do
+           use Phoenix.LiveView
+           import NS.Islands
+
+           def mount(_params, _session, socket),
+             do: {:ok, allow_upload(socket, :photo, accept: :any)}
+
+           def render(assigns) do
+             ~H|<.avatar photo={@uploads.photo} phx-change="validate" phx-submit="save" />|
+           end
+         end
+         """}
+      ])
+
+    {:ok, view, _html} = live_isolated(build_conn(), Module.concat(namespace, Live))
+
+    assert has_element?(view, "form[phx-change=validate] input[type=file][name=photo]")
+    assert %{"accept" => "", "entries" => []} = props(island(view, "avatar"))["photo"]
   end
 
   test "the schema digest changes with the form's shape, and Info lists it" do

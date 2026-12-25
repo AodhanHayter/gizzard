@@ -42,8 +42,11 @@ node .agents/skills/verify/scripts/drive.mjs <path> [--name label] [--browser ch
 
 | Step | What it does |
 |---|---|
-| `--click <css>` | Clicks the element and waits for LiveView's reply |
+| `--click <css>` | Clicks the element and waits for LiveView's reply, to a click or a submit |
 | `--fill <css>=<text>` | Fills an input |
+| `--type <css>=<text>` | Types into a control as a user does, 60 ms between keys |
+| `--choose <css>=<name>:<bytes>` | Clicks the element and picks one file of that name and size in the file chooser |
+| `--value <css>=<text>` | Waits up to 5 s for the control's value to be `<text>`. Fails the run if it never is |
 | `--expect <css>=<text>` | Waits up to 5 s for the element's text to equal `<text>`. Fails the run if it never does |
 | `--absent <text>` | Fails the run if `<text>` is in the document or in any WebSocket frame received so far |
 | `--disconnect`, `--connect` | Calls `liveSocket.disconnect()`, or `connect()` and waits for the join |

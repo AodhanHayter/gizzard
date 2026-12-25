@@ -72,18 +72,18 @@ defmodule Gizzard.TestApp.CheckoutLive do
       when upload in ["photos", "docs"],
       do: {:noreply, cancel_upload(socket, String.to_existing_atom(upload), ref)}
 
-  defp consume(socket, name) do
-    consume_uploaded_entries(socket, name, fn %{path: path}, entry ->
-      {:ok, "#{name}/#{entry.client_name}:#{File.stat!(path).size}"}
-    end)
-  end
-
   # A change that the user did not make, as a broadcast would: it names a new email and a new note.
   def handle_event("poke", _params, socket) do
     poke = socket.assigns.pokes + 1
     params = %{"email" => "poked#{poke}@b.c", "note" => "poked #{poke}"}
     params = Map.merge(socket.assigns.last["f"] || %{}, params)
     {:noreply, assign(socket, pokes: poke, form: validate(socket.assigns, params))}
+  end
+
+  defp consume(socket, name) do
+    consume_uploaded_entries(socket, name, fn %{path: path}, entry ->
+      {:ok, "#{name}/#{entry.client_name}:#{File.stat!(path).size}"}
+    end)
   end
 
   # The target of the last change, and what arrived, without the secret that the user typed.

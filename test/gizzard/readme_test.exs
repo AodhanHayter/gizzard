@@ -2,11 +2,14 @@ defmodule Gizzard.ReadmeTest do
   # The island of the README's example compiles, renders and type-checks as it is written there.
   use ExUnit.Case, async: false
 
+  import Gizzard.Test
+  import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
   alias Gizzard.TestApp.Compile
   alias Gizzard.TypeScript
 
+  @endpoint Gizzard.TestApp.Endpoint
   @moduletag timeout: 120_000
   @external_resource "README.md"
   @blocks Regex.scan(~r/^```(\w+)\n(.*?)^```$/ms, File.read!("README.md"),
@@ -88,6 +91,46 @@ defmodule Gizzard.ReadmeTest do
                  {"gizzard.gen.ts", generated},
                  {unquote(file), component}
                ])
+    end
+  end
+
+  # The form examples: the same island takes the Ecto changeset's form and the AshPhoenix one. Each LiveView
+  # mounts, validates, refuses and saves as written.
+  test "the form examples compile, run and type-check" do
+    component = block("tsx", "// assets/solid/Signup.tsx")
+
+    elixir = fn start ->
+      block("elixir", start) |> String.replace("MyAppWeb", "NS") |> String.replace("MyApp", "NS")
+    end
+
+    namespace =
+      Compile.load!([
+        {"assets/solid/Signup.tsx", component},
+        {"lib/islands.ex", elixir.("defmodule MyAppWeb.SignupIslands")},
+        {"lib/signup.ex", elixir.("defmodule MyApp.Signup do")},
+        {"lib/rsvp.ex", elixir.("defmodule MyApp.Events do")}
+      ])
+
+    islands = Module.concat(namespace, SignupIslands)
+    [{_path, generated}] = TypeScript.files(islands.__gizzard__())
+
+    assert {"", 0} =
+             Compile.type_check([{"gizzard.gen.ts", generated}, {"Signup.tsx", component}])
+
+    for {live, as} <- [{SignupLive, "signup"}, {RsvpLive, "rsvp"}] do
+      {:ok, view, _html} = live_isolated(build_conn(), Module.concat(namespace, live))
+
+      render_change(view, "validate", %{
+        as => %{"email" => "", "password" => "hunter2", "guests" => %{"0" => %{"name" => "Ann"}}}
+      })
+
+      %{"form" => form} = props(island(view, "signup"))
+      assert [_ | _] = form["fields"]["email"]["errors"]
+      assert form["fields"]["password"]["value"] == ""
+      assert [%{"fields" => %{"name" => %{"value" => "Ann"}}}] = form["lists"]["guests"]["rows"]
+
+      render_submit(view, "save", %{as => %{"email" => "a@b.c"}})
+      assert render(view) =~ "Saved a@b.c"
     end
   end
 
