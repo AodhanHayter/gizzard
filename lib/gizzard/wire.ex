@@ -170,6 +170,9 @@ defmodule Gizzard.Wire do
 
   defp record(value, fields, at) do
     Map.new(fields, fn {name, type} -> {Atom.to_string(name), field(value, name, type, at)} end)
+  rescue
+    error in EncodeError ->
+      reraise EncodeError.record(error, value.__struct__, length(at)), __STACKTRACE__
   end
 
   # A field read off a struct. What is not loaded inside it is loaded through it, which the message says.

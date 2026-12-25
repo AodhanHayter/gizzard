@@ -11,6 +11,7 @@ defmodule Gizzard.EncodeError do
     :at,
     :expected,
     :got,
+    :record,
     :hint,
     :struct,
     :within,
@@ -26,6 +27,7 @@ defmodule Gizzard.EncodeError do
           at: Gizzard.Wire.path(),
           expected: Gizzard.Type.t() | String.t() | nil,
           got: String.t() | nil,
+          record: {module, non_neg_integer} | nil,
           hint: String.t() | nil,
           struct: module | nil,
           within: :map | :list | :any | module | nil,
@@ -42,6 +44,11 @@ defmodule Gizzard.EncodeError do
   def under(%__MODULE__{missing: nil} = error, _field), do: error
   def under(%__MODULE__{load: nil} = error, field), do: %{error | load: [field]}
   def under(%__MODULE__{load: inner} = error, field), do: %{error | load: [{field, inner}]}
+
+  # The outermost struct on the way to the value whose module gave the types, and how many segments of `at` lead
+  # to it: nothing below it can be declared where it is.
+  @doc false
+  def record(%__MODULE__{} = error, module, depth), do: %{error | record: {module, depth}}
 
   @impl true
   def message(%__MODULE__{at: [prop | _]} = error) do
@@ -79,7 +86,7 @@ defmodule Gizzard.EncodeError do
 
     Structs cross to the browser only when the declaration names their fields:
 
-        attr #{inspect(prop)}, #{suggestion(rest, module)}
+        attr #{inspect(prop)}, #{suggestion(rest, "{#{inspect(module)}, [:id, :name]}")}
     """
   end
 
@@ -104,6 +111,13 @@ defmodule Gizzard.EncodeError do
 
   defp hint(%{hint: hint}) when hint != nil, do: "\n#{hint}\n"
 
+  defp hint(%{got: "nil", expected: type, record: {module, depth}} = error)
+       when not is_binary(type) do
+    shape = error.at |> Enum.drop(depth) |> suggestion("{:nullable, #{inspect(written(type))}}")
+
+    "\nIf it may be nil, declare a shape in place of #{inspect(module)}, with a type for each field: #{shape}\n"
+  end
+
   defp hint(%{got: "nil", expected: type}) when not is_binary(type),
     do: "\nIf it may be nil, declare it as {:nullable, #{inspect(type)}}.\n"
 
@@ -123,18 +137,30 @@ defmodule Gizzard.EncodeError do
     if field?(name), do: ".#{name}", else: "[#{inspect(to_string(name))}]"
   end
 
-  # The type that would let the struct through, built from the path that leads to it.
+  # The type that would let the value through: `type`, inside what the path that leads to it goes through.
   # A map key that cannot be a field name is data, so it is not turned into an atom.
-  defp suggestion([], module), do: "{#{inspect(module)}, [:id, :name]}"
+  defp suggestion([], type), do: type
 
-  defp suggestion([index | rest], module) when is_integer(index),
-    do: "{:list, #{suggestion(rest, module)}}"
+  defp suggestion([index | rest], type) when is_integer(index),
+    do: "{:list, #{suggestion(rest, type)}}"
 
-  defp suggestion([name | rest], module) do
+  defp suggestion([name | rest], type) do
     if field?(name),
-      do: "%{#{name}: #{suggestion(rest, module)}}",
-      else: "{:map, #{suggestion(rest, module)}}"
+      do: "%{#{name}: #{suggestion(rest, type)}}",
+      else: "{:map, #{suggestion(rest, type)}}"
   end
+
+  # A schema's type as a declaration can write it.
+  defp written({kind, _}) when kind in [:union, :optional], do: :any
+  defp written({:values, _type, _values}), do: :any
+
+  defp written({wrapper, type}) when wrapper in [:list, :map, :nullable],
+    do: {wrapper, written(type)}
+
+  defp written(shape) when is_non_struct_map(shape),
+    do: Map.new(shape, fn {name, type} -> {name, written(type)} end)
+
+  defp written(type), do: type
 
   defp field?(name), do: to_string(name) =~ ~r/\A[a-z_]\w*\z/
 end

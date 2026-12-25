@@ -7,6 +7,7 @@ defmodule Gizzard.EncodeStructTest do
   alias Gizzard.EncodeError
   alias Gizzard.TestApp.Account
   alias Gizzard.TestApp.Address
+  alias Gizzard.TestApp.ColumnTypes.Basket
   alias Gizzard.TestApp.Note
   alias Gizzard.TestApp.Org
   alias Gizzard.TestApp.Person
@@ -164,6 +165,42 @@ defmodule Gizzard.EncodeStructTest do
 
       assert message(account(), {Account, [name: [:x]]}) =~
                "Gizzard.TestApp.Account.name is a :string, which has no fields to name."
+    end
+  end
+
+  describe "nil in a field whose type the schema or the resource gives" do
+    test "says to declare a shape, since a list of fields has no place for a type" do
+      assert message(%Account{id: nil}, {Account, [:id]}) == """
+             gizzard GZ301: cannot send prop `prop`.
+
+               at:       prop.id
+               expected: :integer
+               got:      nil
+
+             If it may be nil, declare a shape in place of Gizzard.TestApp.Account, with a type for each field: %{id: {:nullable, :integer}}
+             """
+    end
+
+    test "the shape it suggests sends the value" do
+      count = %Ash.Union{type: :count, value: nil}
+
+      for {value, type} <- [
+            {%Account{id: nil}, {Account, [:id]}},
+            {%Account{org: %Org{members: [%Account{}]}}, {Account, [org: [members: [:id]]]}},
+            {%Person{id: nil}, Person},
+            {%Basket{origin: %{x: nil}}, {Basket, [:origin]}},
+            {%Note{attachment: count}, {Note, [:attachment]}},
+            {%Ticket{moods: nil}, {Ticket, [:moods]}}
+          ] do
+        [_, shape] = Regex.run(~r/for each field: (.*)/, message([value], {:list, type}))
+        {shape, []} = Code.eval_string(shape)
+
+        assert Wire.encode!([value], {:list, shape}, [:prop]) =~ "null"
+      end
+    end
+
+    test "in a shape the hint is the type itself" do
+      assert message(%Account{}, %{id: :integer}) =~ "declare it as {:nullable, :integer}."
     end
   end
 
