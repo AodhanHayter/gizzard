@@ -51,10 +51,28 @@ defmodule Gizzard.Island do
         }
 
   @doc """
-  The selector of the host whose DOM id is `id`, which the island's slots are teleported into.
+  The selector of the element that LiveView teleports the slot `name` into, for the host whose DOM id is `id`.
+
+  LiveView moves a slot's node to its target on every patch, and throws when there is no target, which stops the
+  patch for the whole page. So the target is always there and never moves the node. It is:
+
+    1. the node's parent, wherever the component has placed it;
+    2. before there is a node, the host;
+    3. `body`, while the host is not in the document. An island that first appears inside a locked form is in a
+       hidden copy of the form until the acknowledgement.
+
+  `querySelector` takes the first match in the document, so only one of the three may match.
   """
-  @spec portal_target(String.t()) :: String.t()
-  def portal_target(id), do: "[id='" <> String.replace(id, ["\\", "'"], &("\\" <> &1)) <> "']"
+  @spec portal_target(String.t(), atom) :: String.t()
+  def portal_target(id, name) do
+    host = by_id(id)
+    # The id that `<.portal>` gives the node that it teleports.
+    node = by_id("_lv_portal_wrap_#{id}-#{name}")
+
+    ":has(>#{node}),html:not(:has(#{node})) #{host},body:not(:has(#{node},#{host}))"
+  end
+
+  defp by_id(id), do: "[id='" <> String.replace(id, ["\\", "'"], &("\\" <> &1)) <> "']"
 
   @doc "Encodes one prop of the island whose host has the DOM id `id`."
   @spec encode!(t, String.t(), atom, term) :: String.t()

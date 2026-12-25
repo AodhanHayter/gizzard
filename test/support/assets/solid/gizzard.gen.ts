@@ -43,6 +43,11 @@ export interface CounterProps {
 }
 
 // prettier-ignore
+export interface DialogProps {
+  readonly children?: JSX.Element;
+}
+
+// prettier-ignore
 export interface FeedProps {
   readonly lines: ReadonlyArray<StreamRow<{
     readonly id: string;
@@ -224,6 +229,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "A431707F",
     load: () => import("./Counter"),
   } satisfies Island<CounterProps>,
+  dialog: {
+    schema: "E2CE8883",
+    load: () => import("./Dialog"),
+  } satisfies Island<DialogProps>,
   feed: {
     schema: "5B438C99",
     load: () => import("./Feed"),

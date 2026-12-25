@@ -89,6 +89,10 @@ defmodule Gizzard.TestApp.Islands do
   slot :footer
   solid :card
 
+  # Places its slot outside the host, in a Solid `<Portal>`.
+  slot :inner_block
+  solid :dialog
+
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"

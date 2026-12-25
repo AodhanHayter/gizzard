@@ -99,7 +99,7 @@ defmodule Gizzard.Template do
   end
 
   defp portal(name) do
-    ~s|<.portal :if={@#{name} != []} id={"\#{@id}-#{name}"} target={Gizzard.Island.portal_target(@id)}>| <>
+    ~s|<.portal :if={@#{name} != []} id={"\#{@id}-#{name}"} target={Gizzard.Island.portal_target(@id, #{inspect(name)})}>| <>
       "{render_slot(@#{name})}</.portal>\n"
   end
 

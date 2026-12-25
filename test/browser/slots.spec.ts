@@ -238,6 +238,48 @@ test("a slot changes at once inside a locked form, while the props wait", async 
   expect(await copies(page, "text")).toBe(1);
 });
 
+test("a slot that the server takes from or gives to an island in a locked form follows at the unlock", async ({
+  page,
+}) => {
+  const form = await holdFormEvents(page);
+  await open(page, "/slots?lock=1");
+
+  await form.lock();
+  await set(page, { footer: false });
+  await expect(footer(page)).toHaveText("footer 0");
+  await form.release();
+  await expect(page.locator("#card #text")).toHaveCount(0);
+
+  await form.lock();
+  await set(page, { footer: true, text: "back" });
+  // Nowhere on the page, not even for a moment that a test can see.
+  expect(await copies(page, "text")).toBe(0);
+  await form.release();
+  await expect(footer(page)).toHaveText("back");
+  await set(page, { text: "and updates" });
+  await expect(footer(page)).toHaveText("and updates");
+  await expect(page.locator("#card #nested")).toHaveAttribute("gz-ready", "");
+  expect(await copies(page, "text")).toBe(1);
+});
+
+test("a slot that is taken and given again under one lock is in its place after the unlock", async ({
+  page,
+}) => {
+  const form = await holdFormEvents(page);
+  await open(page, "/slots?lock=1");
+
+  await form.lock();
+  await set(page, { footer: false });
+  await set(page, { footer: true, text: "back" });
+  await form.release();
+
+  // Nothing on the host changed, so LiveView does not call its hook.
+  await expect(footer(page)).toHaveText("back");
+  await set(page, { text: "and updates" });
+  await expect(footer(page)).toHaveText("and updates");
+  expect(await copies(page, "text")).toBe(1);
+});
+
 test("an island inside a portal of the page takes props, pushes and replies", async ({ page }) => {
   await open(page, "/slots");
   await expect(page.locator("#portal-target #ported")).toHaveAttribute("gz-ready", "");

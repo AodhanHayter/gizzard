@@ -62,8 +62,7 @@ defmodule Gizzard.ReadmeTest do
          ~s(data-e-set_qty="set_qty")},
         {"FeedIslands", "FeedLive", "Feed", "Feed.tsx", [streams: %{activity: []}],
          ~s(phx-update="stream")},
-        {"FoldIslands", "FoldLive", "Fold", "Fold.tsx", [count: 3],
-         ~s(data-phx-portal="[id=&#39;fold&#39;]")}
+        {"FoldIslands", "FoldLive", "Fold", "Fold.tsx", [count: 3], ~s(data-phx-portal=")}
       ] do
     test "the #{component} example compiles, renders and type-checks" do
       islands = unquote(islands)

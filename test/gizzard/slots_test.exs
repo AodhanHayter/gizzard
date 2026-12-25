@@ -24,8 +24,9 @@ defmodule Gizzard.SlotsTest do
     host = attributes(page, "solid-island#card")
     assert %{"data-s-inner_block" => "", "data-s-header" => "", "data-s-footer" => ""} = host
 
-    for slot <- ~w(inner_block header footer) do
-      assert %{"data-phx-portal" => "[id='card']"} = attributes(page, "template#card-#{slot}")
+    for slot <- ~w(inner_block header footer)a do
+      target = Gizzard.Island.portal_target("card", slot)
+      assert %{"data-phx-portal" => ^target} = attributes(page, "template#card-#{slot}")
     end
 
     # As for any LiveView component: a call with a body gives the default slot, also when the body holds only
@@ -189,8 +190,11 @@ defmodule Gizzard.SlotsTest do
            """
   end
 
-  test "the host's portal selector escapes a quote in the id" do
-    assert Gizzard.Island.portal_target("a'b\\c") == "[id='a\\'b\\\\c']"
+  test "a slot's target escapes a quote in the id" do
+    target = Gizzard.Island.portal_target("a'b\\c", :footer)
+
+    assert target =~ "[id='a\\'b\\\\c']"
+    assert target =~ "[id='_lv_portal_wrap_a\\'b\\\\c-footer']"
   end
 
   test "the dead render holds the slot's content in a template" do

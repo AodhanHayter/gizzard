@@ -5,8 +5,8 @@ import type { Page } from "@playwright/test";
 import { expect } from "./fixtures";
 
 export interface Op {
-  op: "insert" | "delete" | "reset" | "prop" | "seed" | "crash" | "set";
-  /** The assigns that `set` sets, on `/slots`. */
+  op: "insert" | "delete" | "reset" | "prop" | "seed" | "crash" | "set" | "reveal";
+  /** The assigns that `set` sets, on `/slots` and `/slot-places`. */
   set?: Record<string, string | number | boolean>;
   id?: number;
   ids?: Array<number>;
