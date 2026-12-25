@@ -6,6 +6,9 @@ defmodule Gizzard.SSR.Page do
   # number in a copy of the page, the copy is parsed, and the numbers that are found on elements are offsets into
   # the original. Templates, which slots are rendered into, are numbered the same way. Their end tags are no
   # elements, so a marker element is put before each `</template`: the one that ends up in a template is its end.
+  #
+  # The parser reads a page as a browser without scripting, for which a `<noscript>` holds elements. With scripting
+  # it is text up to its end tag, as a `<noframes>` always is, so the copy has that tag in its place.
 
   alias Gizzard.Island
 
@@ -37,9 +40,10 @@ defmodule Gizzard.SSR.Page do
 
   # What Gizzard itself writes. Anything else comes from HTML of the application's own, and is left alone.
   @name ~r/\A[a-z_][a-z0-9_]*[?!]?\z/
-  # Solid writes the render id into unquoted attributes without escaping it.
-  @unsafe_id ~r/[\s"'`=<>&\x00-\x1F\x7F]/
-  @attributes ~S{(?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?|\s*\/)*\s*>}
+  # Solid writes the render id into unquoted attributes and into scripts without escaping it. None of these can end
+  # either, or is the `~` that ends the render id.
+  @safe_id ~r/\A[A-Za-z0-9_:.-]+\z/
+  @attributes ~S{(?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>][^\s>]*))?|\s*\/)*\s*>}
   @space ~S{(?:\s|<!--(?:(?!-->).)*-->)*}
   @carries ["data-p-", "data-j-", "data-e-", "data-r-", "data-s-"]
 
@@ -71,9 +75,10 @@ defmodule Gizzard.SSR.Page do
     found =
       body
       |> number(islands ++ templates, ends)
+      |> String.replace(~r/<(\/?)noscript(?=[\t\n\f\r \/>])/i, "<\\1noframes")
       |> LazyHTML.from_document()
       |> LazyHTML.to_tree()
-      |> walk(%{scope: nil, noscript: false}, %{hosts: [], templates: [], ends: %{}, rows: %{}})
+      |> walk(nil, %{hosts: [], templates: [], ends: %{}, rows: %{}})
 
     count = length(islands)
 
@@ -101,52 +106,42 @@ defmodule Gizzard.SSR.Page do
     IO.iodata_to_binary([parts, slice(body, from, byte_size(body))])
   end
 
-  defp walk(nodes, context, found) when is_list(nodes),
-    do: Enum.reduce(nodes, found, &walk(&1, context, &2))
+  # `scope` is the number of the innermost template around the nodes, or `nil`.
+  defp walk(nodes, scope, found) when is_list(nodes),
+    do: Enum.reduce(nodes, found, &walk(&1, scope, &2))
 
-  defp walk({tag, attributes, children}, context, found) do
-    {context, found} = visit(tag, attributes, children, context, found)
-    walk(children, context, found)
+  defp walk({tag, attributes, children}, scope, found) do
+    {scope, found} = visit(tag, attributes, children, scope, found)
+    walk(children, scope, found)
   end
 
-  defp walk(_text_or_comment, _context, found), do: found
+  defp walk(_text_or_comment, _scope, found), do: found
 
-  defp visit("solid-island", attributes, _children, context, found) do
+  defp visit("solid-island", attributes, _children, scope, found) do
     case number_of(attributes, "gz-n") do
-      n when n != nil and not context.noscript ->
-        host = {n, Map.new(attributes), context.scope}
-        {context, %{found | hosts: [host | found.hosts]}}
-
-      _ ->
-        {context, found}
+      nil -> {scope, found}
+      n -> {scope, %{found | hosts: [{n, Map.new(attributes), scope} | found.hosts]}}
     end
   end
 
-  defp visit("template", attributes, _children, context, found) do
+  defp visit("template", attributes, _children, scope, found) do
     case number_of(attributes, "gz-n") do
-      nil ->
-        {context, found}
-
-      n ->
-        id = Map.new(attributes)["id"]
-        {%{context | scope: n}, %{found | templates: [{id, n} | found.templates]}}
+      nil -> {scope, found}
+      n -> {n, %{found | templates: [{Map.new(attributes)["id"], n} | found.templates]}}
     end
   end
 
-  defp visit("noscript", _attributes, _children, context, found),
-    do: {%{context | noscript: true}, found}
-
-  defp visit("gz-end", attributes, _children, context, found) do
+  defp visit("gz-end", attributes, _children, scope, found) do
     case number_of(attributes, "gz-e") do
-      n when n != nil and context.scope != nil ->
-        {context, %{found | ends: Map.update(found.ends, context.scope, n, &max(&1, n))}}
+      n when n != nil and scope != nil ->
+        {scope, %{found | ends: Map.update(found.ends, scope, n, &max(&1, n))}}
 
       _ ->
-        {context, found}
+        {scope, found}
     end
   end
 
-  defp visit(_tag, attributes, children, context, found) do
+  defp visit(_tag, attributes, children, scope, found) do
     with {"data-rows", _} <- List.keyfind(attributes, "data-rows", 0),
          {"id", id} <- List.keyfind(attributes, "id", 0) do
       rows =
@@ -155,9 +150,9 @@ defmodule Gizzard.SSR.Page do
             row = attributes["data-row"],
             do: %{id: attributes["id"], row: row}
 
-      {context, %{found | rows: Map.put_new(found.rows, id, rows)}}
+      {scope, %{found | rows: Map.put_new(found.rows, id, rows)}}
     else
-      _ -> {context, found}
+      _ -> {scope, found}
     end
   end
 
@@ -220,14 +215,11 @@ defmodule Gizzard.SSR.Page do
   """
   @spec wanted(t) :: {[Host.t()], [Host.t()]}
   def wanted(%__MODULE__{} = page) do
-    {unsafe, safe} =
-      page
-      |> in_scope(nil)
-      |> Enum.flat_map(&with_slotted(page, &1))
-      |> Enum.uniq_by(& &1.id)
-      |> Enum.split_with(&Regex.match?(@unsafe_id, &1.id))
-
-    {safe, unsafe}
+    page
+    |> in_scope(nil)
+    |> Enum.flat_map(&with_slotted(page, &1))
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.split_with(&Regex.match?(@safe_id, &1.id))
   end
 
   defp in_scope(page, scope),

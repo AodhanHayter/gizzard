@@ -20,8 +20,18 @@ defmodule Gizzard.SSR do
   template of a slot of an island that is rendered.
 
   A render never makes a page fail. An island that throws is left to the browser and the others are filled. When
-  the adapter is down or over its time budget, the page is sent as it was. Each failure is logged, and the
-  `[:gizzard, :ssr]` telemetry span reports it.
+  the adapter is down or over its time budget, the page is sent as it was. Each failure is logged.
+
+  The `[:gizzard, :ssr]` telemetry span has the metadata `adapter`, `islands` (their names) and `count`, and when it
+  stops also `errors`, a list of `%{island: name, code: code}`, and `error`, the code of what failed the whole page or
+  `nil`. The codes are those of the log, which `docs/codes.md` lists.
+
+  Gizzard's own messages and the metadata never hold a prop or anything else of the page but the names and the DOM
+  ids of islands. **The error of a component that throws is logged as the component wrote it**, so
+  `throw new Error(props.email)` puts the address in the log.
+
+  A page that was filled has a weak `etag`: it means the same as the page without server rendering, and has other
+  bytes.
 
   **HTML that you did not write must not hold `<solid-island>`.** The plug renders every island that it finds, so
   strip the tag from HTML that a user supplies.
@@ -70,18 +80,22 @@ defmodule Gizzard.SSR do
          {:ok, nonce} <- nonce(conn, nonce_key),
          {:ok, filled} <- render(page, adapter, opts, nonce) do
       # A content-length set earlier describes the old body.
-      delete_resp_header(%{conn | resp_body: filled}, "content-length")
+      %{conn | resp_body: filled} |> delete_resp_header("content-length") |> weaken_etag()
     else
       _ -> conn
     end
-  rescue
-    error ->
-      crashed(inspect(error.__struct__), __STACKTRACE__)
-      conn
   catch
-    kind, _ ->
-      crashed(to_string(kind), __STACKTRACE__)
+    kind, error ->
+      crashed(kind, error, __STACKTRACE__)
       conn
+  end
+
+  # The application gave the tag to other bytes, and gives it to them again when a render fails.
+  defp weaken_etag(conn) do
+    case get_resp_header(conn, "etag") do
+      [~s(") <> _ = strong] -> put_resp_header(conn, "etag", "W/" <> strong)
+      _ -> conn
+    end
   end
 
   defp adapter do
@@ -127,7 +141,8 @@ defmodule Gizzard.SSR do
     end
   end
 
-  # `{answer, island_errors, page_error}`.
+  # `{answer, island_errors, page_error}`. Nothing is raised, because the telemetry span would report it with the
+  # arguments of the function that raised, which can be the page.
   defp render_hosts(page, hosts, adapter, opts, nonce) do
     batch = Enum.map(hosts, &Page.input(page, &1))
     opts = Keyword.put(opts, :nonce, nonce)
@@ -140,17 +155,21 @@ defmodule Gizzard.SSR do
 
           {:error, problem} ->
             Logger.error(invalid_answer(adapter, problem))
-            {:none, [], :invalid_answer}
+            {:none, [], "GZ604"}
         end
 
       {:error, :timeout} ->
         Logger.warning(over_budget(Enum.map(hosts, & &1.name)))
-        {:none, [], :timeout}
+        {:none, [], "GZ602"}
 
       {:error, reason} ->
         log_now_and_then({:down, adapter}, fn -> unavailable(adapter, reason) end)
-        {:none, [], reason}
+        {:none, [], "GZ603"}
     end
+  catch
+    kind, error ->
+      crashed(kind, error, __STACKTRACE__)
+      {:none, [], "GZ609"}
   end
 
   # An exception's message can hold its arguments, which are the page's, so only its name and place are kept.
@@ -203,7 +222,7 @@ defmodule Gizzard.SSR do
 
           {:error, message} ->
             Logger.warning(failed(host.name, host.id, message))
-            {rendered, [%{island: host.name, id: host.id, error: message} | errors]}
+            {rendered, [%{island: host.name, code: "GZ601"} | errors]}
         end
       end)
 
@@ -238,7 +257,12 @@ defmodule Gizzard.SSR do
     end
   end
 
-  defp crashed(what, stacktrace) do
+  defp crashed(kind, error, stacktrace) do
+    what =
+      if kind == :error,
+        do: inspect(Exception.normalize(:error, error, stacktrace).__struct__),
+        else: to_string(kind)
+
     Logger.error(
       "gizzard GZ609: Gizzard.SSR failed with #{what} at #{place(stacktrace)}, so the page was sent as it was. " <>
         "This is a fault of Gizzard or of the adapter: please report it with these lines."
@@ -257,7 +281,8 @@ defmodule Gizzard.SSR do
   defp failed(name, id, message) do
     "gizzard GZ601: <.#{name} id=#{inspect(id)}> was not rendered on the server, so the browser renders it. The " <>
       "server build answered:\n\n#{message}\n\nFix that error. A component must not read window or document " <>
-      "while it renders: read them in an effect or an event handler."
+      "while it renders: read them in an effect or an event handler. If the component threw it, the text above is " <>
+      "the component's own, with whatever it put there."
   end
 
   @spec over_budget(names) :: String.t()
@@ -265,7 +290,8 @@ defmodule Gizzard.SSR do
     "gizzard GZ602: rendering the islands #{Enum.join(names, ", ")} took longer than the adapter's time budget, " <>
       "so the page was sent as it was and the browser renders them. Expected an answer within timeout:, which is " <>
       "1000 ms unless you set it. Find what is slow in these components, or give them more time: " <>
-      "config :gizzard, :ssr, {Gizzard.SSR.Node, timeout: 2000, bundle: ...}"
+      "config :gizzard, :ssr, {Gizzard.SSR.Node, timeout: 2000, bundle: ...}. If they are fast, the page waited " <>
+      "for a free Node process: raise pool_size:."
   end
 
   defp unavailable(adapter, reason) do
@@ -273,7 +299,8 @@ defmodule Gizzard.SSR do
 
     "gizzard GZ603: the server renderer #{inspect(adapter)} is not available (#{reason}), so pages are sent " <>
       "without server rendering and the browser renders their islands. Expected it to answer. Make it run, or " <>
-      "turn server rendering off with config :gizzard, :ssr, nil. This is logged at most once a minute."
+      "raise its pool_size: if it is busy, or turn server rendering off with config :gizzard, :ssr, nil. This is " <>
+      "logged at most once a minute."
   end
 
   defp invalid_answer(adapter, problem) do
@@ -295,7 +322,7 @@ defmodule Gizzard.SSR do
 
   defp unsafe_id(name) do
     "gizzard GZ606: an island <.#{name}> was not rendered on the server, so the browser renders it. Its DOM id " <>
-      "holds a space, a quote, =, <, >, &, a backtick or a control character, which cannot go into a hydration " <>
-      "key. Give it an id without them, such as <.#{name} id=\"#{name}-1\">."
+      "holds a character that a hydration key cannot. Give it an id of the letters a to z and A to Z, digits, -, " <>
+      "_, : and ., such as <.#{name} id=\"#{name}-1\">."
   end
 end

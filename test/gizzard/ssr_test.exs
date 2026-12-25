@@ -139,6 +139,17 @@ defmodule Gizzard.SSRTest do
       assert conn.resp_body =~ "counter one"
     end
 
+    test "has a weak etag, because the page without server rendering has the same one" do
+      etag = fn page, tag ->
+        page |> respond(&put_resp_header(&1, "etag", tag)) |> get_resp_header("etag")
+      end
+
+      assert etag.(host("one"), ~s("v1")) == [~s(W/"v1")]
+      assert etag.(host("one"), ~s(W/"v1")) == [~s(W/"v1")]
+      # Every byte is the application's own here.
+      assert etag.("<p>no islands</p>", ~s("v1")) == [~s("v1")]
+    end
+
     test "carries the nonce on the preload links, and gives it to the adapter" do
       html =
         body(host("one"), &assign(&1, :csp_nonce, ~s(a"b)), nonce: :csp_nonce)
@@ -244,7 +255,9 @@ defmodule Gizzard.SSRTest do
             ~s(<solid-island data-name="a"><div data-root></div></solid-island>),
             ~s(<solid-island id="a" data-name="A B"><div data-root></div></solid-island>),
             ~s(<solid-island id="a" data-name="a"><div data-root>x</div></solid-island>),
-            ~s(<solid-island id="a" data-name="a"></solid-island>)
+            ~s(<solid-island id="a" data-name="a"></solid-island>),
+            # No space before `class`, so where the value ends has to be read as a browser does.
+            ~s(<solid-island id="a" data-name="a" data-p-x="z ><div data-root></div>"class="q"><div data-root></div></solid-island>)
           ] do
         assert body(page) == page
         refute_received {:rendered, _, _}
@@ -258,6 +271,9 @@ defmodule Gizzard.SSRTest do
           "portal template":
             ~s(<template id="p" data-phx-portal="#x"><div>{host}</div></template>),
           noscript: "<body><noscript>{host}</noscript></body>",
+          "noscript in the head": "<head><NOSCRIPT >{host}</NOSCRIPT></head>",
+          "noscript that leaves an element open":
+            "<body><noscript><template><p>{host}</noscript></body>",
           "attribute value": "<div title='{host}'></div>",
           textarea: "<textarea>{host}</textarea>",
           style: "<style>{host}</style>"
@@ -292,7 +308,8 @@ defmodule Gizzard.SSRTest do
       assert log =~
                "gizzard GZ601: <.counter id=\"two\"> was not rendered on the server, so the browser renders it. " <>
                  "The server build answered:\n\nError: boom\n    at Two.tsx:3:1\n\nFix that error. A component " <>
-                 "must not read window or document while it renders: read them in an effect or an event handler."
+                 "must not read window or document while it renders: read them in an effect or an event handler. " <>
+                 "If the component threw it, the text above is the component's own, with whatever it put there."
     end
 
     test "that the adapter leaves out is a failure of that island" do
@@ -326,7 +343,8 @@ defmodule Gizzard.SSRTest do
                "gizzard GZ602: rendering the islands counter, counter took longer than the adapter's time " <>
                  "budget, so the page was sent as it was and the browser renders them. Expected an answer within " <>
                  "timeout:, which is 1000 ms unless you set it. Find what is slow in these components, or give " <>
-                 "them more time: config :gizzard, :ssr, {Gizzard.SSR.Node, timeout: 2000, bundle: ...}"
+                 "them more time: config :gizzard, :ssr, {Gizzard.SSR.Node, timeout: 2000, bundle: ...}. If they " <>
+                 "are fast, the page waited for a free Node process: raise pool_size:."
     end
 
     test "of an adapter that is down is logged once a minute" do
@@ -339,8 +357,8 @@ defmodule Gizzard.SSRTest do
       assert log =~
                "gizzard GZ603: the server renderer Gizzard.SSRTest.Renderer is not available (no process), so " <>
                  "pages are sent without server rendering and the browser renders their islands. Expected it to " <>
-                 "answer. Make it run, or turn server rendering off with config :gizzard, :ssr, nil. This is " <>
-                 "logged at most once a minute."
+                 "answer. Make it run, or raise its pool_size: if it is busy, or turn server rendering off with " <>
+                 "config :gizzard, :ssr, nil. This is logged at most once a minute."
 
       assert capture_log(fn -> assert body(host("one")) == host("one") end) == ""
     end
@@ -441,47 +459,89 @@ defmodule Gizzard.SSRTest do
     end
 
     test "of an id that cannot be a render id leaves that island to the browser" do
-      for id <- ["a b", "a>b", "a=b", "a`b", "a&quot;b", "a&lt;b", "a&amp;b", "a'b"] do
+      allowed = Enum.concat([?a..?z, ?A..?Z, ?0..?9, ~c"-_:."])
+
+      # Every other character of ASCII and Latin-1, control characters included, and some beyond them.
+      for character <- Enum.concat(0..255, [0x2028, 0x202E, 0xFEFF, 0x1F600]) -- allowed do
+        # As a reference, which can write any character in an attribute.
+        id = "a&##{character};b"
         page = host(id) <> host("two")
 
         {html, log} = with_log(fn -> body(page) end)
 
         assert html == host(id) <> filled("two", @links <> @script)
+        assert_received {:rendered, [%{id: "two"}], _}
 
         assert log =~
                  "gizzard GZ606: an island <.counter> was not rendered on the server, so the browser renders " <>
-                   "it. Its DOM id holds a space, a quote, =, <, >, &, a backtick or a control character, which " <>
-                   "cannot go into a hydration key. Give it an id without them, such as " <>
-                   "<.counter id=\"counter-1\">."
+                   "it. Its DOM id holds a character that a hydration key cannot. Give it an id of the letters " <>
+                   "a to z and A to Z, digits, -, _, : and ., such as <.counter id=\"counter-1\">."
       end
     end
 
+    test "does not concern an id of the characters that a render id can hold" do
+      id = List.to_string(Enum.concat([?a..?z, ?A..?Z, ?0..?9, ~c"-_:."]))
+
+      assert body(host(id)) == filled(id, @links <> @script)
+      assert body(host("9")) == filled("9", @links <> @script)
+    end
+
     test "is reported in the telemetry span" do
-      events = for event <- [:start, :stop], do: [:gizzard, :ssr, event]
-      test = self()
-
-      :telemetry.attach_many(
-        __MODULE__,
-        events,
-        fn event, _, metadata, _ -> send(test, {List.last(event), metadata}) end,
-        nil
-      )
-
-      on_exit(fn -> :telemetry.detach(__MODULE__) end)
-      configure(&Renderer.answer(&1, %{"two" => {:error, "boom"}}))
+      listen()
+      configure(&Renderer.answer(&1, %{"two" => {:error, "bad SECRET"}}))
 
       with_log(fn -> body(host("one") <> host("two")) end)
 
       assert_received {:start, %{islands: ["counter", "counter"], count: 2, adapter: Renderer}}
+      assert_received {:stop, stop}
+      assert %{errors: [%{island: "counter", code: "GZ601"} = error], error: nil} = stop
+      assert Map.keys(error) == [:code, :island]
 
-      assert_received {:stop,
-                       %{errors: [%{island: "counter", id: "two", error: "boom"}], error: nil}}
+      for {reply, code} <- [
+            {fn _ -> {:error, :timeout} end, "GZ602"},
+            {fn _ -> {:error, "SECRET"} end, "GZ603"},
+            {fn _ -> raise "SECRET" end, "GZ603"},
+            {fn _ -> {:ok, "SECRET"} end, "GZ604"}
+          ] do
+        configure(reply)
+        with_log(fn -> body(host("one")) end)
 
-      configure(fn _ -> {:error, :timeout} end)
-      with_log(fn -> body(host("one")) end)
-
-      assert_received {:stop, %{errors: [], error: :timeout}}
+        assert_received {:stop, %{errors: [], error: ^code} = stop}
+        refute inspect(stop) =~ "SECRET"
+      end
     end
+
+    test "inside the plug is reported there too, without the page" do
+      listen()
+
+      configure(fn batch ->
+        {:ok, answer} = Renderer.answer(batch)
+        {:ok, %{answer | preload: ["/a.js" | "SECRET"]}}
+      end)
+
+      {html, log} = with_log(fn -> body(host("one")) end)
+
+      assert html == host("one")
+      assert [_] = Regex.scan(~r/GZ609/, log)
+      refute log =~ "SECRET"
+      refute_received {:exception, _}
+      assert_received {:stop, %{errors: [], error: "GZ609"} = stop}
+      refute inspect(stop) =~ "SECRET"
+    end
+  end
+
+  # Sends the telemetry of the plug to the test.
+  defp listen do
+    test = self()
+
+    :telemetry.attach_many(
+      __MODULE__,
+      for(event <- [:start, :stop, :exception], do: [:gizzard, :ssr, event]),
+      fn event, _, metadata, _ -> send(test, {List.last(event), metadata}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(__MODULE__) end)
   end
 
   test "GZ607: the plug takes nonce: and nothing else" do
