@@ -213,6 +213,8 @@ test("slots stay on the page that a link leaves until the next page is there", a
   await expect(page.locator("#dialog-counter button")).toHaveText("clicked 1");
   await expect(page.locator("#card-counter button")).toHaveText("clicked 1");
   await expect(page.locator("#dialog-input")).toHaveValue("typed");
+  // No LiveView answers any more, as for the rest of the page, and nothing breaks.
+  await page.click("#dialog-click");
 
   // The next page has the same islands, with the same ids.
   await expect(page.locator("#page")).toHaveText("second");
@@ -259,6 +261,7 @@ for (const [what, leave, comeBack] of [
       await page.waitForTimeout(300);
       await expectPlaced(page, "inner-", "inner");
       await expect(page.locator("#inner-dialog-counter button")).toHaveText("clicked 1");
+      await page.click("#inner-dialog-click");
     }
     await comeBack(page);
 
