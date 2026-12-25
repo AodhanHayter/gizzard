@@ -66,6 +66,7 @@ defmodule Gizzard.TestApp.DeadPage do
     ~H"""
     <p id="flag">flag</p>
     <.panel id="dead" qty={1} on_set_qty="set_a" toggle={JS.add_class("flagged", to: "#flag")} />
+    <.counter id="dead-counter" label="dead" count={1} />
     """
   end
 end

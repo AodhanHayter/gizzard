@@ -34,9 +34,19 @@ async function expectServerNodes(page: Page) {
   }
 }
 
-test("server-rendered islands hydrate before the join and keep the server's nodes", async ({
-  page,
-}) => {
+// The island that waits for data comes before the ordinary ones.
+for (const [build, query] of [
+  ["the production build", "manual"],
+  ["the development server", "dev=vite&manual"],
+] as const) {
+  test(`server-rendered islands hydrate before the join and keep the server's nodes, on ${build}`, async ({
+    page,
+  }) => {
+    await hydrates(page, query);
+  });
+}
+
+async function hydrates(page: Page, query: string) {
   await page.addInitScript(() => {
     // "interactive" comes after parsing and before the first module script.
     document.addEventListener("readystatechange", () => {
@@ -44,13 +54,13 @@ test("server-rendered islands hydrate before the join and keep the server's node
         window.serverNodes = new Map(
           Array.from(document.querySelectorAll("solid-island"), (host) => [
             host.id,
-            Array.from(host.querySelectorAll("[data-root] *")),
+            Array.from(host.querySelectorAll("[data-root] *:not(script)")),
           ]),
         );
       }
     });
   });
-  await page.goto("/ssr?manual");
+  await page.goto(`/ssr?${query}`);
   await page.waitForFunction(() => window.islandsReady === true);
 
   await expect(page.locator("solid-island[gz-ready]")).toHaveCount(3);
@@ -76,4 +86,4 @@ test("server-rendered islands hydrate before the join and keep the server's node
   await expect(page.locator("#counter button")).toHaveText("clicked 1");
   await page.click("#inc");
   await expect(page.locator("#counter .count")).toHaveText("3");
-});
+}

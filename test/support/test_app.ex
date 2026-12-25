@@ -115,7 +115,7 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr/server-only", ServerOnlyLive
     get "/ssr/dead", DeadPage, []
 
-    live_session :ssr_rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do
+    live_session :ssr_rooted, root_layout: {Gizzard.TestApp.Layouts, :ssr_rooted} do
       live "/ssr/layouts", LayoutsLive
     end
   end
@@ -161,6 +161,26 @@ defmodule Gizzard.TestApp.Layouts do
         </script>
       </head>
       <body>
+        {@inner_content}
+      </body>
+    </html>
+    """
+  end
+
+  # As `root`, with an island that can be used without a LiveView.
+  def ssr_rooted(assigns) do
+    ~H"""
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+        <link rel="icon" href="data:," />
+        <script type="module" src={bundle(@conn)} nonce={@conn.assigns[:csp_nonce]}>
+        </script>
+      </head>
+      <body>
+        <.counter id="in-root-layout" label="root layout" count={1} />
         {@inner_content}
       </body>
     </html>

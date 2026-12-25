@@ -58,16 +58,17 @@ test("a chunk that fails once is loaded again, and its island hydrates", async (
 }) => {
   problems.allow(/503|Failed to load resource|Loading failed for the module|preload/i);
   let requests = 0;
+  // The first request is the preload link's, and the second the import's. The retry is what gets through.
   await page.route("**/assets/Counter-*.js", async (route) => {
     requests += 1;
-    await (requests === 1 ? route.fulfill({ status: 503, body: "" }) : route.continue());
+    await (requests <= 2 ? route.fulfill({ status: 503, body: "" }) : route.continue());
   });
   const kept = await keep(page, "#counter [data-root] *");
   await page.goto("/ssr?manual");
   await page.waitForFunction(() => window.islandsReady === true);
 
   await expect(page.locator("#counter[gz-ready]")).toHaveCount(1);
-  expect(requests).toBe(2);
+  expect(requests).toBe(3);
   expect((await kept()).same).toBe(true);
   await connect(page);
   await expect(page.locator("#counter .count")).toHaveText("2");
