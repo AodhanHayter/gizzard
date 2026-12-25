@@ -2,7 +2,7 @@
 // island. LiveView sends their changes and submits; this keeps the text that the user is typing until the server
 // has answered it.
 import { isServer } from "@solidjs/web";
-import { createEffect, createSignal, flush, onCleanup } from "solid-js";
+import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 
 import { useLive } from "./context.js";
 import {
@@ -121,6 +121,7 @@ interface Snapshot {
   hidden: Array<HiddenInput>;
   /** The ids of the rows of each list, by the list's name. */
   rows: Map<string, string>;
+  valid: boolean;
 }
 
 const isList = (value: InputValue): value is ReadonlyArray<string> => Array.isArray(value);
@@ -153,8 +154,8 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
   return into;
 }
 
-const snapshot = (node: LiveFormNode): Snapshot =>
-  collect(node, { values: new Map(), hidden: [], rows: new Map() });
+const snapshot = (node: LiveFormNode & { readonly valid: boolean }): Snapshot =>
+  collect(node, { values: new Map(), hidden: [], rows: new Map(), valid: node.valid });
 
 // The text of the values, to tell whether two sets of them differ.
 function fingerprint(values: ReadonlyMap<string, InputValue>): string {
@@ -224,7 +225,8 @@ interface Loading {
 // Everything that one form of one island keeps in the browser.
 class FormState {
   readonly #host: HTMLElement;
-  readonly #ref: () => string;
+  // The DOM id of the companion form, which stays the same for the island's life.
+  readonly #form: string;
   // What the user has typed or chosen and the server has not replaced yet, by field id.
   readonly drafts = new Map<string, InputValue>();
   // The fields edited since the last submit was sent.
@@ -241,7 +243,7 @@ class FormState {
   readonly #observers: Array<MutationObserver> = [];
   // Whether the server rendered the controls, whose text the user may have changed since.
   readonly #rendered: boolean;
-  #snapshot: Snapshot = { values: new Map(), hidden: [], rows: new Map() };
+  #snapshot: Snapshot = { values: new Map(), hidden: [], rows: new Map(), valid: true };
   #baseline: string | undefined;
   #loading: Loading = { change: false, submit: false };
   // List operations are sent one at a time, so that each is made from the rows that the last one left.
@@ -250,13 +252,12 @@ class FormState {
 
   constructor(
     host: HTMLElement,
-    ref: () => string,
+    form: string,
     readonly touch: () => void,
     readonly loadingChanged: (loading: Loading) => void,
-    readonly valid: () => boolean,
   ) {
     this.#host = host;
-    this.#ref = ref;
+    this.#form = form;
     this.#rendered = host.hasAttribute("ssr");
     this.#hidden.hidden = true;
     host.prepend(this.#hidden);
@@ -277,7 +278,7 @@ class FormState {
     }
     this.#observers.push(controls);
 
-    const form = document.getElementById(this.#ref());
+    const form = document.getElementById(this.#form);
     if (form !== null) {
       const lock = new MutationObserver(() => {
         this.#readLoading(form);
@@ -328,7 +329,7 @@ class FormState {
     // the user has typed since.
     if (last.submit) {
       this.#release((field) => this.#edited.has(field));
-      if (this.valid()) {
+      if (this.#snapshot.valid) {
         this.#forgetWriteOnly();
         this.#baseline = fingerprint(this.#current(this.#snapshot));
       }
@@ -404,7 +405,7 @@ class FormState {
     );
   }
 
-  dirty(node: LiveFormNode): boolean {
+  dirty(node: LiveFormNode & { readonly valid: boolean }): boolean {
     const current = fingerprint(this.#current(snapshot(node)));
     return this.#baseline !== undefined && current !== this.#baseline;
   }
@@ -454,7 +455,7 @@ class FormState {
 
   #refresh(): void {
     this.#apply();
-    const form = this.#ref();
+    const form = this.#form;
     this.#hidden.replaceChildren(
       ...this.#snapshot.hidden.map((entry) => hiddenInput(entry, form)),
       ...fallbacks(this.#host, form),
@@ -478,7 +479,7 @@ class FormState {
       const operation = next();
       if (operation !== undefined) {
         const [list, entries] = operation;
-        const inputs = entries.map((entry) => hiddenInput(entry, this.#ref()));
+        const inputs = entries.map((entry) => hiddenInput(entry, this.#form));
         this.#operation = { list, rows: this.#snapshot.rows.get(list) ?? "", inputs };
         this.#hidden.append(...inputs);
         inputs[0]?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -650,7 +651,7 @@ export function createForm(
     ? undefined
     : new FormState(
         useLive().el,
-        internals.ref,
+        untrack(internals.ref),
         () => {
           setVersion((count) => count + 1);
         },
@@ -658,7 +659,6 @@ export function createForm(
           setLoading(next);
           flush();
         },
-        () => form().valid,
       );
   internals.state = state;
   // Also on the server, where it never runs: an effect takes a hydration id, and both builds must take as many.

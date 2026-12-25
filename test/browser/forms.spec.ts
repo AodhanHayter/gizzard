@@ -96,6 +96,30 @@ function expectNoRegression(log: Array<string>, final: string): void {
   expect(log.at(-1)).toBe(final);
 }
 
+// Solid's development build warns about a hydration mismatch, an untracked read and a primitive used where it may
+// not be, which the production build does not. The fixtures fail a test on any warning. The server-rendered page
+// takes the Vite development server's HTML and code.
+for (const [path, query] of [
+  ["/checkout", "dev=1"],
+  ["/ssr/checkout", "dev=vite"],
+]) {
+  test(`a form works without a warning in development on ${path}`, async ({ page }) => {
+    await open(page, `${path}?${query}&source=ecto`);
+    await control(page, "email").fill("nope");
+    await expect(error(page, "email")).toHaveText("must have an @");
+    await page.locator("#add-line").click();
+    await expect(lines(page)).toHaveCount(3);
+    await line(page, 2).locator(".remove").click();
+    await expect(lines(page)).toHaveCount(2);
+    await page.locator("#docs .add").click();
+    await expect(page.locator("#docs li")).toHaveCount(1);
+    await control(page, "email").fill("a@b.c");
+    await expect(state(page)).toContainText("pending:false");
+    await page.locator("#submit").click();
+    await expect.poll(async () => (await server(page)).saves.length).toBe(1);
+  });
+}
+
 for (const source of ["ecto", "ash"]) {
   test.describe(`a form of ${source}`, () => {
     const path = `/checkout?source=${source}`;
@@ -159,6 +183,22 @@ for (const source of ["ecto", "ash"]) {
       expect((await server(page)).changes).toBeGreaterThan(4);
       expect((await server(page)).last.f?.["email"]).toBe("someone@example.com!");
       await page.evaluate(() => window.liveSocket.disableLatencySim());
+    });
+
+    test("a server value replaces the control's, except in the focused one", async ({ page }) => {
+      await open(page, path);
+      await control(page, "email").fill("typed@b.c");
+      await expect.poll(async () => (await server(page)).changes).toBe(1);
+      await expect(state(page)).toContainText("pending:false");
+      // Dispatched, so that the focus stays where it is.
+      await page.locator("#poke").dispatchEvent("click");
+      await expect(control(page, "note")).toHaveValue("poked 1");
+      await expect(control(page, "email")).toHaveValue("typed@b.c");
+
+      await control(page, "count").focus();
+      await page.locator("#poke").dispatchEvent("click");
+      await expect(control(page, "note")).toHaveValue("poked 2");
+      await expect(control(page, "email")).toHaveValue("poked2@b.c");
     });
 
     test("nested forms: a single one, and a list whose rows are added, moved and removed", async ({
@@ -370,6 +410,8 @@ for (const source of ["ecto", "ash"]) {
       await control(page, "express").check();
       await expect(page.locator("#values")).toContainText('["early@b.c",true');
 
+      expect(await page.content()).not.toContain("SECRET");
+
       await connect(page);
       await expect(control(page, "email")).toHaveValue("early@b.c");
       await expect(control(page, "express")).toBeChecked();
@@ -389,6 +431,10 @@ for (const source of ["ecto", "ash"]) {
         await route.continue();
       });
       await page.goto(`/ssr${path}`, { waitUntil: "commit" });
+      // Before hydration, the controls hold what the server rendered into them.
+      await expect(control(page, "email")).toHaveValue("a@b.c");
+      await expect(control(page, "count")).toHaveValue("1");
+      await expect(names(page).first()).toHaveValue("apple");
       await control(page, "email").fill("very early@b.c");
       await control(page, "country").selectOption("no");
       release?.();

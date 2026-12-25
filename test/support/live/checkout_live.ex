@@ -26,6 +26,7 @@ defmodule Gizzard.TestApp.CheckoutLive do
         record: record,
         form: new_form(source, record),
         changes: 0,
+        pokes: 0,
         last: %{},
         saves: []
       )
@@ -75,6 +76,14 @@ defmodule Gizzard.TestApp.CheckoutLive do
     consume_uploaded_entries(socket, name, fn %{path: path}, entry ->
       {:ok, "#{name}/#{entry.client_name}:#{File.stat!(path).size}"}
     end)
+  end
+
+  # A change that the user did not make, as a broadcast would: it names a new email and a new note.
+  def handle_event("poke", _params, socket) do
+    poke = socket.assigns.pokes + 1
+    params = %{"email" => "poked#{poke}@b.c", "note" => "poked #{poke}"}
+    params = Map.merge(socket.assigns.last["f"] || %{}, params)
+    {:noreply, assign(socket, pokes: poke, form: validate(socket.assigns, params))}
   end
 
   # The target of the last change, and what arrived, without the secret that the user typed.
@@ -213,6 +222,7 @@ defmodule Gizzard.TestApp.CheckoutLive do
 
   def render(assigns) do
     ~H"""
+    <button id="poke" type="button" phx-click="poke">poke</button>
     <pre id="server">{JSON.encode!(%{changes: @changes, last: @last, saves: @saves})}</pre>
     <.checkout
       form={@form}
