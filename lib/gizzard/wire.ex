@@ -74,9 +74,10 @@ defmodule Gizzard.Wire do
   defp plain(%{__struct__: Decimal} = value, Decimal, at),
     do: text!(value, {Decimal, :to_string, [:normal]}, at)
 
-  defp plain(value, {:values, type, values}, at) do
+  # The list says more than the type: an Ash enum may mix atoms and strings.
+  defp plain(value, {:values, _type, values}, at) do
     if value in values,
-      do: plain(value, type, at),
+      do: json(value, :any, at),
       else: fail!(at, expected: "one of #{inspect(values)}", got: describe(value))
   end
 

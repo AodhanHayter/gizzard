@@ -5,6 +5,7 @@ defmodule Gizzard.ColumnTypesTest do
 
   alias Gizzard.TestApp.ColumnTypes.Basket
   alias Gizzard.TestApp.ColumnTypes.Order
+  alias Gizzard.TestApp.Ticket
   alias Gizzard.TypeScript
   alias Gizzard.Wire
 
@@ -76,5 +77,12 @@ defmodule Gizzard.ColumnTypesTest do
              "titles" => ["Tea"],
              "any_line" => true
            }
+  end
+
+  test "an Ash enum whose values are strings" do
+    ticket = Ash.create!(Ticket, %{status: "open"}, authorize?: false)
+
+    assert TypeScript.type({Ticket, [:status]}) =~ ~s(readonly status: "open" | "closed" | null;)
+    assert %{"status" => "open"} = Wire.to_plain!(ticket, Ticket, [:ticket])
   end
 end
