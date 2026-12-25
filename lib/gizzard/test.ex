@@ -1,29 +1,40 @@
 defmodule Gizzard.Test do
   @moduledoc """
-  Reads the islands of a page in tests, without a browser.
+  Reads the islands of a page in tests, and speaks for them, without a browser.
 
       import Gizzard.Test
 
       {:ok, view, _html} = live(conn, ~p"/cart")
-      assert %{"items" => [%{"name" => "Tea"}]} = props(island(view, "cart"))
+      cart = island(view, "cart")
+      assert %{"items" => [%{"name" => "Tea"}]} = props(cart)
+
+      emit(cart, :remove, %{id: "a1"})
+      assert %{"items" => []} = props(island(view, "cart"))
+      assert_push cart, :highlight, %{id: "a1"}
 
   The props are read from the host's `data-p-*` attributes, which are what the browser's component receives.
   An island is read as the page is when `island/2` is called: call it again after an update.
   """
 
+  alias Gizzard.Info
+  alias Gizzard.Test.Payload
   alias Phoenix.LiveViewTest.Element
   alias Phoenix.LiveViewTest.View
 
   defmodule Island do
-    @moduledoc "One island on a page: its DOM id, its name and the attributes of its host."
+    @moduledoc """
+    One island on a page: its DOM id, its name and the attributes of its host. `view` is the live view it was
+    read from, which `emit/3` and `assert_push/3` need.
+    """
 
     @enforce_keys [:id, :name, :attributes]
-    defstruct [:id, :name, :attributes]
+    defstruct [:id, :name, :attributes, :view]
 
     @type t :: %__MODULE__{
             id: String.t(),
             name: String.t(),
-            attributes: %{String.t() => String.t()}
+            attributes: %{String.t() => String.t()},
+            view: Phoenix.LiveViewTest.View.t() | nil
           }
   end
 
@@ -36,7 +47,8 @@ defmodule Gizzard.Test do
   @spec island(View.t() | Element.t() | String.t(), atom | String.t()) :: Island.t()
   def island(page, id_or_name) do
     wanted = to_string(id_or_name)
-    islands = page |> html() |> islands()
+    view = if is_struct(page, View), do: page
+    islands = page |> html() |> islands() |> Enum.map(&%{&1 | view: view})
 
     case {Enum.filter(islands, &(&1.id == wanted)), Enum.filter(islands, &(&1.name == wanted))} do
       {[island], _} ->
@@ -61,6 +73,153 @@ defmodule Gizzard.Test do
                 "page. Give each call of an island its own id."
     end
   end
+
+  @doc """
+  Sends an event as the island's component would with `props.on_<name>(payload)`, and returns what
+  `Phoenix.LiveViewTest.render_hook/3` returns. The event goes to the island's `phx-target`, if it has one.
+
+  The name and the payload are checked against the declaration first, so that a test cannot send what the
+  browser never would. Write the payload as the component builds it: `%{id: "a1"}`, with dates and decimals as
+  strings. For an event with a reply, `Phoenix.LiveViewTest.assert_reply/2` reads it from the view.
+  """
+  @spec emit(Island.t(), atom, map) :: String.t() | {:error, term}
+  def emit(%Island{} = island, name, payload \\ %{}) do
+    view = view!(island, "emit/3")
+    declaration = declaration!(island)
+    event = declared!(island, declaration.events, "event", name)
+
+    sent =
+      case Payload.check(payload, event.payload) do
+        {:ok, sent} ->
+          sent
+
+        {:error, problem} ->
+          raise ArgumentError,
+                "gizzard GZ505: emit(island, #{inspect(name)}, payload) cannot send this payload from " <>
+                  "<.#{island.name} id=#{inspect(island.id)}>.\n\n" <>
+                  describe(problem, declaration, event)
+      end
+
+    case island.attributes["data-e-#{name}"] do
+      nil ->
+        raise ArgumentError,
+              "gizzard GZ504: <.#{island.name} id=#{inspect(island.id)}> has no event name for " <>
+                "#{inspect(name)}, so the browser's component could not send it. Pass on_#{name}=" <>
+                "\"event_name\" where the island is called."
+
+      to ->
+        selector = "solid-island[id=#{inspect(island.id)}]"
+
+        view
+        |> Phoenix.LiveViewTest.element(selector)
+        |> Phoenix.LiveViewTest.render_hook(to, sent)
+    end
+  end
+
+  @doc """
+  Waits for a push of this name to this island, as `push_<island>` sends it. `pattern` matches the payload that
+  the component receives, whose keys are strings: atom keys and atoms written in the pattern match those
+  strings, and variables bind.
+
+      assert_push cart, :highlight, %{id: id}
+
+  The name and the keys of the pattern are checked against the declaration.
+  """
+  defmacro assert_push(island, name, pattern, timeout \\ 100) do
+    pattern = as_sent(pattern)
+    keys = keys(pattern)
+
+    quote do
+      {view, event, name} =
+        Gizzard.Test.__push__(unquote(island), unquote(name), unquote(Macro.escape(keys)))
+
+      Phoenix.LiveViewTest.assert_push_event(
+        view,
+        ^event,
+        %{name: ^name, payload: unquote(pattern)},
+        unquote(timeout)
+      )
+    end
+  end
+
+  @doc false
+  def __push__(%Island{} = island, name, keys) do
+    view = view!(island, "assert_push/3")
+    declaration = declaration!(island)
+    push = declared!(island, declaration.pushes, "push", name)
+
+    with [key | _] <-
+           Enum.reject(keys, &Enum.any?(Map.keys(push.payload), fn k -> "#{k}" == &1 end)) do
+      raise ArgumentError,
+            "gizzard GZ505: assert_push(island, #{inspect(name)}, pattern) names the key " <>
+              "#{inspect(key)}, which the push does not send. It sends " <>
+              "#{push.payload |> Map.keys() |> Enum.sort() |> Enum.map_join(", ", &inspect/1)}."
+    end
+
+    {view, "gz:" <> island.id, Atom.to_string(name)}
+  end
+
+  # A payload arrives as JSON, so its keys and atoms are strings.
+  defp as_sent({:%{}, meta, pairs}) do
+    pairs = for {key, value} <- pairs, do: {as_sent(key), as_sent(value)}
+    {:%{}, meta, pairs}
+  end
+
+  defp as_sent(atom) when is_atom(atom) and atom not in [nil, true, false],
+    do: Atom.to_string(atom)
+
+  defp as_sent(list) when is_list(list), do: Enum.map(list, &as_sent/1)
+  defp as_sent({left, right}), do: {as_sent(left), as_sent(right)}
+  defp as_sent(other), do: other
+
+  defp keys({:%{}, _meta, pairs}), do: for({key, _value} <- pairs, is_binary(key), do: key)
+  defp keys(_pattern), do: []
+
+  defp view!(%Island{view: nil}, function) do
+    raise ArgumentError,
+          "gizzard GZ504: #{function} needs an island that was read from a live view: " <>
+            "island(view, \"cart\"), not from an element or from HTML."
+  end
+
+  defp view!(%Island{view: view}, _function), do: view
+
+  # The declaration whose digest the host carries. It is loaded, because it rendered the host.
+  defp declaration!(%Island{name: name, attributes: attributes} = island) do
+    modules = for {module, _file} <- :code.all_loaded(), do: module
+
+    Enum.find(
+      Info.of_modules(modules),
+      &(Atom.to_string(&1.name) == name and Gizzard.Island.schema(&1) == attributes["data-schema"])
+    ) ||
+      raise(
+        ArgumentError,
+        "gizzard GZ504: no loaded module declares <.#{name} id=#{inspect(island.id)}> as the page " <>
+          "has it. Compile the application and read the page again."
+      )
+  end
+
+  defp declared!(island, declarations, kind, name) do
+    Enum.find(declarations, &(&1.name == name)) ||
+      raise ArgumentError,
+            "gizzard GZ504: <.#{island.name}> has no #{kind} #{inspect(name)}. " <>
+              declares(declarations, kind)
+  end
+
+  defp declares([], kind), do: "It declares no #{kind}: add one with #{kind} :name, %{...}."
+
+  defp declares(declarations, kind) do
+    names = declarations |> Enum.map(& &1.name) |> Enum.sort() |> Enum.map_join(", ", &inspect/1)
+    "It declares #{names}. Use one of those, or add it with #{kind} :name, %{...}."
+  end
+
+  defp describe(%{at: at, expected: expected, got: got}, declaration, event) do
+    "  at:       #{path(at)}\n  expected: #{expected}\n  got:      #{got}\n\n" <>
+      "The type is declared at #{Gizzard.Island.declared_at(declaration, event.line)}."
+  end
+
+  defp path([root | rest]), do: Enum.reduce(rest, to_string(root), &(&2 <> segment(&1)))
+  defp segment(index) when is_integer(index), do: "[#{index}]"
+  defp segment(name), do: ".#{name}"
 
   @doc "The island's props as the browser receives them: names and values as decoded JSON."
   @spec props(Island.t()) :: %{String.t() => term}

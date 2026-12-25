@@ -44,6 +44,28 @@ export interface OrderPushes {
 }
 
 // prettier-ignore
+export interface PanelProps {
+  readonly qty: number;
+  readonly toggle: (() => void) | null;
+  readonly on_set_qty: (payload: {
+    readonly qty: number;
+  }) => Promise<{
+    readonly qty: number;
+  }>;
+  readonly on_note?: (payload: {
+    readonly on: string | null;
+    readonly text: string;
+  }) => Promise<void>;
+}
+
+// prettier-ignore
+export interface PanelPushes {
+  highlight: {
+    readonly note: string;
+  };
+}
+
+// prettier-ignore
 export interface PersonCardProps {
   readonly person: {
     readonly id: string;
@@ -138,6 +160,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "A9CFFB98",
     load: () => import("./Order"),
   } satisfies Island<OrderProps>,
+  panel: {
+    schema: "20E5B23D",
+    load: () => import("./Panel"),
+  } satisfies Island<PanelProps>,
   person_card: {
     schema: "D89E1B38",
     load: () => import("./PersonCard"),

@@ -55,4 +55,12 @@ defmodule Gizzard.TestApp.Islands do
   event :bump, %{}, reply: %{count: :integer}
   push :bumped, %{count: :integer}
   solid :order
+
+  # One island with an event that is replied to, one that may be left out, a push and a JS command.
+  attr :qty, :integer, required: true
+  attr :toggle, Phoenix.LiveView.JS
+  event :set_qty, %{qty: :integer}, reply: %{qty: :integer}
+  event :note, %{text: :string, on: {:nullable, Date}}, required: false
+  push :highlight, %{note: :string}
+  solid :panel
 end

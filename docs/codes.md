@@ -35,3 +35,5 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ501` | test | `Gizzard.Test.island/2` found no such island |
 | `GZ502` | test | `Gizzard.Test.island/2` found more than one |
 | `GZ503` | `Gizzard.Info.islands/1` | The application could not be loaded |
+| `GZ504` | test | `emit/3` or `assert_push/3` was given an event or push that the island does not declare or does not wire, or an island that was not read from a live view |
+| `GZ505` | test | The payload given to `emit/3`, or a key in the pattern of `assert_push/3`, does not match the declaration |
