@@ -12,8 +12,12 @@ import { hook } from "./hooks.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, LoadedIsland, Registry } from "./registry.js";
 
-export { useLive } from "./context.js";
-export type { Live } from "./context.js";
+export type { Commands, PushTarget } from "./host.js";
+export { useLive, useServerEvent } from "./context.js";
+export type { Live, NavigateOptions } from "./context.js";
+export type { Json, Payload } from "./json.js";
+export { Link } from "./link.js";
+export type { LinkProps } from "./link.js";
 export type { Async, LiveForm, LiveFormField, Page, StreamRow, Upload } from "./types.js";
 export type { Island, Islands, Registry, Rendered, RenderInput, RenderResult } from "./registry.js";
 

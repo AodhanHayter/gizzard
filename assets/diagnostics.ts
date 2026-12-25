@@ -41,5 +41,26 @@ export const serverOnly =
 export const noElement =
   "gizzard GZ409: useLive().el is not available during server rendering. Read it in an effect or an event handler.";
 
+export const notInLiveView = (host: string, event: string): string =>
+  `gizzard GZ410: ${host} is not inside a LiveView, so "${event}" cannot be pushed. Render it from a LiveView, or from a sticky one in the layout.`;
+
+export const pushFailed = (host: string, event: string, reason: string): string =>
+  `gizzard GZ411: ${host} got no reply to "${event}": ${reason}. The server may or may not have handled it. Show the user that it was not confirmed, and let them try again once useLive().connected() is true.`;
+
+export const targetCount = (host: string, event: string, target: string, count: number): string =>
+  `gizzard GZ412: ${host} pushed "${event}" to "${target}", which matched ${count} targets, so there is no single reply. Give phx-target or pushEventTo a target that matches one element.`;
+
+export const removedIsland = (host: string, event: string): string =>
+  `gizzard GZ413: ${host} was removed from the page, so "${event}" was not pushed. Do not call an event after the island's cleanup has run.`;
+
+export const notWired = (host: string, name: string): string =>
+  `gizzard GZ413: ${host} has no event name for on_${name}, so nothing was pushed. Pass on_${name}="event_name" where the island is called.`;
+
+export const jsNotReady = (host: string): string =>
+  `gizzard GZ414: useLive().js() was called before LiveView mounted ${host}. Call it from an event handler, once useLive().connected() is true.`;
+
+export const noCommands =
+  "gizzard GZ409: useLive().js() is not available during server rendering. Call it in an effect or an event handler.";
+
 export const unknownIsland = (name: string): string =>
   `gizzard GZ404: no island named "${name}" in the registry. Declare it with solid :${name} and rebuild the assets.`;

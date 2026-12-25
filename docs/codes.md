@@ -22,11 +22,16 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ402` | browser | The server rendered islands but the hydration script did not run |
 | `GZ403` | browser | The server's declarations differ from the ones the browser bundle was built from. The island does not start, or stops updating |
 | `GZ404` | browser | An island did not load or did not start |
-| `GZ405` | browser, server render | An island's component threw |
+| `GZ405` | browser, server render | An island's component, a push handler or a JS command threw |
 | `GZ406` | browser | A prop attribute is not JSON |
 | `GZ407` | browser, development | Rows of a list have no key field |
 | `GZ408` | browser | The islands could not start |
 | `GZ409` | server render | Something that only one of the two builds has was used in the other |
+| `GZ410` | browser | An event was pushed from an island that is not inside a LiveView, such as one in the root layout or a controller's page |
+| `GZ411` | browser | An event got no reply: the connection was lost, the LiveView crashed, the push timed out or the LiveView did not join |
+| `GZ412` | browser | A target matched no element or more than one, so there is no single reply |
+| `GZ413` | browser | An event was not pushed: its island was removed, or the call did not pass `on_<name>` |
+| `GZ414` | browser | `useLive().js()` was called before LiveView mounted the island |
 | `GZ501` | test | `Gizzard.Test.island/2` found no such island |
 | `GZ502` | test | `Gizzard.Test.island/2` found more than one |
 | `GZ503` | `Gizzard.Info.islands/1` | The application could not be loaded |

@@ -6,9 +6,9 @@ test("islands that throw, in a render or in an effect, leave the others updating
 }) => {
   // One island throws as it first renders, one when an update renders it again, one in an effect.
   for (const island of ['boom_render id="boom-now"', 'boom_render id="boom-later"']) {
-    problems.require(new RegExp(`gizzard GZ405: <${island}> failed`, "u"));
+    problems.require(new RegExp(`gizzard GZ405: <.${island}> failed`, "u"));
   }
-  problems.require(/gizzard GZ405: <boom_effect id="boom_effect"> failed/u);
+  problems.require(/gizzard GZ405: <\.boom_effect id="boom_effect"> failed/u);
   await open(page, "/isolation");
   await expect(page.locator("#boom-now [data-root]")).toBeEmpty();
   await expect(page.locator("#boom-later")).toHaveText("rendered 0");

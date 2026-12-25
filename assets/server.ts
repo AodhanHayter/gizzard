@@ -1,33 +1,66 @@
 // The server build of the `gizzard` package, which the `node` export condition selects.
 import { generateHydrationScript, renderToString } from "@solidjs/web";
 
-import type { Live } from "./context.js";
-import { noElement } from "./diagnostics.js";
+import type { IslandContext } from "./context.js";
+import { noCommands, noElement } from "./diagnostics.js";
 import { hook } from "./hooks.js";
-import { parseProp, PROP_PREFIX } from "./json.js";
-import type { Props } from "./json.js";
+import { carried, NO_COMMAND, parseProp } from "./json.js";
+import type { Json, Props, PropValue } from "./json.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, Registry, Rendered, RenderInput } from "./registry.js";
 import { islandTree } from "./tree.js";
 
-export { useLive } from "./context.js";
-export type { Live } from "./context.js";
+export type { Commands, PushTarget } from "./host.js";
+export { useLive, useServerEvent } from "./context.js";
+export type { Live, NavigateOptions } from "./context.js";
+export type { Json, Payload } from "./json.js";
+export { Link } from "./link.js";
+export type { LinkProps } from "./link.js";
 export type { Async, LiveForm, LiveFormField, Page, StreamRow, Upload } from "./types.js";
 export type { Island, Islands, Registry, Rendered, RenderInput, RenderResult } from "./registry.js";
 
-const live: Live = {
-  get el(): HTMLElement {
-    throw new Error(noElement);
+// There is no page and no LiveView here, so nothing an island says goes anywhere: an event is never replied to.
+const unanswered = (): Promise<Json> => new Promise(() => {});
+const inert = (): void => {};
+
+const context: IslandContext = {
+  live: {
+    get el(): HTMLElement {
+      throw new Error(noElement);
+    },
+    connected: () => false,
+    generation: () => 0,
+    pushEvent: unanswered,
+    pushEventTo: unanswered,
+    js: () => {
+      throw new Error(noCommands);
+    },
+    navigate: inert,
+    patch: inert,
   },
-  connected: () => false,
+  subscribe: () => inert,
 };
 
+// The same props as the browser reads, so that the two trees match. Their functions do nothing.
+function propValue(kind: string, value: string): PropValue {
+  if (kind === "data") {
+    return parseProp(value);
+  }
+  if (kind === "event") {
+    return unanswered;
+  }
+  return value === NO_COMMAND ? null : inert;
+}
+
 function readProps(attributes: RenderInput["attributes"]): Props {
-  return Object.fromEntries(
-    Object.entries(attributes)
-      .filter(([name]) => name.startsWith(PROP_PREFIX))
-      .map(([name, text]) => [name.slice(PROP_PREFIX.length), parseProp(text)]),
-  );
+  const props: Props = {};
+  for (const [attribute, value] of Object.entries(attributes)) {
+    const found = carried(attribute);
+    if (found !== undefined) {
+      props[found.prop] = propValue(found.kind, value);
+    }
+  }
+  return props;
 }
 
 async function renderIsland(
@@ -45,7 +78,7 @@ async function renderIsland(
       islandTree({
         component,
         props,
-        live,
+        context,
         fallback: () => {
           failed = true;
           return "";

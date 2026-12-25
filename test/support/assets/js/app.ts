@@ -19,16 +19,16 @@ declare global {
 // ignored element whose hook pushes.
 const Measure: Hook = {
   mounted() {
-    this.handleEvent("bumped", () => {
+    this.handleEvent("measured", () => {
       mark("server push");
     });
-    const bump = async () => {
+    const measure = async () => {
       mark("push");
-      await this.pushEvent("bump", {});
+      await this.pushEvent("measure", {});
       mark("reply");
     };
     this.el.addEventListener("click", () => {
-      void bump();
+      void measure();
     });
   },
 };

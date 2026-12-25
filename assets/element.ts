@@ -1,7 +1,9 @@
 import { didNotLoad, didNotStart, staleBundle } from "./diagnostics.js";
-import { hostState, IslandRuntime } from "./island.js";
+import { hostState, settleWaiting } from "./host.js";
+import { IslandRuntime } from "./island.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
+import { dropPushes } from "./server-events.js";
 
 export interface Loader {
   loaded: ReadonlyMap<string, LoadedIsland>;
@@ -12,6 +14,7 @@ function begin(host: HTMLElement, island: LoadedIsland, how: "hydrate" | "render
   const server = host.dataset["schema"];
   if (server !== island.schema) {
     console.error(staleBundle({ host: describeHost(host), server, bundle: island.schema }));
+    dropPushes(host);
     return;
   }
 
@@ -21,6 +24,7 @@ function begin(host: HTMLElement, island: LoadedIsland, how: "hydrate" | "render
     runtime.start(how);
   } catch (error) {
     report(didNotStart(describeHost(host)), error);
+    dropPushes(host);
   }
 }
 
@@ -40,6 +44,7 @@ export function defineElement({ loaded, load }: Loader, hydratable: boolean): vo
       }
     } catch (error) {
       report(didNotLoad(describeHost(host)), error);
+      dropPushes(host);
     }
   }
 
@@ -67,6 +72,8 @@ export function defineElement({ loaded, load }: Loader, hydratable: boolean): vo
         const state = hostState(this);
         state.runtime?.stop();
         state.runtime = undefined;
+        // A page without a LiveView has no hook to say so.
+        settleWaiting(state, undefined);
       });
     }
   }

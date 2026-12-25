@@ -25,7 +25,7 @@ for (const [rendering, path] of [
     problems,
   }) => {
     const refusal =
-      /gizzard GZ403: <counter id="stale"> was not started: the browser bundle was built from other declarations/u;
+      /gizzard GZ403: <\.counter id="stale"> was not started: the browser bundle was built from other declarations/u;
     problems.require(refusal);
     await serveStale(page);
     // The island is refused before the socket connects, so the join cannot bring the real digest first.
@@ -98,7 +98,7 @@ test("GZ403: a running island that rejoins newer declarations stops updating", a
   problems,
 }) => {
   for (const id of ["stays", "late"]) {
-    problems.require(new RegExp(`gizzard GZ403: <counter id="${id}"> stopped updating`, "u"));
+    problems.require(new RegExp(`gizzard GZ403: <.counter id="${id}"> stopped updating`, "u"));
   }
   const stale = await newerServer(page);
   await open(page, "/toggle");
@@ -130,7 +130,7 @@ test("GZ404: an island that the registry does not name leaves the others working
   page,
   problems,
 }) => {
-  problems.require(/gizzard GZ404: <nope id="stays"> did not load/u);
+  problems.require(/gizzard GZ404: <\.nope id="stays"> did not load/u);
   await page.addInitScript(() => {
     document.addEventListener("readystatechange", () => {
       if (document.readyState === "interactive") {
@@ -146,7 +146,7 @@ test("GZ404: an island that the registry does not name leaves the others working
 });
 
 test("GZ406: a prop that is not JSON keeps the island's last value", async ({ page, problems }) => {
-  const refusal = /gizzard GZ406: <counter id="stays"> kept the last value of data-p-count/u;
+  const refusal = /gizzard GZ406: <\.counter id="stays"> kept the last value of data-p-count/u;
   problems.require(refusal);
   await page.addInitScript(() => {
     document.addEventListener("readystatechange", () => {
@@ -170,7 +170,7 @@ test("GZ401: a chunk that does not load leaves its island as the server sent it"
   problems,
 }) => {
   problems.require(/gizzard GZ401: the chunk for counter did not load/u);
-  problems.require(/gizzard GZ404: <counter id="counter"> did not load/u);
+  problems.require(/gizzard GZ404: <\.counter id="counter"> did not load/u);
   // What the browser itself says about the failed request.
   problems.allow(/Counter|Failed to load resource|Loading failed|error loading/iu);
   await page.route(/\/assets\/Counter-[^/]*\.js$/u, (route) => route.abort());

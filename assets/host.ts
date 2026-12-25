@@ -1,0 +1,85 @@
+// What the runtime keeps for one host element. LiveView's hook, the custom element and the island's runtime
+// arrive in any order, so what one of them learns is kept here for the others.
+// Type only. LiveView's types resolve under a bundler's module resolution, which is what an application uses.
+import type { HookInterface } from "phoenix_live_view";
+
+import type { IslandRuntime } from "./island.js";
+import type { Json, Payload } from "./json.js";
+
+/** An element, a selector, or a LiveComponent's id, as `pushEventTo` takes it. */
+export type PushTarget = string | number | HTMLElement;
+
+/** LiveView's JS commands as a hook has them. */
+export type Commands = ReturnType<HookInterface["js"]>;
+
+/**
+ * What the runtime uses of the `this` that LiveView gives a hook. It is spelled out, so that it holds where
+ * LiveView's own types do not resolve. A reply is what the server's JSON decodes to.
+ */
+export interface HookContext {
+  el: HTMLElement;
+  handleEvent: (event: string, callback: (detail: object) => void) => object;
+  js: () => Commands;
+  pushEvent: (event: string, payload: Payload) => Promise<Json | undefined>;
+  pushEventTo: (
+    target: PushTarget,
+    event: string,
+    payload: Payload,
+  ) => Promise<Array<PromiseSettledResult<{ reply: Json | undefined }>>>;
+}
+
+export interface Push {
+  name: string;
+  payload: Json;
+}
+
+export interface HostState {
+  runtime?: IslandRuntime | undefined;
+  /** LiveView's hook on the host, which lends the island LiveView's methods. */
+  hook?: HookContext | undefined;
+  online: boolean;
+  /** How often the island's LiveView has joined again, each time as a new process on the server. */
+  generation: number;
+  /** Calls that wait for the hook. `undefined` tells them that the island was removed. */
+  waiting: Set<(hook: HookContext | undefined) => void>;
+  /** Told when the connection is lost, for the events that have no reply yet. */
+  lost: Set<() => void>;
+  /** Pushes that arrived before the island first rendered. `undefined` once it has. */
+  queued: Array<Push> | undefined;
+  /** What `useServerEvent` subscribed to, by push name. */
+  listeners: Map<string, Set<(payload: Json) => void>>;
+}
+
+const states = new WeakMap<Element, HostState>();
+
+export function hostState(host: Element): HostState {
+  let state = states.get(host);
+  if (state === undefined) {
+    state = {
+      online: false,
+      generation: 0,
+      waiting: new Set(),
+      lost: new Set(),
+      queued: [],
+      listeners: new Map(),
+    };
+    states.set(host, state);
+  }
+  return state;
+}
+
+/** Answers every call that waits for the hook. */
+export function settleWaiting(state: HostState, hook: HookContext | undefined): void {
+  for (const answer of state.waiting) {
+    answer(hook);
+  }
+  state.waiting.clear();
+}
+
+/**
+ * Whether LiveView would route the island's events to a LiveView: it is inside one, or in a portal that one
+ * sent it to. This is the rule of LiveView's own `closestViewEl`.
+ */
+export function inLiveView(host: Element): boolean {
+  return host.closest("[data-phx-session], [data-phx-teleported]") !== null;
+}

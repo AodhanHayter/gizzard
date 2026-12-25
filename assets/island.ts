@@ -1,35 +1,19 @@
 import { hydrate, render } from "@solidjs/web";
 import { createSignal, createStore, DEV, flush, reconcile } from "solid-js";
 
+import { callEvent, commands, pushEvent, pushEventTo, withHook } from "./client-events.js";
+import type { IslandContext } from "./context.js";
 import { failed, notJson, staleServer, unkeyedRows } from "./diagnostics.js";
-import type { IslandHook } from "./hooks.js";
-import { isObject, parseProp, PROP_PREFIX } from "./json.js";
-import type { Json, Props } from "./json.js";
+import { hostState } from "./host.js";
+import { carried, isObject, NO_COMMAND, parseProp } from "./json.js";
+import type { Callback, Carried, Props, PropValue } from "./json.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
+import { deliverQueued, subscribe } from "./server-events.js";
 import { islandTree } from "./tree.js";
 
-/** What the runtime keeps for one host element. The hook can arrive before the island has started. */
-export interface HostState {
-  runtime?: IslandRuntime | undefined;
-  /** LiveView's hook on the host, which lends the island LiveView's methods. */
-  hook?: ThisType<IslandHook> | undefined;
-  online: boolean;
-}
-
-const states = new WeakMap<Element, HostState>();
-
-export function hostState(host: Element): HostState {
-  let state = states.get(host);
-  if (state === undefined) {
-    state = { online: false };
-    states.set(host, state);
-  }
-  return state;
-}
-
 // Two lists, or two objects with the same key. Solid throws when the identity of the reconciled value changes.
-function canReconcile(current: Json | undefined, next: Json, key: string): boolean {
+function canReconcile(current: PropValue | undefined, next: PropValue, key: string): boolean {
   if (Array.isArray(current)) {
     return Array.isArray(next);
   }
@@ -40,10 +24,13 @@ function canReconcile(current: Json | undefined, next: Json, key: string): boole
 export class IslandRuntime {
   readonly #host: HTMLElement;
   readonly #island: LoadedIsland;
-  // The last seen text of each prop attribute.
+  // The last seen text of each attribute that carries a prop.
   readonly #raw = new Map<string, string>();
+  // The function of each `on_<name>` and JS command prop, so that one prop is one function for the island's life.
+  readonly #functions = new Map<string, Callback>();
   readonly #store;
   readonly #connected;
+  readonly #generation;
   #classes: Array<string> = [];
   #dispose: (() => void) | undefined;
   // The last digest reported as stale.
@@ -56,9 +43,19 @@ export class IslandRuntime {
     this.#warnUnkeyed(initial);
     // The store is created with its props. Solid holds writes while any island waits for async data, so a store
     // that is created empty and then written can be hydrated empty, and its rows then appear twice.
-    this.#store = createStore<Props>(Object.fromEntries(initial));
+    this.#store = createStore<Props>(
+      Object.fromEntries(
+        Array.from(initial).filter((entry): entry is [string, PropValue] => entry[1] !== undefined),
+      ),
+    );
     this.#connected = createSignal(hostState(host).online);
+    this.#generation = createSignal(hostState(host).generation);
     this.#syncClass();
+  }
+
+  /** Whether the server has declarations that this component was not built for. */
+  get stale(): boolean {
+    return this.#stale !== undefined;
   }
 
   /** Builds the island in its root. `hydrate` adopts the server's nodes, `render` replaces them. */
@@ -74,11 +71,12 @@ export class IslandRuntime {
         report(failed(describeHost(this.#host)), cause);
       },
     };
+    const context = this.#context();
     const tree = () =>
       islandTree({
         component: this.#island.component,
         props: this.#store[0],
-        live: { el: this.#host, connected: this.#connected[0] },
+        context,
         fallback: (cause) => this.#errorBox(cause),
       });
 
@@ -92,6 +90,7 @@ export class IslandRuntime {
     flush();
     this.#host.removeAttribute("ssr");
     this.#host.setAttribute("gz-ready", "");
+    deliverQueued(this.#host);
   }
 
   /** Applies the props whose attributes changed. Safe to call at any time, any number of times. */
@@ -108,6 +107,10 @@ export class IslandRuntime {
 
     this.#store[1]((draft) => {
       for (const [name, next] of changed) {
+        if (next === undefined) {
+          delete draft[name];
+          continue;
+        }
         const key = this.#key(name);
         const current = draft[name];
         if (canReconcile(current, next, key)) {
@@ -126,8 +129,38 @@ export class IslandRuntime {
     flush();
   }
 
+  setGeneration(generation: number): void {
+    this.#generation[1](generation);
+    flush();
+  }
+
   stop(): void {
     this.#dispose?.();
+  }
+
+  #context(): IslandContext {
+    const host = this.#host;
+    return {
+      live: {
+        el: host,
+        connected: this.#connected[0],
+        generation: this.#generation[0],
+        pushEvent: (event, payload) => pushEvent(host, event, payload),
+        pushEventTo: (target, event, payload) => pushEventTo(host, target, event, payload),
+        js: () => commands(host),
+        navigate: (href, options) => {
+          void withHook(host, (hook) => {
+            hook.js().navigate(href, options);
+          });
+        },
+        patch: (href, options) => {
+          void withHook(host, (hook) => {
+            hook.js().patch(href, options);
+          });
+        },
+      },
+      subscribe: (name, handler) => subscribe(host, name, handler),
+    };
   }
 
   // A rejoin can reach a server with newer declarations, which updates `data-schema`. Its values must not reach
@@ -150,20 +183,57 @@ export class IslandRuntime {
     return this.#island.keys[prop] ?? "id";
   }
 
-  #readChanged(): Map<string, Json> {
-    const changed = new Map<string, Json>();
+  // The props whose attributes changed. `undefined` is a prop that the host no longer carries.
+  #readChanged(): Map<string, PropValue | undefined> {
+    const changed = new Map<string, PropValue | undefined>();
     for (const { name, value } of this.#host.attributes) {
-      if (!name.startsWith(PROP_PREFIX) || this.#raw.get(name) === value) {
+      const attribute = carried(name);
+      if (attribute === undefined || this.#raw.get(name) === value) {
         continue;
       }
       this.#raw.set(name, value);
       try {
-        changed.set(name.slice(PROP_PREFIX.length), parseProp(value));
+        changed.set(attribute.prop, this.#propValue(attribute, name, value));
       } catch (error) {
         report(notJson(describeHost(this.#host), name), error);
       }
     }
+    // Only `data-e-*` goes away, when a call no longer passes an optional event.
+    for (const name of this.#raw.keys()) {
+      const attribute = carried(name);
+      if (attribute !== undefined && !this.#host.hasAttribute(name)) {
+        this.#raw.delete(name);
+        changed.set(attribute.prop, undefined);
+      }
+    }
     return changed;
+  }
+
+  #propValue({ kind, name, prop }: Carried, attribute: string, value: string): PropValue {
+    if (kind === "data") {
+      return parseProp(value);
+    }
+    if (kind === "event") {
+      return this.#function(prop, (payload) => callEvent(this.#host, name, payload));
+    }
+    if (value === NO_COMMAND) {
+      return null;
+    }
+    return this.#function(prop, () => {
+      void withHook(this.#host, (hook) => {
+        // Read when it runs, so that a command that changed since is the one that runs.
+        const command = this.#host.getAttribute(attribute);
+        if (command !== null && command !== NO_COMMAND) {
+          hook.js().exec(command);
+        }
+      });
+    });
+  }
+
+  #function(prop: string, create: Callback): Callback {
+    const known = this.#functions.get(prop) ?? create;
+    this.#functions.set(prop, known);
+    return known;
   }
 
   // LiveView updates only data-* attributes on an ignored element, so `class` arrives as a copy. Only the names
@@ -176,7 +246,7 @@ export class IslandRuntime {
   }
 
   // Development only. Rows without their key are matched by position, so local state moves to another row.
-  #warnUnkeyed(changed: Map<string, Json>): void {
+  #warnUnkeyed(changed: Map<string, PropValue | undefined>): void {
     if (DEV === undefined) {
       return;
     }

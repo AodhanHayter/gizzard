@@ -130,6 +130,40 @@ defmodule Gizzard.TscTest do
     assert output =~ "possibly 'undefined'"
   end
 
+  # A component that listens for pushes.
+  defp listening(subscription) do
+    """
+    import { useServerEvent } from "gizzard";
+
+    import type { EverythingProps, EverythingPushes } from "../gizzard.gen";
+
+    export default function Everything(props: EverythingProps) {
+      #{subscription}
+      return <p>{props.text}</p>;
+    }
+    """
+  end
+
+  test "a push handler takes the payload of the push that its name says", %{generated: generated} do
+    right = """
+    useServerEvent<EverythingPushes, "highlight">("highlight", ({ id }) => id.toUpperCase());
+    useServerEvent<EverythingPushes, "moved">("moved", ({ rows }) => rows[0]?.sku.toUpperCase());
+    useServerEvent<EverythingPushes>("highlight", (push) => "id" in push && push.id);
+    """
+
+    assert {"", 0} = check(generated, listening(right))
+
+    wrong = ~s|useServerEvent<EverythingPushes, "highlight">("highlight", ({ rows }) => rows);|
+    assert {output, status} = check(generated, listening(wrong))
+    assert status != 0
+    assert output =~ "Property 'rows' does not exist"
+
+    unknown = ~s|useServerEvent<EverythingPushes>("highlihgt", () => {});|
+    assert {output, status} = check(generated, listening(unknown))
+    assert status != 0
+    assert output =~ "highlihgt"
+  end
+
   test "oxfmt leaves the generated file as it is", %{generated: generated} do
     # Not under tmp/, which the formatter's configuration ignores.
     path = "test/gizzard/golden/zz_formatted.gen.ts"
