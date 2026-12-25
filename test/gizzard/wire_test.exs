@@ -130,6 +130,8 @@ defmodule Gizzard.WireTest do
 
                at:  items.run
                got: a function inside a value typed :map
+
+             It takes maps, lists, strings, numbers, booleans and nil.
              """
     end
 

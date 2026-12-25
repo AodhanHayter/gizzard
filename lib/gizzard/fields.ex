@@ -53,9 +53,16 @@ defmodule Gizzard.Fields do
   @spec select(module, selection) :: {:ok, fields} | {:error, String.t()}
   def select(module, selection) do
     case kind(module) do
-      kind when kind in [:resource, :struct] -> select(module, kind, selection, [])
-      :missing -> {:error, "#{inspect(module)} is not an available module."}
-      _ -> {:error, "#{inspect(module)} is not a struct, so it has no fields to name."}
+      kind when kind in [:resource, :struct] ->
+        select(module, kind, selection, [])
+
+      :missing ->
+        {:error, "#{inspect(module)} is not an available module. Check its name and its alias."}
+
+      _ ->
+        {:error,
+         "#{inspect(module)} is not a struct, so it has no fields to name. Declare the value as a shape, " <>
+           "%{field: type}."}
     end
   end
 
@@ -95,8 +102,12 @@ defmodule Gizzard.Fields do
 
   defp narrow(%{} = shape, nested, field) do
     case Enum.reject(nested, &Map.has_key?(shape, name(&1))) do
-      [] -> narrow_shape(shape, nested, field)
-      [unknown | _] -> {:error, "#{field} has no field #{inspect(name(unknown))}."}
+      [] ->
+        narrow_shape(shape, nested, field)
+
+      [unknown | _] ->
+        {:error,
+         "#{field} has no field #{inspect(name(unknown))}. Name one of #{list(Map.keys(shape))}."}
     end
   end
 
@@ -212,13 +223,16 @@ defmodule Gizzard.Fields do
     end
   end
 
+  # `compiled?` waits for the parallel compiler, which `Code.ensure_loaded?` does not: a module compiled beside
+  # its declaration, `Gizzard.Wire.Ash` included, would be taken for something else.
   defp custom?(module) do
-    Code.ensure_loaded?(module) and
+    compiled?(module) and
       Gizzard.Type in Enum.concat(Keyword.get_values(module.module_info(:attributes), :behaviour))
   end
 
-  defp resource?(module),
-    do: Code.ensure_loaded?(Resource) and Resource.resource?(module)
+  defp resource?(module), do: compiled?(Resource) and Resource.resource?(module)
+
+  defp compiled?(module), do: match?({:module, _}, Code.ensure_compiled(module))
 
   defp list(names), do: Enum.map_join(names, ", ", &inspect/1)
 end

@@ -259,13 +259,13 @@ defmodule Gizzard.DiagnosticsTest do
     test "GZ104: a field list on a module that is not a struct, or does not exist" do
       assert declare("attr :info, {Gizzard.Info, [:x]}\n  solid :cart") == """
              == Compilation error in file lib/islands.ex ==
-             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: Gizzard.Info is not a struct, so it has no fields to name.
+             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: Gizzard.Info is not a struct, so it has no fields to name. Declare the value as a shape, %{field: type}.
                  lib/islands.ex:4: NS.Islands (module)\
              """
 
       assert declare("attr :info, {MyApp.Nope, [:x]}\n  solid :cart") == """
              == Compilation error in file lib/islands.ex ==
-             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: MyApp.Nope is not an available module.
+             ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :info: MyApp.Nope is not an available module. Check its name and its alias.
                  lib/islands.ex:4: NS.Islands (module)\
              """
     end
@@ -274,7 +274,7 @@ defmodule Gizzard.DiagnosticsTest do
       assert declare("attr :note, {Gizzard.TestApp.Note, [position: [:column]]}\n  solid :cart") ==
                """
                == Compilation error in file lib/islands.ex ==
-               ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :note: Gizzard.TestApp.Note.position has no field :column.
+               ** (CompileError) lib/islands.ex:4: gizzard GZ104: attr :note: Gizzard.TestApp.Note.position has no field :column. Name one of :label, :line.
                    lib/islands.ex:4: NS.Islands (module)\
                """
     end

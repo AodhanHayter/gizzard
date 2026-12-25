@@ -200,7 +200,9 @@ defmodule Gizzard.Wire do
 
       [name | _] ->
         fail!([name | at],
-          reason: "#{inspect(name)} is not a public field of #{inspect(module)}."
+          reason:
+            "#{inspect(name)} is not a public field of #{inspect(module)}. Leave it out of the shape, or " <>
+              "mark the field `public? true`."
         )
     end
   end

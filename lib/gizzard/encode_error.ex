@@ -96,8 +96,8 @@ defmodule Gizzard.EncodeError do
   end
 
   defp body(error) do
-    "  at:  #{path(error.at)}\n  got: #{error.got} inside a value typed #{inspect(error.within)}\n" <>
-      declared(error)
+    "  at:  #{path(error.at)}\n  got: #{error.got} inside a value typed #{inspect(error.within)}\n\n" <>
+      "It takes maps, lists, strings, numbers, booleans and nil.\n" <> declared(error)
   end
 
   defp nil_hint(%{got: "nil", expected: type}) when not is_binary(type),

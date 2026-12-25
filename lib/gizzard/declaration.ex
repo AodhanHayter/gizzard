@@ -202,7 +202,7 @@ defmodule Gizzard.Declaration do
         underscores only. The browser lowercases attribute names, so the component would receive
         #{name |> Atom.to_string() |> String.downcase()}. Write, for example:
 
-            attr #{inspect(rename(name))}, ...
+            attr :#{rename(name)}, ...
         """)
 
       true ->
@@ -210,13 +210,8 @@ defmodule Gizzard.Declaration do
     end
   end
 
-  # A suggestion for the message. It is printed and never turned into an atom that is used.
   defp rename(name) do
-    name
-    |> Atom.to_string()
-    |> Macro.underscore()
-    |> String.replace(~r/[^a-z0-9_]/, "_")
-    |> String.to_atom()
+    name |> Atom.to_string() |> Macro.underscore() |> String.replace(~r/[^a-z0-9_]/, "_")
   end
 
   defp check_type!(env, %{name: name, type: type, line: line}) do
@@ -424,10 +419,12 @@ defmodule Gizzard.Declaration do
 
   # `values:` beside `:any` would reject the nil that the type allows.
   defp lower_values({:nullable, _}, opts) do
-    case Keyword.fetch(opts, :values) do
-      {:ok, values} -> Keyword.put(opts, :values, Enum.concat(values, [nil]))
-      :error -> opts
-    end
+    values = opts[:values]
+
+    # What cannot be enumerated is left for LiveView to refuse.
+    if Enumerable.impl_for(values),
+      do: Keyword.put(opts, :values, Enum.concat(values, [nil])),
+      else: opts
   end
 
   defp lower_values(_type, opts), do: opts

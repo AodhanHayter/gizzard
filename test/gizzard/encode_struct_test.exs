@@ -184,7 +184,7 @@ defmodule Gizzard.EncodeStructTest do
 
                at:  prop.internal_note
 
-             :internal_note is not a public field of Gizzard.TestApp.Person.
+             :internal_note is not a public field of Gizzard.TestApp.Person. Leave it out of the shape, or mark the field `public? true`.
              """
     end
   end
