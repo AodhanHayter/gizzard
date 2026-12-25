@@ -1,7 +1,8 @@
 defmodule Gizzard.Template do
   @moduledoc false
   # The function body of an island's component. Each prop and event gets its own interpolation, so that LiveView
-  # resends only the attributes that changed.
+  # resends only the attributes that changed. A stream is rendered as a stream container before the host, so that
+  # its rows are in the page when the host's element is connected.
 
   alias Gizzard.Island
 
@@ -38,7 +39,6 @@ defmodule Gizzard.Template do
     with {what, phase} <- later(prop.type), do: {prop.name, prop.type, what, phase}
   end
 
-  defp later({:stream, _}), do: {"streams", 4}
   defp later({:form, _}), do: {"forms", 6}
   defp later(:upload), do: {"uploads", 6}
 
@@ -53,8 +53,17 @@ defmodule Gizzard.Template do
   defp host(island) do
     data = "__gizzard__(#{inspect(island.name)})"
 
+    {streams, props} = Enum.split_with(island.props, &match?({:stream, _}, &1.type))
+
+    holders = Enum.map_join(streams, &holder(&1.name, data))
+
+    rows =
+      Enum.map_join(streams, fn %{name: name} ->
+        ~s(  data-r-#{name}={"\#{@id}-#{name}"}\n)
+      end)
+
     props =
-      Enum.map_join(island.props, fn %{name: name} = prop ->
+      Enum.map_join(props, fn %{name: name} = prop ->
         "  data-#{kind(prop)}-#{name}={Gizzard.Island.encode!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])}\n"
       end)
 
@@ -63,22 +72,32 @@ defmodule Gizzard.Template do
         "  data-e-#{name}={Gizzard.Island.event!(#{data}, @id, #{inspect(name)}, assigns[:on_#{name}])}\n"
       end)
 
-    """
-    <solid-island
-      id={@id}
-      class={@class}
-      data-class={@class}
-      phx-hook="Gizzard"
-      phx-update="ignore"
-      phx-target={assigns[:"phx-target"]}
-      data-target={assigns[:"phx-target"]}
-      data-name="#{island.name}"
-      data-schema={Gizzard.Island.schema(#{data})}
-      data-ssr={!@ssr && "false"}
-    #{props}#{events}>
-      <div data-root></div>
-    </solid-island>
-    """
+    holders <>
+      """
+      <solid-island
+        id={@id}
+        class={@class}
+        data-class={@class}
+        phx-hook="Gizzard"
+        phx-update="ignore"
+        phx-target={assigns[:"phx-target"]}
+        data-target={assigns[:"phx-target"]}
+        data-name="#{island.name}"
+        data-schema={Gizzard.Island.schema(#{data})}
+        data-ssr={!@ssr && "false"}
+      #{props}#{rows}#{events}>
+        <div data-root></div>
+      </solid-island>
+      """
+  end
+
+  # One inert element per row. LiveView applies each stream operation to them as to any stream container.
+  defp holder(name, data) do
+    stream = "Gizzard.Island.stream!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])"
+    row = "Gizzard.Island.encode_row!(#{data}, @id, #{inspect(name)}, row)"
+
+    ~s(<div id={"\#{@id}-#{name}"} data-rows="#{name}" phx-update="stream" phx-hook="GizzardRows" hidden>) <>
+      "<i :for={{dom_id, row} <- #{stream}} id={dom_id} data-row={#{row}}></i></div>\n"
   end
 
   # A JS command becomes a function in the browser; every other prop is data.

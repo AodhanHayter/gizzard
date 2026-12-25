@@ -7,6 +7,7 @@ defmodule Gizzard.Island do
   """
 
   alias Gizzard.EncodeError
+  alias Gizzard.Events
   alias Gizzard.Island.Event
   alias Gizzard.Island.Prop
   alias Gizzard.Island.Push
@@ -51,6 +52,47 @@ defmodule Gizzard.Island do
   def encode!(%__MODULE__{} = island, id, name, value) do
     prop = Enum.find(island.props, &(&1.name == name))
     named(island, id, prop.line, fn -> Wire.encode!(value, prop.type, [name]) end)
+  end
+
+  @doc """
+  What the stream holder of the prop `name` enumerates: the stream itself, or no rows for `nil` and `[]`.
+  Anything else raises `Gizzard.EncodeError`, since its rows would be left out without a word.
+  """
+  @spec stream!(t, String.t(), atom, term) :: Phoenix.LiveView.LiveStream.t() | []
+  def stream!(%__MODULE__{}, _id, _name, value)
+      when is_struct(value, Phoenix.LiveView.LiveStream),
+      do: value
+
+  def stream!(%__MODULE__{}, _id, _name, value) when value in [nil, []], do: []
+
+  def stream!(%__MODULE__{} = island, id, name, value) do
+    prop = Enum.find(island.props, &(&1.name == name))
+
+    named(island, id, prop.line, fn ->
+      raise EncodeError,
+        at: [name],
+        expected: "a stream",
+        got: Wire.describe(value),
+        hint: "Fill it with stream/4 and pass #{name}={@streams.#{name}}."
+    end)
+  end
+
+  @doc """
+  Encodes one row of the stream prop `name`. A row is stricter than a prop: a key that its shape does not name,
+  or a struct where a shape is declared, raises.
+  """
+  @spec encode_row!(t, String.t(), atom, term) :: String.t()
+  def encode_row!(%__MODULE__{} = island, id, name, row) do
+    %{type: {:stream, type}, line: line} = Enum.find(island.props, &(&1.name == name))
+
+    named(island, id, line, fn ->
+      try do
+        Events.strict!(row, type, [name])
+        Wire.encode!(row, type, [name])
+      rescue
+        error in EncodeError -> reraise %{error | row: true}, __STACKTRACE__
+      end
+    end)
   end
 
   @doc """

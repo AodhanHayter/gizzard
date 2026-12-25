@@ -23,18 +23,19 @@ defmodule Gizzard.Test do
 
   defmodule Island do
     @moduledoc """
-    One island on a page: its DOM id, its name and the attributes of its host. `view` is the live view it was
-    read from, which `emit/3` and `assert_push/3` need.
+    One island on a page: its DOM id, its name, the attributes of its host and the rows of its streams. `view` is
+    the live view it was read from, which `emit/3` and `assert_push/3` need.
     """
 
     @enforce_keys [:id, :name, :attributes]
-    defstruct [:id, :name, :attributes, :view]
+    defstruct [:id, :name, :attributes, :view, rows: %{}]
 
     @type t :: %__MODULE__{
             id: String.t(),
             name: String.t(),
             attributes: %{String.t() => String.t()},
-            view: Phoenix.LiveViewTest.View.t() | nil
+            view: Phoenix.LiveViewTest.View.t() | nil,
+            rows: %{String.t() => [map]}
           }
   end
 
@@ -221,10 +222,13 @@ defmodule Gizzard.Test do
   defp segment(index) when is_integer(index), do: "[#{index}]"
   defp segment(name), do: ".#{name}"
 
-  @doc "The island's props as the browser receives them: names and values as decoded JSON."
+  @doc """
+  The island's props as the browser receives them: names and values as decoded JSON. A stream is the list of its
+  rows, each with the `__dom_id` that the browser gives it.
+  """
   @spec props(Island.t()) :: %{String.t() => term}
-  def props(%Island{attributes: attributes}) do
-    for {"data-p-" <> name, json} <- attributes, into: %{}, do: {name, JSON.decode!(json)}
+  def props(%Island{attributes: attributes, rows: rows}) do
+    for {"data-p-" <> name, json} <- attributes, into: rows, do: {name, JSON.decode!(json)}
   end
 
   defp html(html) when is_binary(html), do: html
@@ -233,14 +237,36 @@ defmodule Gizzard.Test do
     do: Phoenix.LiveViewTest.render(page)
 
   defp islands(html) do
-    html
-    |> LazyHTML.from_document()
+    document = LazyHTML.from_document(html)
+
+    document
     |> LazyHTML.query("solid-island")
     |> LazyHTML.attributes()
     |> Enum.map(fn attributes ->
       attributes = Map.new(attributes)
-      %Island{id: attributes["id"], name: attributes["data-name"], attributes: attributes}
+
+      %Island{
+        id: attributes["id"],
+        name: attributes["data-name"],
+        attributes: attributes,
+        rows: rows(document, attributes)
+      }
     end)
+  end
+
+  defp rows(document, attributes) do
+    for {"data-r-" <> name, holder} <- attributes, into: %{} do
+      rows =
+        document
+        |> LazyHTML.query("[id=#{inspect(holder)}] > [data-row]")
+        |> LazyHTML.attributes()
+        |> Enum.map(fn row ->
+          row = Map.new(row)
+          row["data-row"] |> JSON.decode!() |> Map.put("__dom_id", row["id"])
+        end)
+
+      {name, rows}
+    end
   end
 
   defp describe([]), do: "The page has no islands."

@@ -20,6 +20,7 @@ defmodule Gizzard.TestApp do
       [
         {Phoenix.PubSub, name: Gizzard.TestApp.PubSub},
         Gizzard.TestApp.SSRRenderer,
+        Gizzard.TestApp.Seed,
         Gizzard.TestApp.Endpoint
       ],
       strategy: :one_for_one
@@ -64,6 +65,8 @@ defmodule Gizzard.TestApp.Router do
     live "/leave", LeaveLive
     live "/async", AsyncLive
     live "/keyless", KeylessLive
+    live "/streams", StreamsLive
+    live "/streams/away", StreamsAwayLive
     get "/dead", DeadPage, []
 
     live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do

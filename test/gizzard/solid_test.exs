@@ -23,7 +23,7 @@ defmodule Gizzard.SolidTest do
     attr :codes, {:list, %{code: :string}}, key: :code, default: []
     solid :cart, from: "shop/Cart.tsx", ssr: false
 
-    attr :items, {:stream, %{id: :string}}, required: true
+    attr :photos, :upload, required: true
     solid :feed
 
     attr :item, URI, required: true
@@ -134,12 +134,12 @@ defmodule Gizzard.SolidTest do
   } do
     error =
       assert_raise CompileError, fn ->
-        render_component(Function.capture(islands, :feed, 1), items: [])
+        render_component(Function.capture(islands, :feed, 1), photos: nil)
       end
 
     assert Regex.replace(~r"tmp/compiled/\w+/", Exception.message(error), "") ==
-             "lib/islands.ex:17: gizzard GZ107: <.feed> cannot be rendered yet. attr :items has type " <>
-               "{:stream, %{id: :string}}, and streams arrive in phase 4 of Gizzard. " <>
+             "lib/islands.ex:17: gizzard GZ107: <.feed> cannot be rendered yet. attr :photos has type " <>
+               ":upload, and uploads arrive in phase 6 of Gizzard. " <>
                "Remove the attr until then."
   end
 

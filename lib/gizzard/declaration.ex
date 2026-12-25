@@ -22,7 +22,7 @@ defmodule Gizzard.Declaration do
   @types """
   :string, :integer, :boolean, :float, :atom, Date, Time, DateTime, NaiveDateTime, Decimal, URI, :map, :list,
   :any, %{field: type}, {Module, [:field]}, an Ash resource, a Gizzard.Type, {:list, type}, {:map, type},
-  {:nullable, type}, {:page, type} or {:async, type}\
+  {:nullable, type}, {:page, type}, {:async, type} or {:stream, type}\
   """
 
   @declared [:gizzard_attrs, :gizzard_slots, :gizzard_events, :gizzard_pushes]
@@ -298,6 +298,7 @@ defmodule Gizzard.Declaration do
     check_name!(env, island, name, line)
     check_type!(env, line, "attr #{inspect(name)}", "attr #{inspect(name)},", type)
     check_commands!(env, attr)
+    check_stream!(env, attr)
 
     %Prop{
       name: name,
@@ -408,6 +409,51 @@ defmodule Gizzard.Declaration do
 
   defp holds_commands?(_type), do: false
 
+  # A stream is a whole prop, and each of its rows an object, which carries the row's DOM id to the component.
+  defp check_stream!(env, %{name: name, type: {:stream, row}, line: line}) do
+    if not row?(row) do
+      error!(env, line, "GZ102", """
+      attr #{inspect(name)} has type #{inspect({:stream, row})}, whose rows are not objects with known fields.
+      A component identifies a row by the __dom_id that it adds to it. Write, for example:
+
+          attr #{inspect(name)}, {:stream, %{id: :string, text: :string}}
+      """)
+    end
+
+    with part when part != nil <- client_only(row) do
+      error!(env, line, "GZ102", """
+      attr #{inspect(name)} has type #{inspect({:stream, row})}, in which #{inspect(part)} cannot be part of a row.
+      Forms, streams, uploads and JS commands are props of their own: declare each with attr.
+      """)
+    end
+  end
+
+  defp check_stream!(env, %{name: name, type: type, line: line}) do
+    with {:stream, _row} = stream <- client_stream(type) do
+      error!(env, line, "GZ102", """
+      attr #{inspect(name)} has type #{inspect(type)}, which holds a stream inside a value. A stream is a prop
+      of its own, and is empty rather than nil. Declare it with:
+
+          attr #{inspect(name)}, #{inspect(stream)}
+      """)
+    end
+  end
+
+  defp row?(:map), do: true
+  defp row?(shape) when is_non_struct_map(shape), do: true
+  defp row?({wrapper, _}) when wrapper in @wrappers or wrapper in [:form, :fun], do: false
+  defp row?({_module, _selection}), do: true
+  defp row?(module), do: Fields.kind(module) == :resource
+
+  defp client_stream({:stream, _} = type), do: type
+  defp client_stream({wrapper, type}) when wrapper in @wrappers, do: client_stream(type)
+  defp client_stream({:form, shape}), do: client_stream(shape)
+
+  defp client_stream(shape) when is_non_struct_map(shape),
+    do: shape |> Map.values() |> Enum.find_value(&client_stream/1)
+
+  defp client_stream(_type), do: nil
+
   # The first thing in a type that cannot be sent: nil if all of it can. `seen` stops at an embedded resource
   # that holds itself.
   defp problem(type, _seen) when type in @plain or type in @whole_structs, do: nil
@@ -496,6 +542,8 @@ defmodule Gizzard.Declaration do
   # An attribute that may be left out, or defaults to nil, is null in the browser when it is.
   defp nullable({:nullable, _} = type, _opts), do: type
   defp nullable(:any, _opts), do: :any
+  # A stream that is left out has no rows.
+  defp nullable({:stream, _} = type, _opts), do: type
 
   defp nullable(type, opts) do
     left_out? = !opts[:required] and not Keyword.has_key?(opts, :default)

@@ -8,7 +8,7 @@ defmodule Gizzard.EncodeError do
 
   # `island`, `id` and `declared_at` are filled in by `Gizzard.Island`, which knows them. For the payload of a
   # push or a reply, `Gizzard.Events` fills in `call`, the call as it was written, and `declaration`, the start
-  # of the line that declares the payload.
+  # of the line that declares the payload. `row` says that the value is a row of a stream.
   defexception [
     :at,
     :expected,
@@ -24,7 +24,8 @@ defmodule Gizzard.EncodeError do
     :id,
     :declared_at,
     :call,
-    :declaration
+    :declaration,
+    row: false
   ]
 
   @type t :: %__MODULE__{
@@ -42,7 +43,8 @@ defmodule Gizzard.EncodeError do
           id: String.t() | nil,
           declared_at: String.t() | nil,
           call: String.t() | nil,
-          declaration: String.t() | nil
+          declaration: String.t() | nil,
+          row: boolean
         }
 
   # What to load, as the query that reads the outermost record writes it: `[lines: [:subtotal]]`.
@@ -97,7 +99,7 @@ defmodule Gizzard.EncodeError do
 
     Structs cross to the browser only when the declaration names their fields:
 
-        #{declaration} #{suggestion(rest, "{#{inspect(module)}, [:id, :name]}")}
+        #{declaration} #{streamed(error, suggestion(rest, "{#{inspect(module)}, [:id, :name]}"))}
     """
   end
 
@@ -147,6 +149,9 @@ defmodule Gizzard.EncodeError do
   defp segment(name) do
     if field?(name), do: ".#{name}", else: "[#{inspect(to_string(name))}]"
   end
+
+  defp streamed(%{row: true}, type), do: "{:stream, #{type}}"
+  defp streamed(_error, type), do: type
 
   # The type that would let the value through: `type`, inside what the path that leads to it goes through.
   # A map key that cannot be a field name is data, so it is not turned into an atom.

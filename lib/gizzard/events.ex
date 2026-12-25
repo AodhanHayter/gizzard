@@ -5,7 +5,7 @@ defmodule Gizzard.Events do
   # `Gizzard.EncodeError`, because another exception could print the payload, or the socket and its assigns.
   #
   # They are stricter than a prop: a key that the shape does not name, or a struct where a shape is declared,
-  # raises rather than being left out without a word.
+  # raises rather than being left out without a word. A stream row is checked the same way.
 
   alias Gizzard.EncodeError
   alias Gizzard.Island
@@ -78,7 +78,8 @@ defmodule Gizzard.Events do
   end
 
   # `at` is the path, innermost segment last. A value of the wrong kind is left for `Gizzard.Wire` to refuse.
-  defp strict!(%module{}, shape, at) when is_non_struct_map(shape) do
+  @spec strict!(term, Gizzard.Type.t(), Wire.path()) :: term
+  def strict!(%module{}, shape, at) when is_non_struct_map(shape) do
     keys = shape |> Map.keys() |> Enum.sort()
     names = Enum.map_join(keys, ", ", &inspect/1)
 
@@ -91,7 +92,7 @@ defmodule Gizzard.Events do
           "{#{inspect(module)}, #{inspect(keys)}} in place of the shape."
   end
 
-  defp strict!(value, shape, at) when is_non_struct_map(shape) and is_map(value) do
+  def strict!(value, shape, at) when is_non_struct_map(shape) and is_map(value) do
     case value |> Map.keys() |> Enum.reject(&is_map_key(shape, &1)) |> Enum.sort() do
       [] ->
         Enum.each(value, fn {key, item} -> strict!(item, Map.fetch!(shape, key), at ++ [key]) end)
@@ -109,21 +110,21 @@ defmodule Gizzard.Events do
     end
   end
 
-  defp strict!(nil, {:nullable, _type}, _at), do: :ok
-  defp strict!(value, {:nullable, type}, at), do: strict!(value, type, at)
+  def strict!(nil, {:nullable, _type}, _at), do: :ok
+  def strict!(value, {:nullable, type}, at), do: strict!(value, type, at)
 
-  defp strict!(value, {:list, type}, at) when is_list(value) and is_integer(length(value)) do
+  def strict!(value, {:list, type}, at) when is_list(value) and is_integer(length(value)) do
     value |> Enum.with_index() |> Enum.each(fn {item, i} -> strict!(item, type, at ++ [i]) end)
   end
 
   # A key that is not a name is left for `Gizzard.Wire` to refuse: in the path, it would be printed.
-  defp strict!(value, {:map, type}, at) when is_non_struct_map(value) do
+  def strict!(value, {:map, type}, at) when is_non_struct_map(value) do
     for {key, item} <- value, is_atom(key) or is_binary(key) or is_integer(key) do
       strict!(item, type, at ++ [key])
     end
   end
 
-  defp strict!(_value, _type, _at), do: :ok
+  def strict!(_value, _type, _at), do: :ok
 
   # A key is a name. A key of another kind is data, and is not printed.
   defp describe_key(key) when is_atom(key), do: inspect(key)

@@ -78,6 +78,10 @@ defmodule Gizzard.TestApp.Islands do
   attr :items, {:async, {:list, :string}}, required: true
   solid :async_list
 
+  attr :lines, {:stream, %{id: :string, text: :string}}, required: true
+  attr :v, :integer, default: 0
+  solid :feed
+
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"

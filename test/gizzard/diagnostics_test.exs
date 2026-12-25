@@ -138,7 +138,7 @@ defmodule Gizzard.DiagnosticsTest do
 
              Write one of :string, :integer, :boolean, :float, :atom, Date, Time, DateTime, NaiveDateTime, Decimal, URI, :map, :list,
              :any, %{field: type}, {Module, [:field]}, an Ash resource, a Gizzard.Type, {:list, type}, {:map, type},
-             {:nullable, type}, {:page, type} or {:async, type}.
+             {:nullable, type}, {:page, type}, {:async, type} or {:stream, type}.
                  lib/islands.ex:4: NS.Islands (module)\
              """
     end
@@ -169,7 +169,7 @@ defmodule Gizzard.DiagnosticsTest do
              ** (CompileError) lib/islands.ex:4: gizzard GZ102: attr :rest has type :global, which cannot cross to the browser.
              Write one of :string, :integer, :boolean, :float, :atom, Date, Time, DateTime, NaiveDateTime, Decimal, URI, :map, :list,
              :any, %{field: type}, {Module, [:field]}, an Ash resource, a Gizzard.Type, {:list, type}, {:map, type},
-             {:nullable, type}, {:page, type} or {:async, type}.
+             {:nullable, type}, {:page, type}, {:async, type} or {:stream, type}.
                  lib/islands.ex:4: NS.Islands (module)\
              """
     end
@@ -180,7 +180,7 @@ defmodule Gizzard.DiagnosticsTest do
              ** (CompileError) lib/islands.ex:4: gizzard GZ102: attr :user has type MyApp.Nope, and MyApp.Nope is not a struct, an Ash
              resource or a Gizzard.Type. Write one of :string, :integer, :boolean, :float, :atom, Date, Time, DateTime, NaiveDateTime, Decimal, URI, :map, :list,
              :any, %{field: type}, {Module, [:field]}, an Ash resource, a Gizzard.Type, {:list, type}, {:map, type},
-             {:nullable, type}, {:page, type} or {:async, type}.
+             {:nullable, type}, {:page, type}, {:async, type} or {:stream, type}.
                  lib/islands.ex:4: NS.Islands (module)\
              """
     end
