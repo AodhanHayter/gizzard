@@ -87,6 +87,9 @@ defmodule Gizzard.TestApp.Router do
     live "/slot-places", SlotPlacesLive
     live "/form-boundaries", FormBoundariesLive
     live "/streamed-cards", StreamedCardsLive
+    live "/spike/controls", SpikeControlsLive
+    live "/spike/nested", SpikeNestedLive
+    live "/spike/uploads", SpikeUploadsLive
     get "/dead", DeadPage, []
 
     live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do

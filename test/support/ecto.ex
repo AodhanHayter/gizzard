@@ -1,4 +1,82 @@
-# Ecto schemas for the encoder's tests. There is no repo: the tests build the structs themselves.
+# Ecto schemas for the encoder's and the forms' tests. There is no repo: the tests build the structs themselves.
+
+defmodule Gizzard.TestApp.Checkout do
+  @moduledoc false
+  # The Ecto side of the forms suite. `internal` and `password_hash` must never reach a browser.
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  alias Gizzard.TestApp.Checkout.Address
+  alias Gizzard.TestApp.Checkout.Line
+
+  schema "checkouts" do
+    field :email, :string
+    field :note, :string
+    field :count, :integer
+    field :due, :date
+    field :express, :boolean, default: false
+    field :size, :string
+    field :country, :string
+    field :tags, {:array, :string}, default: []
+    field :password, :string, virtual: true, redact: true
+    field :password_hash, :string, redact: true
+    field :internal, :string
+    has_one :address, Address, on_replace: :update
+    has_many :lines, Line, on_replace: :delete
+  end
+
+  def changeset(checkout, params) do
+    checkout
+    |> cast(params, [:email, :note, :count, :due, :express, :size, :country, :tags, :password])
+    |> validate_required([:email])
+    |> validate_format(:email, ~r/@/, message: "must have an @")
+    |> validate_number(:count, greater_than: 0)
+    |> cast_assoc(:address, with: &Address.changeset/2)
+    |> cast_assoc(:lines,
+      # Ecto keeps a new order of an association only when the rows record their position.
+      with: &Line.changeset/3,
+      sort_param: :lines_sort,
+      drop_param: :lines_drop
+    )
+  end
+end
+
+defmodule Gizzard.TestApp.Checkout.Address do
+  @moduledoc false
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  schema "addresses" do
+    field :city, :string
+    field :internal, :string
+    field :checkout_id, :integer
+  end
+
+  def changeset(address, params),
+    do: address |> cast(params, [:city]) |> validate_required([:city])
+end
+
+defmodule Gizzard.TestApp.Checkout.Line do
+  @moduledoc false
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  schema "lines" do
+    field :name, :string
+    field :qty, :integer
+    field :position, :integer
+    field :internal, :string
+    field :checkout_id, :integer
+  end
+
+  def changeset(line, params, position) do
+    line
+    |> cast(params, [:name, :qty])
+    |> change(position: position)
+    |> validate_required([:name])
+    |> validate_number(:qty, greater_than: 0)
+  end
+end
 
 defmodule Gizzard.TestApp.Profile do
   @moduledoc false

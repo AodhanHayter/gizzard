@@ -7,6 +7,87 @@ defmodule Gizzard.TestApp.Domain do
     resource Gizzard.TestApp.Note
     resource Gizzard.TestApp.Ticket
     resource Gizzard.TestApp.Comment
+    resource Gizzard.TestApp.Purchase
+  end
+end
+
+# The Ash side of the forms suite, shaped like the Ecto `Checkout`: an embedded address and a list of embedded
+# lines, each with a field that must never reach a browser.
+defmodule Gizzard.TestApp.PurchaseAddress do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  actions do
+    defaults [:read, :destroy, create: [:city], update: [:city]]
+  end
+
+  attributes do
+    attribute :city, :string, public?: true, allow_nil?: false
+    attribute :internal, :string
+  end
+end
+
+defmodule Gizzard.TestApp.PurchaseLine do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  actions do
+    defaults [:read, :destroy, create: [:name, :qty], update: [:name, :qty]]
+  end
+
+  attributes do
+    uuid_primary_key :id, public?: true
+    attribute :name, :string, public?: true, allow_nil?: false
+    attribute :qty, :integer, public?: true, constraints: [min: 1]
+    attribute :internal, :string
+  end
+end
+
+defmodule Gizzard.TestApp.Purchase do
+  @moduledoc false
+  use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
+
+  @fields [:email, :note, :count, :due, :express, :size, :country, :tags, :address, :lines]
+
+  ets do
+    private? true
+  end
+
+  actions do
+    defaults [:read]
+
+    create :create do
+      primary? true
+      accept @fields ++ [:password_hash, :internal]
+      argument :password, :string, sensitive?: true
+    end
+
+    update :update do
+      primary? true
+      accept @fields
+      argument :password, :string, sensitive?: true
+      require_atomic? false
+    end
+  end
+
+  validations do
+    validate match(:email, "@"), message: "must have an @"
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :email, :string, public?: true, allow_nil?: false
+    attribute :note, :string, public?: true
+    attribute :count, :integer, public?: true, constraints: [min: 1]
+    attribute :due, :date, public?: true
+    attribute :express, :boolean, public?: true, default: false
+    attribute :size, :string, public?: true
+    attribute :country, :string, public?: true
+    attribute :tags, {:array, :string}, public?: true, default: []
+    attribute :password_hash, :string, sensitive?: true
+    attribute :internal, :string
+    attribute :address, Gizzard.TestApp.PurchaseAddress, public?: true
+    attribute :lines, {:array, Gizzard.TestApp.PurchaseLine}, public?: true, default: []
   end
 end
 

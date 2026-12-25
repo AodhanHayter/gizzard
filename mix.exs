@@ -62,6 +62,7 @@ defmodule Gizzard.MixProject do
       {:ecto, "~> 3.15", optional: true},
       {:ash, "~> 3.42", optional: true},
       {:ash_phoenix, "~> 2.3", only: :test},
+      {:phoenix_ecto, "~> 4.7", only: :test},
       # The SAT solver that Ash policies need.
       {:simple_sat, "~> 0.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
