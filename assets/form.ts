@@ -7,7 +7,7 @@ import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { useLive } from "./context.js";
 import {
   changedSinceRender,
-  controlsIn,
+  controlsOf,
   fallbacks,
   FIELD,
   focusedControl,
@@ -224,7 +224,6 @@ interface Loading {
 
 // Everything that one form of one island keeps in the browser.
 class FormState {
-  readonly #host: HTMLElement;
   // The DOM id of the companion form, which stays the same for the island's life.
   readonly #form: string;
   // What the user has typed or chosen and the server has not replaced yet, by field id.
@@ -238,6 +237,8 @@ class FormState {
   // Holds the hidden inputs, before every control in the document.
   readonly #hidden = document.createElement("div");
   readonly #written = new WeakSet<Control>();
+  // The controls and their names at the last refresh, to tell which changes of the page are the form's.
+  #seen: Array<[Control, string]> = [];
   // The controls that a pending submit has made read-only.
   #locked: Array<Control> = [];
   readonly #observers: Array<MutationObserver> = [];
@@ -256,7 +257,6 @@ class FormState {
     readonly touch: () => void,
     readonly loadingChanged: (loading: Loading) => void,
   ) {
-    this.#host = host;
     this.#form = form;
     this.#rendered = host.hasAttribute("ssr");
     this.#hidden.hidden = true;
@@ -264,18 +264,30 @@ class FormState {
     this.#watch();
   }
 
+  // Whether the form has other controls than at the last refresh, or one of another name.
+  #changedControls(): boolean {
+    const now = controlsOf(this.#form);
+    return (
+      now.length !== this.#seen.length ||
+      now.some((control, position) => {
+        const [seen, name] = this.#seen[position] ?? [];
+        return control !== seen || control.name !== name;
+      })
+    );
+  }
+
   #watch(): void {
-    const root = this.#host.querySelector(":scope > [data-root]");
+    // The whole body: a control can be in a `<Portal>`, outside the island.
     const controls = new MutationObserver(() => {
-      this.#refresh();
+      if (this.#changedControls()) {
+        this.#refresh();
+      }
     });
-    if (root !== null) {
-      controls.observe(root, {
-        childList: true,
-        subtree: true,
-        attributeFilter: ["name", "type", "multiple", FIELD],
-      });
-    }
+    controls.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["name", FIELD],
+    });
     this.#observers.push(controls);
 
     const form = document.getElementById(this.#form);
@@ -317,7 +329,7 @@ class FormState {
     this.loadingChanged(next);
     if (next.submit && !last.submit) {
       this.#edited.clear();
-      this.#locked = lockControls(this.#host);
+      this.#locked = lockControls(this.#form);
     }
     if (!next.submit && last.submit) {
       unlockControls(this.#locked);
@@ -359,25 +371,27 @@ class FormState {
 
   // The focused control keeps its text, also when the user has not typed since it last took the server's.
   #pin(next: Snapshot): void {
-    const control = focusedControl();
+    const control = this.#focusedControl();
     const field = control?.getAttribute(FIELD) ?? undefined;
-    if (control === undefined || field === undefined || !this.#host.contains(control)) {
+    if (control === undefined || field === undefined) {
       return;
     }
-    const value = readControl(control, this.#host);
+    const value = readControl(control);
     const server = next.values.get(field)?.value;
     if (this.#written.has(control) && !this.drafts.has(field) && String(value) !== String(server)) {
       this.drafts.set(field, value);
     }
   }
 
+  // The focused control, if it is one of this form's.
+  #focusedControl(): Control | undefined {
+    const control = focusedControl();
+    return control?.getAttribute("form") === this.#form ? control : undefined;
+  }
+
   // A draft that a server value does not replace: the focused control's, and one that no change has carried.
   #held(field: string): boolean {
-    const control = focusedControl();
-    return (
-      this.#unsent.has(field) ||
-      (control?.getAttribute(FIELD) === field && this.#host.contains(control))
-    );
+    return this.#unsent.has(field) || this.#focusedControl()?.getAttribute(FIELD) === field;
   }
 
   // The drafts of fields that are gone, and every one that `keep` does not hold. A write-only field has no value
@@ -419,7 +433,7 @@ class FormState {
   }
 
   #draft(control: Control, field: string): void {
-    this.drafts.set(field, readControl(control, this.#host));
+    this.drafts.set(field, readControl(control));
     this.#edited.add(field);
     this.#unsent.add(field);
   }
@@ -432,7 +446,7 @@ class FormState {
 
   // Writes to each control what it is to hold.
   #apply(): void {
-    for (const control of controlsIn(this.#host)) {
+    for (const control of controlsOf(this.#form)) {
       const field = control.getAttribute(FIELD) ?? "";
       const server = this.#snapshot.values.get(field);
       if (server === undefined) {
@@ -458,9 +472,10 @@ class FormState {
     const form = this.#form;
     this.#hidden.replaceChildren(
       ...this.#snapshot.hidden.map((entry) => hiddenInput(entry, form)),
-      ...fallbacks(this.#host, form),
+      ...fallbacks(form),
       ...(this.#operation?.inputs ?? []),
     );
+    this.#seen = controlsOf(form).map((control) => [control, control.name]);
   }
 
   enqueue(operation: () => [string, Array<HiddenInput>] | undefined): void {

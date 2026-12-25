@@ -28,7 +28,7 @@ interface Saved {
 
 interface Server {
   changes: number;
-  last: { target?: Array<string>; f?: { email?: string } };
+  last: { target?: Array<string>; f?: { email?: string; note?: string } };
   saves: Array<Saved>;
 }
 
@@ -199,6 +199,28 @@ for (const source of ["ecto", "ash"]) {
       await page.locator("#poke").dispatchEvent("click");
       await expect(control(page, "note")).toHaveValue("poked 2");
       await expect(control(page, "email")).toHaveValue("poked2@b.c");
+    });
+
+    test("a control in a dialog outside the island holds its field and sends it", async ({
+      page,
+    }) => {
+      await open(page, path);
+      await control(page, "note").fill("kept");
+      await expect(state(page)).toContainText("pending:false");
+      const note = page.locator("dialog textarea");
+      await page.locator("#dialog").click();
+      await expect(note).toHaveValue("kept");
+      await expect(page.locator("solid-island dialog")).toHaveCount(0);
+      await note.fill("from the dialog");
+      await expect.poll(async () => (await server(page)).last.f?.note).toBe("from the dialog");
+      await expect(state(page)).toContainText("pending:false");
+      // A server change reaches it too.
+      await control(page, "count").focus();
+      await page.locator("#poke").dispatchEvent("click");
+      await expect(note).toHaveValue("poked 1");
+      await page.locator("#dialog").click();
+      await expect(note).toHaveCount(0);
+      await expect(control(page, "note")).toHaveValue("poked 1");
     });
 
     test("nested forms: a single one, and a list whose rows are added, moved and removed", async ({

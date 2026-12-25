@@ -1,6 +1,7 @@
+import { Portal } from "@solidjs/web";
 import { createForm, createUpload } from "gizzard";
 import type { Field, FormRow, Upload } from "gizzard";
-import { For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { CheckoutProps } from "./gizzard.gen";
 
@@ -93,6 +94,7 @@ export default function Checkout(props: CheckoutProps) {
   const password = form.field("password");
   const city = form.field("address.city");
   const lines = form.list("lines");
+  const [dialog, setDialog] = createSignal(false);
 
   return (
     <section>
@@ -100,7 +102,17 @@ export default function Checkout(props: CheckoutProps) {
       <input autocomplete="off" {...email.input()} />
       <Errors of={email} />
       <label for={note.id}>Note</label>
-      <textarea {...note.input()} />
+      {/* The same field in a dialog at the end of the page, outside the island. */}
+      <button type="button" id="dialog" onClick={() => setDialog((open) => !open)}>
+        In a dialog
+      </button>
+      <Show when={dialog()} fallback={<textarea {...note.input()} />}>
+        <Portal>
+          <dialog open>
+            <textarea {...note.input()} />
+          </dialog>
+        </Portal>
+      </Show>
       <Errors of={note} />
       <label for={count.id}>Count</label>
       <input type="number" {...count.input()} />

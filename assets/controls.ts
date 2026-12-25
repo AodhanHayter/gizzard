@@ -17,9 +17,14 @@ export const isControl = (target: EventTarget | null): target is Control =>
 const isInput = (control: Control): control is HTMLInputElement => control.nodeName === "INPUT";
 const isSelect = (control: Control): control is HTMLSelectElement => control.nodeName === "SELECT";
 
-export function controlsIn(root: Element, field?: string): Array<Control> {
+/**
+ * The controls that joined the form with this DOM id, wherever in the page they are: a `<Portal>` can put one
+ * outside the island.
+ */
+export function controlsOf(form: string, field?: string): Array<Control> {
   const marked = field === undefined ? `[${FIELD}]` : `[${FIELD}="${CSS.escape(field)}"]`;
-  return Array.from(root.querySelectorAll<Control>(`:is(input, select, textarea)${marked}`));
+  const joined = `:is(input, select, textarea)[form="${CSS.escape(form)}"]${marked}`;
+  return Array.from(document.querySelectorAll<Control>(joined));
 }
 
 // The inputs that LiveView does not patch while they are focused, and the selects.
@@ -50,7 +55,7 @@ export function focusedControl(): Control | undefined {
 }
 
 /** What the controls of one field hold, read from the one that changed. */
-export function readControl(control: Control, root: Element): InputValue {
+export function readControl(control: Control): InputValue {
   if (isSelect(control) && control.multiple) {
     return Array.from(control.selectedOptions, (option) => option.value);
   }
@@ -60,7 +65,7 @@ export function readControl(control: Control, root: Element): InputValue {
   if (!control.name.endsWith("[]")) {
     return control.checked;
   }
-  return controlsIn(root, control.getAttribute(FIELD) ?? "")
+  return controlsOf(control.getAttribute("form") ?? "", control.getAttribute(FIELD) ?? "")
     .filter((box) => isInput(box) && box.checked)
     .map((box) => box.value);
 }
@@ -112,8 +117,8 @@ export function changedSinceRender(control: Control): boolean {
 
 // LiveView makes the inputs of a submitted form read-only until the reply, but none inside an ignored element.
 // With files to upload, it reads the form only after them, so what is typed meanwhile would be submitted.
-export function lockControls(root: Element): Array<Control> {
-  const locked = controlsIn(root).filter((control) => "readOnly" in control && !control.readOnly);
+export function lockControls(form: string): Array<Control> {
+  const locked = controlsOf(form).filter((control) => "readOnly" in control && !control.readOnly);
   for (const control of locked) {
     control.setAttribute("readonly", "");
   }
@@ -137,9 +142,9 @@ export function hiddenInput([name = "", value = ""]: HiddenInput, form: string):
 
 // A control with nothing chosen sends no param, and the server would keep what it had. A hidden input of the
 // same name, before the control in the document, sends "nothing" in its place.
-export function fallbacks(root: Element, form: string): Array<HTMLInputElement> {
+export function fallbacks(form: string): Array<HTMLInputElement> {
   const values = new Map<string, string>();
-  for (const control of controlsIn(root)) {
+  for (const control of controlsOf(form)) {
     if (control.type === "radio" || control.type === "select-multiple") {
       values.set(control.name, "");
     } else if (control.type === "checkbox") {
