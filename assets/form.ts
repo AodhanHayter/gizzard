@@ -14,6 +14,7 @@ import {
   focusedControl,
   hiddenInput,
   isControl,
+  isDisabled,
   lockControls,
   readControl,
   unlockControls,
@@ -272,8 +273,9 @@ class FormState {
   readonly #hidden = document.createElement("div");
   // The field that each control was last written for.
   readonly #written = new WeakMap<Control, string>();
-  // The controls and their names at the last refresh, to tell which changes of the page are the form's.
-  #seen: Array<[Control, string]> = [];
+  // The controls at the last refresh, with what the hidden inputs depend on, to tell which changes of the page are
+  // the form's.
+  #seen: Array<[Control, string, boolean]> = [];
   // The controls that a pending submit has made read-only.
   #locked: Array<Control> = [];
   readonly #observers: Array<MutationObserver> = [];
@@ -312,14 +314,15 @@ class FormState {
     this.#submitted = false;
   };
 
-  // Whether the form has other controls than at the last refresh, or one of another name.
+  // Whether the form has other controls than at the last refresh, or one of another name, or one that was disabled or
+  // enabled since.
   #changedControls(): boolean {
     const now = controlsOf(this.#form);
     return (
       now.length !== this.#seen.length ||
       now.some((control, position) => {
-        const [seen, name] = this.#seen[position] ?? [];
-        return control !== seen || control.name !== name;
+        const [seen, name, disabled] = this.#seen[position] ?? [];
+        return control !== seen || control.name !== name || isDisabled(control) !== disabled;
       })
     );
   }
@@ -334,7 +337,7 @@ class FormState {
     controls.observe(document.body, {
       childList: true,
       subtree: true,
-      attributeFilter: ["name", FIELD],
+      attributeFilter: ["name", "disabled", FIELD],
     });
     this.#observers.push(controls);
 
@@ -562,7 +565,7 @@ class FormState {
       ...fallbacks(form),
       ...(this.#operation?.inputs ?? []),
     );
-    this.#seen = controlsOf(form).map((control) => [control, control.name]);
+    this.#seen = controlsOf(form).map((control) => [control, control.name, isDisabled(control)]);
   }
 
   /** The LiveView has joined, or joined again. */
@@ -687,7 +690,10 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
         return attributes;
       }
       if (!chooses) {
-        return { ...attributes, value: String(field.value) };
+        return {
+          ...attributes,
+          value: isList(field.value) ? [...field.value] : String(field.value),
+        };
       }
       const checked = Array.isArray(field.value)
         ? field.value.includes(stands)

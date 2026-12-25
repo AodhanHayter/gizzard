@@ -54,6 +54,9 @@ export function focusedControl(): Control | undefined {
   return isControl(element) && TEXTUAL.has(element.type) ? element : undefined;
 }
 
+/** Whether the browser leaves a control out of the form, by itself or through a `<fieldset>`. */
+export const isDisabled = (control: Control): boolean => control.matches(":disabled");
+
 /** What the controls of one field hold, read from the one that changed. */
 export function readControl(control: Control): InputValue {
   if (isSelect(control) && control.multiple) {
@@ -144,15 +147,23 @@ export function hiddenInput([name = "", value = ""]: HiddenInput, form: string):
 }
 
 // A control with nothing chosen sends no param, and the server would keep what it had. A hidden input of the
-// same name, before the control in the document, sends "nothing" in its place.
+// same name, before the control in the document, sends "nothing" in its place. The browser leaves a disabled control
+// out, so one that stands alone gets no such input. In a group with others that the user can change, what is chosen
+// in the disabled ones is sent in place of "nothing", or it would be taken away.
 export function fallbacks(form: string): Array<HTMLInputElement> {
-  const values = new Map<string, string>();
+  const groups = new Map<string, Array<Control>>();
   for (const control of controlsOf(form)) {
-    if (control.type === "radio" || control.type === "select-multiple") {
-      values.set(control.name, "");
-    } else if (control.type === "checkbox") {
-      values.set(control.name, control.name.endsWith("[]") ? "" : "false");
+    if (/^(?:radio|checkbox|select-multiple)$/u.test(control.type)) {
+      groups.set(control.name, [...(groups.get(control.name) ?? []), control]);
     }
   }
-  return Array.from(values, (entry) => hiddenInput(entry, form));
+  return Array.from(groups).flatMap(([name, group]) => {
+    if (group.every(isDisabled)) {
+      return [];
+    }
+    const fixed = group.filter((one) => isInput(one) && one.checked && isDisabled(one));
+    const nothing = group[0]?.type === "checkbox" && !name.endsWith("[]") ? "false" : "";
+    const values = fixed.length > 0 ? fixed.map((one) => one.value) : [nothing];
+    return values.map((value) => hiddenInput([name, value], form));
+  });
 }
