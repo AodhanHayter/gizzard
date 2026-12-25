@@ -240,13 +240,8 @@ defmodule Gizzard.SSR.Node do
     kill({port, worker})
     state = %{state | workers: workers}
 
-    state =
-      if worker.served do
-        send(self(), :boot)
-        state
-      else
-        boot_later(state)
-      end
+    # At once, and not by a message to itself: a request that is already waiting would find no process.
+    state = if worker.served, do: boot(state), else: boot_later(state)
 
     # With no process left, what waits would wait in vain.
     if workers == %{} and not worker.served, do: give_up(state), else: state

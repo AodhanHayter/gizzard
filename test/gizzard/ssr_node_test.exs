@@ -183,6 +183,23 @@ defmodule Gizzard.SSR.NodeTest do
       assert os_pid(next, "a") != first
     end
 
+    test "keeps a request that arrives while the only process is being replaced" do
+      pool = pool(timeout: 5_000)
+      first = pool |> render([island("a", "say")]) |> os_pid("a")
+      server = Process.whereis(pool[:name])
+
+      # Held, so that the pool finds the death of its process with the request already behind it.
+      :sys.suspend(server)
+      {_, 0} = System.cmd("kill", ["-9", to_string(first)])
+      assert gone?(first)
+      Process.sleep(50)
+      waiting = Task.async(fn -> render(pool, [island("a", "say")]) end)
+      Process.sleep(50)
+      :sys.resume(server)
+
+      assert {:ok, _} = Task.await(waiting)
+    end
+
     test "starts a killed process again" do
       pool = pool([])
       first = pool |> render([island("a", "say")]) |> os_pid("a")
@@ -292,6 +309,23 @@ defmodule Gizzard.SSR.NodeTest do
                "gizzard GZ607: Gizzard.SSR.Node got no bundle:. Expected the server bundle that vite build " <>
                  "writes, as a path or as {app, path}. Write config :gizzard, :ssr, {Gizzard.SSR.Node, " <>
                  "bundle: {:my_app, \"priv/ssr/server.mjs\"}}"
+    end
+
+    test "runs the server bundle where there is no node_modules, as in a release", %{
+      bundle: bundle
+    } do
+      dir = Path.join(System.tmp_dir!(), "gizzard-release-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+      alone = Path.join(dir, "server.mjs")
+      File.cp!(bundle, alone)
+
+      pool = pool(bundle: alone, timeout: 5_000)
+
+      assert {:ok, %{islands: %{"c" => {:ok, html}}}} =
+               render(pool, [real("c", "counter", %{label: "alone", count: 1})])
+
+      assert html =~ "alone"
     end
 
     test "is started by Gizzard's application, from the configuration" do
