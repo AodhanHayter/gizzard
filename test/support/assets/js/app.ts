@@ -2,7 +2,7 @@ import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 import type { Hook } from "phoenix_live_view";
 
-import { hooks, ready } from "../solid/gizzard.gen";
+import { hooks, ready, render } from "../solid/gizzard.gen";
 import { mark } from "./trace";
 
 declare global {
@@ -12,6 +12,8 @@ declare global {
     islandsReady?: boolean;
     /** With `?manual` in the URL, the test decides when the socket connects. */
     connect?: () => void;
+    /** The server build's render, which the browser build refuses. */
+    renderIslands?: typeof render;
   }
 }
 
@@ -39,6 +41,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   hooks: { ...hooks, Measure },
 });
 window.liveSocket = liveSocket;
+window.renderIslands = render;
 
 await ready;
 window.islandsReady = true;

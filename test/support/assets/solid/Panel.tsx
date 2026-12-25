@@ -1,9 +1,17 @@
-// Shows what an island can say and hear: an event with a reply, pushes, a JS command and the state of its
-// LiveView.
+// Shows what an island can say and hear: an event with a reply, one that may be left out, pushes, a JS command,
+// every member of `useLive()` but the navigation, and the state of its LiveView.
 import { useLive, useServerEvent } from "gizzard";
+import type { Json } from "gizzard";
 import { createSignal, For } from "solid-js";
 
 import type { PanelProps, PanelPushes } from "./gizzard.gen";
+
+declare global {
+  interface Window {
+    /** What a panel's last call was refused with, for a panel that may be gone. */
+    refused?: string;
+  }
+}
 
 export default function Panel(props: PanelProps) {
   const live = useLive();
@@ -14,14 +22,20 @@ export default function Panel(props: PanelProps) {
     setNotes((all) => [...all, note]);
   });
 
-  const more = async () => {
+  const say = async (answer: () => Promise<string>) => {
     try {
-      const { qty } = await props.on_set_qty({ qty: props.qty + 1 });
-      setSaid(`replied ${qty}`);
+      setSaid(await answer());
     } catch (error) {
+      window.refused = String(error);
       setSaid(String(error));
     }
   };
+  const more = () =>
+    void say(async () => {
+      const { qty } = await props.on_set_qty({ qty: props.qty + 1 });
+      return `replied ${qty}`;
+    });
+  const ping = (push: () => Promise<Json>) => void say(async () => JSON.stringify(await push()));
 
   return (
     <section>
@@ -33,11 +47,48 @@ export default function Panel(props: PanelProps) {
       <ul class="notes">
         <For each={notes()}>{(note) => <li>{note}</li>}</For>
       </ul>
-      <button type="button" class="more" onClick={() => void more()}>
+      <button type="button" class="more" onClick={more}>
         more
       </button>
       <button type="button" class="toggle" onClick={() => props.toggle?.()}>
         toggle
+      </button>
+      <button
+        type="button"
+        class="note"
+        onClick={() => void props.on_note?.({ text: `from ${live.el.id}`, on: null })}
+      >
+        note
+      </button>
+      <button type="button" class="ping" onClick={() => ping(() => live.pushEvent("ping"))}>
+        ping
+      </button>
+      <button
+        type="button"
+        class="ping-component"
+        onClick={() => ping(() => live.pushEventTo("#component-root", "ping"))}
+      >
+        ping component
+      </button>
+      <button
+        type="button"
+        class="ping-all"
+        onClick={() => ping(() => live.pushEventTo("solid-island", "ping"))}
+      >
+        ping all
+      </button>
+      <button
+        type="button"
+        class="ping-nothing"
+        onClick={() => ping(() => live.pushEventTo("#nothing", "ping"))}
+      >
+        ping nothing
+      </button>
+      <button type="button" class="crash" onClick={() => ping(() => live.pushEvent("crash"))}>
+        crash
+      </button>
+      <button type="button" class="js" onClick={() => live.js().addClass(live.el, "touched")}>
+        js
       </button>
     </section>
   );

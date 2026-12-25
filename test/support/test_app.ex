@@ -56,6 +56,16 @@ defmodule Gizzard.TestApp.Router do
     live "/ash", AshLive
     live "/order", OrderLive
     live "/panels", PanelsLive
+    live "/todos", TodosLive
+    live "/nav", NavLive
+    live "/nav/other", NavOtherLive
+    live "/async", AsyncLive
+    live "/keyless", KeylessLive
+    get "/dead", DeadPage, []
+
+    live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do
+      live "/rooted", RootedLive
+    end
   end
 
   scope "/", Gizzard.TestApp do
@@ -64,6 +74,8 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr", SsrLive
     live "/ssr/stale", StaleLive
     live "/ssr/ash", AshLive
+    live "/ssr/nav", NavLive
+    live "/ssr/panels", PanelsLive
   end
 end
 
@@ -76,6 +88,8 @@ defmodule Gizzard.TestApp.Endpoint do
   socket "/live", Phoenix.LiveView.Socket, websocket: [connect_info: [session: @session_options]]
 
   plug Plug.Static, at: "/assets", from: Path.expand("../../tmp/test_app/client", __DIR__)
+  # The development build of the same application, for what only it prints: `?dev=1`.
+  plug Plug.Static, at: "/assets-dev", from: Path.expand("../../tmp/test_app/client_dev", __DIR__)
   plug Plug.Session, @session_options
   plug Gizzard.TestApp.Router
 end
@@ -89,6 +103,8 @@ defmodule Gizzard.TestApp.Layouts do
   @moduledoc false
   use Phoenix.Component
 
+  import Gizzard.TestApp.Islands
+
   def root(assigns) do
     ~H"""
     <!DOCTYPE html>
@@ -97,7 +113,7 @@ defmodule Gizzard.TestApp.Layouts do
         <meta charset="utf-8" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
         <link rel="icon" href="data:," />
-        <script type="module" src="/assets/app.js">
+        <script type="module" src={bundle(@conn)}>
         </script>
       </head>
       <body>
@@ -106,4 +122,27 @@ defmodule Gizzard.TestApp.Layouts do
     </html>
     """
   end
+
+  # As `root`, with an island that is outside the LiveView.
+  def rooted(assigns) do
+    ~H"""
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+        <link rel="icon" href="data:," />
+        <script type="module" src={bundle(@conn)}>
+        </script>
+      </head>
+      <body>
+        <.panel id="root" qty={1} on_set_qty="set_a" />
+        {@inner_content}
+      </body>
+    </html>
+    """
+  end
+
+  defp bundle(%{query_params: %{"dev" => _}}), do: "/assets-dev/app.js"
+  defp bundle(_conn), do: "/assets/app.js"
 end

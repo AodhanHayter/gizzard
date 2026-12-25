@@ -23,7 +23,7 @@
     "lint": "oxlint",
     "fmt": "oxfmt '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'",
     "fmt:check": "oxfmt --check '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'",
-    "build:test-app": "vite build --config test/support/assets/vite.config.ts",
+    "build:test-app": "vite build --config test/support/assets/vite.config.ts && vite build --config test/support/assets/vite.dev.config.ts",
     "test:browser": "npm run build && npm run lint && npm run fmt:check && npm run build:test-app && playwright test"
   },
   "peerDependencies": {

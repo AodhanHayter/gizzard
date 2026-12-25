@@ -63,4 +63,19 @@ defmodule Gizzard.TestApp.Islands do
   event :note, %{text: :string, on: {:nullable, Date}}, required: false
   push :highlight, %{note: :string}
   solid :panel
+
+  attr :todos, {:list, %{id: :string, title: :string}}, required: true
+  event :add, %{id: :string, title: :string}
+  event :remove, %{id: :string}
+  solid :todos
+
+  attr :tab, :string, required: true
+  solid :nav_bar
+
+  attr :items, {:async, {:list, :string}}, required: true
+  solid :async_list
+
+  # Rows with no field that identifies them.
+  attr :items, {:list, %{name: :string, qty: :integer}}, required: true
+  solid :keyless_rows, from: "Rows.tsx"
 end
