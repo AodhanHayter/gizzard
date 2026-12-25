@@ -20,7 +20,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ301` | render, `push_<island>`, `reply_<island>` | A value cannot be sent as its declared type, a payload or a stream row has a key or a struct that its shape does not declare, or a stream prop was given something other than a stream (`Gizzard.EncodeError`) |
 | `GZ401` | browser | An island's chunk did not load, or took over 5 seconds |
 | `GZ402` | browser | The server rendered islands but the hydration script did not run |
-| `GZ403` | browser | The server's declarations differ from the ones the browser bundle was built from. The island does not start, or stops updating |
+| `GZ403` | browser, server render | The server's declarations differ from the ones the browser bundle was built from. The island does not start, or stops updating |
 | `GZ404` | browser | An island did not load or did not start |
 | `GZ405` | browser, server render | An island's component, a push handler or a JS command threw |
 | `GZ406` | browser | A prop attribute or a stream row is not JSON |
@@ -45,7 +45,8 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ602` | server render | The islands of a page took longer than the adapter's time budget, so the page was sent as it was |
 | `GZ603` | server render | The adapter is not available, so pages are sent without server rendering. Logged at most once a minute |
 | `GZ604` | server render | The adapter's answer is not one for the islands that it was asked for |
+| `GZ605` | server render | The server bundle did not start in Node, or there is no `node`. Logged once, until it starts |
 | `GZ606` | server render | An island's DOM id cannot be a render id, so the browser renders that island |
-| `GZ607` | router, server render | `plug Gizzard.SSR` got an option that it does not take, or `config :gizzard, :ssr` is not a module or `{module, options}` |
+| `GZ607` | router, server render, application start | `plug Gizzard.SSR` got an option that it does not take, `config :gizzard, :ssr` is not a module or `{module, options}`, or `Gizzard.SSR.Node` got no `bundle:` |
 | `GZ609` | server render | The plug failed. The page was sent as it was |
 | `GZ610` | server render | The conn assign that `nonce:` names holds no nonce. Logged at most once a minute |

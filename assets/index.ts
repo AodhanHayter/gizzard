@@ -19,7 +19,15 @@ export type { Json, Payload } from "./json.js";
 export { Link } from "./link.js";
 export type { LinkProps } from "./link.js";
 export type { Async, LiveForm, LiveFormField, Page, StreamRow, Upload } from "./types.js";
-export type { Island, Islands, Registry, Rendered, RenderInput, RenderResult } from "./registry.js";
+export type {
+  Island,
+  Islands,
+  Registry,
+  Rendered,
+  RenderInput,
+  RenderOptions,
+  RenderResult,
+} from "./registry.js";
 
 const CHUNK_TIMEOUT_MS = 5000;
 

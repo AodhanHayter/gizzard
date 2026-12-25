@@ -43,7 +43,9 @@ defmodule Gizzard.MixProject do
 
   def application do
     [
-      extra_applications: [:logger]
+      mod: {Gizzard.Application, []},
+      # `:inets` is for the development adapter's HTTP client.
+      extra_applications: [:logger, :inets]
     ]
   end
 
@@ -74,8 +76,11 @@ defmodule Gizzard.MixProject do
     ]
 
     [
-      # The npm packages come first: the Elixir tests type-check generated files with `tsc`.
-      "test.all": ["deps.get", "cmd npm ci", "test"] ++ browser,
+      # The npm packages and the bundles come first: the Elixir tests type-check generated files with `tsc`, and
+      # render islands with the test application's server bundle.
+      "test.all":
+        ["deps.get", "cmd npm ci", "cmd npm run build", "cmd npm run build:test-app", "test"] ++
+          browser,
       "test.browser": ["cmd npm ci" | browser],
       "test.server": ["run test/support/server.exs"]
     ]

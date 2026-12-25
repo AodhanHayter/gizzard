@@ -1,14 +1,15 @@
 // The server build of the `gizzard` package, which the `node` export condition selects.
 import { generateHydrationScript, renderToStream } from "@solidjs/web";
+import type { AssetManifest } from "@solidjs/web";
 import manifest from "virtual:solid-manifest";
 
 import type { IslandContext } from "./context.js";
-import { noCommands, noElement } from "./diagnostics.js";
+import { noCommands, noElement, staleServerBundle } from "./diagnostics.js";
 import { hook, rowsHook } from "./hooks.js";
 import { carried, NO_COMMAND, parseProp, parseRow } from "./json.js";
 import type { Json, Props } from "./json.js";
 import { loadIsland } from "./registry.js";
-import type { Islands, Registry, Rendered, RenderInput } from "./registry.js";
+import type { Islands, Registry, Rendered, RenderInput, RenderOptions } from "./registry.js";
 import { createSlotElement } from "./slot-element.js";
 import { islandTree, renderIdOf } from "./tree.js";
 
@@ -19,7 +20,15 @@ export type { Json, Payload } from "./json.js";
 export { Link } from "./link.js";
 export type { LinkProps } from "./link.js";
 export type { Async, LiveForm, LiveFormField, Page, StreamRow, Upload } from "./types.js";
-export type { Island, Islands, Registry, Rendered, RenderInput, RenderResult } from "./registry.js";
+export type {
+  Island,
+  Islands,
+  Registry,
+  Rendered,
+  RenderInput,
+  RenderOptions,
+  RenderResult,
+} from "./registry.js";
 
 // There is no page and no LiveView here, so nothing an island says goes anywhere: an event is never replied to.
 const unanswered = (): Promise<Json> => new Promise(() => {});
@@ -69,10 +78,51 @@ function readProps({ attributes, rows = {} }: RenderInput): Props {
   return props;
 }
 
-async function renderIsland(registry: Registry, input: RenderInput): Promise<Rendered> {
+// Beside its chunks, a manifest holds `_base`, a string.
+const isChunk = (
+  entry: AssetManifest[string],
+): entry is Exclude<AssetManifest[string], string | undefined> => typeof entry === "object";
+
+// Adds the URL of the chunk of the module `key`, and of what it imports, to `urls`. The entry is left out: the
+// page has it. In development the manifest is a resolver over Vite's module graph, and nothing is preloaded.
+function addChunks(key: string, urls: Set<string>, seen: Set<string>): void {
+  if ("resolve" in manifest || seen.has(key)) {
+    return;
+  }
+  seen.add(key);
+  const chunk = manifest[key];
+  if (isChunk(chunk) && chunk.isEntry !== true) {
+    urls.add((manifest._base ?? "/") + chunk.file);
+    for (const imported of chunk.imports ?? []) {
+      addChunks(imported, urls, seen);
+    }
+  }
+}
+
+interface Outcome {
+  rendered: Rendered;
+  /** The component's module, if it was imported. */
+  module?: string | undefined;
+}
+
+async function renderIsland(
+  registry: Registry,
+  input: RenderInput,
+  { nonce }: RenderOptions,
+): Promise<Outcome> {
   const { id, name } = input;
+  let module: string | undefined;
   try {
-    const { component } = await loadIsland(registry, name);
+    const island = await loadIsland(registry, name);
+    const { component } = island;
+    module = island.module;
+    const server = input.attributes["data-schema"];
+    // The browser refuses to start an island whose digest differs, so its HTML would stay dead.
+    if (server !== island.schema) {
+      const host = `<.${name} id="${id}">`;
+      const error = staleServerBundle({ host, server, bundle: island.schema });
+      return { rendered: { ok: false, error }, module };
+    }
     const props = readProps(input);
     // The island's error boundary turns a throw into a successful render of an empty fallback. The browser
     // would hydrate that and never try the component, so a rendered fallback is a failed island.
@@ -92,27 +142,49 @@ async function renderIsland(registry: Registry, input: RenderInput): Promise<Ren
     const html = await renderToStream(tree, {
       renderId: renderIdOf(id),
       manifest,
+      nonce,
       // The fallback is given a sanitised error. Only this is given the real one.
       onError: (cause: unknown) => {
         failure = cause;
       },
     });
-    return failed ? { ok: false, error: String(failure) } : { ok: true, html };
+    const rendered: Rendered = failed
+      ? { ok: false, error: describe(failure) }
+      : { ok: true, html };
+    return { rendered, module };
   } catch (error) {
-    return { ok: false, error: String(error) };
+    return { rendered: { ok: false, error: describe(error) }, module };
   }
 }
+
+// With its stack, which says where in the component's source it was thrown.
+const describe = (cause: unknown): string =>
+  cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
 
 /** The server's `defineIslands`: it starts nothing, and `render` turns a page's islands into HTML. */
 export function defineIslands(registry: Registry): Islands {
   return {
     hooks: { Gizzard: hook, GizzardRows: rowsHook },
     ready: Promise.resolve(),
-    render: async (batch) => {
-      const rendered = await Promise.all(
-        batch.map(async (input) => [input.id, await renderIsland(registry, input)] as const),
+    render: async (batch, options = {}) => {
+      const outcomes = await Promise.all(
+        batch.map(
+          async (input) => [input.id, await renderIsland(registry, input, options)] as const,
+        ),
       );
-      return { script: generateHydrationScript(), islands: Object.fromEntries(rendered) };
+      const urls = new Set<string>();
+      const seen = new Set<string>();
+      for (const [, { module }] of outcomes) {
+        if (module !== undefined) {
+          addChunks(module, urls, seen);
+        }
+      }
+      const { nonce } = options;
+      return {
+        script: generateHydrationScript({ nonce }),
+        preload: [...urls],
+        islands: Object.fromEntries(outcomes.map(([id, { rendered }]) => [id, rendered])),
+      };
     },
   };
 }

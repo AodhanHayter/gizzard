@@ -32,6 +32,28 @@ defmodule Gizzard.SSR.Adapter do
           islands: %{String.t() => {:ok, String.t()} | {:error, String.t()}}
         }
 
+  @doc false
+  # The server build's answer, which both of Gizzard's adapters get as JSON. The plug checks what is in it.
+  @spec decode(binary) :: {:ok, map} | {:error, String.t()}
+  def decode(json) do
+    case JSON.decode(json) do
+      {:ok, %{"ok" => %{"script" => script, "preload" => preload, "islands" => islands}}}
+      when is_map(islands) ->
+        islands = Map.new(islands, fn {id, island} -> {id, island(island)} end)
+        {:ok, %{script: script, preload: preload, islands: islands}}
+
+      {:ok, %{"error" => error}} when is_binary(error) ->
+        {:error, "the server build failed: #{error}"}
+
+      _ ->
+        {:error, "the renderer answered with something else than a render"}
+    end
+  end
+
+  defp island(%{"ok" => true, "html" => html}), do: {:ok, html}
+  defp island(%{"ok" => false, "error" => error}), do: {:error, error}
+  defp island(other), do: other
+
   @doc "The process that the adapter needs, if any."
   @callback child_spec(keyword) :: Supervisor.child_spec()
 

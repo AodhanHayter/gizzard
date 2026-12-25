@@ -21,6 +21,9 @@ export const staleBundle = ({ host, server, bundle }: Digests): string =>
 export const staleServer = ({ host, server, bundle }: Digests): string =>
   `gizzard GZ403: ${host} stopped updating: the server now sends other declarations than the browser bundle was built from (server ${server}, bundle ${bundle}). Reload the page.`;
 
+export const staleServerBundle = ({ host, server, bundle }: Digests): string =>
+  `gizzard GZ403: ${host} was not rendered on the server: the server bundle was built from other declarations (server ${server}, bundle ${bundle}). Build the assets again.`;
+
 export const didNotLoad = (host: string): string => `gizzard GZ404: ${host} did not load`;
 
 export const didNotStart = (host: string): string => `gizzard GZ404: ${host} did not start`;

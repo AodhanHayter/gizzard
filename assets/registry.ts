@@ -7,7 +7,7 @@ import type { Props } from "./json.js";
 /** One island as the registry names it. `Island<CartProps>` checks that a component takes those props. */
 export interface Island<ComponentProps extends object = never> {
   /** Imports the component, so that each island can be a chunk of its own. */
-  load: () => Promise<{ default: Component<ComponentProps> }>;
+  load: () => Promise<{ default: Component<ComponentProps>; $$moduleUrl?: string }>;
   /** The digest of the server's declaration, as `Gizzard.Island.schema/1` gives it. */
   schema: string;
   /** For a list prop whose rows are not identified by `id`: the field that does identify them. */
@@ -21,6 +21,8 @@ export interface LoadedIsland {
   component: Component<Props>;
   schema: string;
   keys: { [prop: string]: string };
+  /** The component's key in Vite's client manifest. Only the server build's modules say it. */
+  module: string | undefined;
 }
 
 /** One island of a server-rendered page: what its host element carries. */
@@ -37,7 +39,14 @@ export type Rendered = { ok: true; html: string } | { ok: false; error: string }
 export interface RenderResult {
   /** The hydration script, which the page needs once, before the bundle. */
   script: string;
+  /** The URLs of the chunks that the islands need, for the page to preload. */
+  preload: Array<string>;
   islands: { [id: string]: Rendered };
+}
+
+export interface RenderOptions {
+  /** The Content-Security-Policy nonce of the page's inline scripts. */
+  nonce?: string | undefined;
 }
 
 /** What `defineIslands` returns. */
@@ -47,7 +56,7 @@ export interface Islands {
   /** Resolves once server-rendered islands have hydrated. It never rejects. */
   ready: Promise<void>;
   /** Renders islands to HTML. Only the server bundle can. */
-  render: (batch: ReadonlyArray<RenderInput>) => Promise<RenderResult>;
+  render: (batch: ReadonlyArray<RenderInput>, options?: RenderOptions) => Promise<RenderResult>;
 }
 
 const RETRY_MS = 500;
@@ -77,5 +86,6 @@ export async function loadIsland(registry: Registry, name: string): Promise<Load
     component: imported.default as Component<Props>,
     schema: island.schema,
     keys: island.keys ?? {},
+    module: imported.$$moduleUrl,
   };
 }
