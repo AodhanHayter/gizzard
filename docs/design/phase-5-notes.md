@@ -7,7 +7,7 @@ test application and the browser suite use the real plug and adapters. This file
 the code differs from [core.md](core.md), what the design left open, what server rendering costs, what no test
 covers and what phase 6 should watch.
 
-`devenv shell -- mix test.all` passed with 300 Elixir tests and 615 browser tests, 205 in each of Chromium,
+`devenv shell -- mix test.all` passed with 335 Elixir tests and 624 browser tests, 208 in each of Chromium,
 Firefox and WebKit, and lint and format. `GIZZARD_LIVE_VIEW=main` passed with the same counts against LiveView's
 `main` at `a2024fb5` (`1.3.0-dev`).
 
@@ -41,7 +41,7 @@ island whose DOM id cannot be a render id; responses that are chunked, sent with
 | 8 | Slot content is not part of the adapter's input | The server build cannot use it, and it is LiveView's HTML, which stays the page's own bytes |
 | 8 | An answer also holds `preload`, the URLs of the chunks, and the server build reads them from the manifest that it holds. The plug reads no manifest | The manifest is inside the server bundle (`virtual:solid-manifest`), so there is one file to deploy, no path to configure and no mismatch between the two |
 | 8 | An island whose `data-schema` differs from the server bundle's is not rendered (`GZ403`) | The browser would not start it, so its HTML would stay dead |
-| 8 | An island whose DOM id holds whitespace, `"'=<>&` or a backtick is not rendered (`GZ606`) | **Solid writes the render id into unquoted attributes without escaping it.** An id from user data such as `x><img onerror=...>` would be markup |
+| 8 | Only an island whose DOM id consists of `a` to `z`, `A` to `Z`, digits, `-`, `_`, `:` and `.` is rendered (`GZ606`) | **Solid writes the render id into unquoted attributes and scripts without escaping it.** An id from user data such as `x><img onerror=...>` would be markup. A `~` would make two render ids alike |
 | 8 | Only a host with a lowercase island name, an `id` and an empty `<div data-root></div>` is filled | Anything else is HTML of the application's own, and Gizzard did not write it |
 | 8 | A missing nonce, when `nonce:` is given, sends the page without server rendering (`GZ610`) | The browser would refuse the scripts and render again |
 | 3.4, 8 | `gizzard()`'s development endpoint also passes Vite's `server.origin` to the render, which gives it to lazy modules' URLs | With Vite on its own port, Solid's development manifest gives paths, the browser asked Phoenix for them, and every island with a `lazy` part was rendered again with a console error |
@@ -155,17 +155,75 @@ None new. No rule was turned off or changed, and no line suppression was added. 
 
 - A release built and run, and a Dockerfile with Node. The server bundle is run from a directory with no
   `node_modules` (`ssr_node_test.exs`).
-- `runtime.exs` configuration, and Gizzard's application started by a real release.
+- `runtime.exs` configuration, and Gizzard's application started by a real release. `ssr_release_test.exs` starts it
+  as permanent, in a VM of its own whose `PATH` holds only `node`.
+- **Linux.** Everything ran on macOS only. That a closed stdin ends a Node process in a loop rests on POSIX pipes and
+  Node's worker threads, and nothing in it is particular to macOS, but it was not run in a slim container.
 - Data that never settles. The pool kills a process that does not answer in time, which the tests show with a loop
-  and a long wait, not with a pending promise inside Solid.
+  and a long wait, not with a pending promise inside Solid. Gizzard's own events and pushes no longer make one.
+- What a component left behind when Node reports it after the process has started another page's render of the same
+  island: the log names the island, not the page.
+- A component that reads `process.stdin` or writes to file descriptor 1 itself. Either breaks the channel of its
+  process, which the pool then replaces.
+- An Erlang crash dump of a VM with a queued render. The pool is marked as sensitive, and a test reads only what the
+  logger is given.
+- An adapter of the application's own that crashes or does not start. The tests do this with `Gizzard.SSR.Node`.
+- That the plug's weak `etag` works with a cache or a plug that answers `If-None-Match`.
 - A server-rendered island that imports CSS. Its HTML shows unstyled until its chunk loads, because the plug
   preloads only scripts.
 - Sticky LiveViews and islands in a LiveComponent, on a server-rendered page. A LiveComponent's island is part of
   the first response like any other.
 - Compression after the plug, HTTP/2, a CDN or a proxy that rewrites HTML, and a page with invalid UTF-8.
 - A very large page: memory of the parser.
-- Windows, where the pool's `kill` does not exist.
+- Windows. The pool needs no `kill` any more, but was not tried there.
 - Safari itself and mobile browsers. The WebKit run uses Playwright's build.
+
+## Review fixes
+
+An independent review of `fbac296` found 13 defects. **All 13 reproduced.** For 1 to 12 the test failed before the
+fix. Number 13 changed no code, and its test pins what the README says.
+
+| # | Defect | Fix | Test |
+|---|---|---|---|
+| 1 | Without a `kill` program a slow render crashed the pool, and four stopped the VM. So did a bundle that fails at boot, a pool that crashed often and, at the start, options without `bundle:` | Node ends itself when its stdin closes. `Gizzard.SSR.Keeper` starts the adapter again, outside of any restart limit | `ssr_release_test.exs`, all |
+| 2 | A request that met a dead idle process crashed the pool, and the crash printed props | The request stays in the queue. The pool, its messages and its errors hold requests as functions, and it is marked as sensitive | `ssr_node_test.exs`, "keeps a request that arrives before it learns that its only process died", "prints no request when it crashes, and tells the caller" |
+| 3 | Slight overload killed healthy processes and shut the pool off | The rules below | `ssr_node_test.exs`, "gives a render that started late the whole budget before it kills the process", "does not start a render whose request has waited for half the budget", "works on at its capacity when more is asked of it", "does not count a render over the budget as a process that did not start" |
+| 4 | An event or a push while rendering never settled, and took the page with it | It rejects at once, with `GZ409` | `ssr_server_build_test.exs`, "an event called while the server renders"; `ssr-places.spec.ts` with `fail=event` |
+| 5 | A render that Solid gave up counted as an empty success | A failed island, with the reason. Solid resolves with an empty string only then: a component that handles its own error has a script in its HTML | `ssr_server_build_test.exs`, "a render that Solid gives up"; `ssr-places.spec.ts` with `fail=data` |
+| 6 | A component that throws on import held a process for 500 ms | Only the browser build tries twice | `ssr_server_build_test.exs`, "a component that throws on import is imported once" |
+| 7 | An unhandled rejection ended the process, and could fail the next page | It is logged on Node's stderr as `GZ405` with the island that started it, which `AsyncLocalStorage` knows, and the process goes on. So is a throw in a timer, which had the same effect, and so does the Vite development server, which ended too | `ssr_server_build_test.exs`, "what a component leaves behind"; `ssr_vite_test.exs`, "runs on after a component left a promise that nobody catches" |
+| 8 | An unquoted attribute value could start with a quote, so the script went into an attribute | It cannot, as in HTML, and such a host is left alone | `ssr_test.exs`, "for a page without an island that asks for it" |
+| 9 | Error texts went to the log and to telemetry unfiltered | The rule below. A prop that is not JSON is named, and not quoted as the parser's error does | `ssr_test.exs`, "is reported in the telemetry span"; `ssr_server_build_test.exs`, "a prop that is not JSON is named, and its text is not printed" |
+| 10 | A fault of the plug gave telemetry a stack trace with the page in it | It is caught inside the span, which reports `GZ609` | `ssr_test.exs`, "inside the plug is reported there too, without the page" |
+| 11 | The page with and without server rendering shared a strong `etag` | It is made weak on a page that was filled. Deleting it would also lose the caching that is still right | `ssr_test.exs`, "has a weak etag, because the page without server rendering has the same one" |
+| 12 | An island of a `<noscript>` in the `<head>` was filled | The parsed copy has `<noframes>` for `<noscript>`, which the parser reads as a browser with scripting reads `<noscript>`. This also mends a `<noscript>` that leaves an element open, which hid every later island | `ssr_test.exs`, "noscript in the head", "noscript that leaves an element open" |
+| 13 | `createUniqueId()` gives ids with a `~`, which breaks a CSS selector | Documented in the README. A `-` or `_` in its place would be a selector, but the browser finds an island's nodes by the start of their keys, and `card-` starts those of an island `card-1` in its slot | `ssr-places.spec.ts`, "an id from createUniqueId is found by getElementById and with CSS.escape" |
+
+The review expected number 13 also in islands that the browser renders. There Solid gives `cl-0` and so on.
+
+**How a Node process is killed.** The pool closes the port. A thread of its own in the Node process
+([assets/stdin.ts](../../assets/stdin.ts)) reads stdin, and sends the process `SIGKILL` from inside when stdin closes.
+The main thread can be in a loop. No program is needed, nothing in the BEAM can fail, and the end of the VM, a crash
+included, closes the pipe too. The thread starts before the bundle is loaded. It costs memory: an idle process took
+57 MB in `ps` on macOS, against 41 MB for the same bundle in Node without the thread.
+
+**How the pool is supervised.** Gizzard's supervisor has a `DynamicSupervisor` and `Gizzard.SSR.Keeper`. The adapter is
+a temporary child of the first, so its end counts against nobody's limit. The keeper monitors it and starts it again
+after 100 ms, doubled for each failure in a row up to 30 seconds. An adapter that does not start is logged once
+(`GZ611`). It used to stop the application from starting. A pool that an application puts under a supervisor of its
+own is under that supervisor's limit.
+
+**The rules of the pool.** The budget covers what a page waits: for a process and for the render. A page waits at most
+half of it for a process and is then sent as it was (`GZ603`, "every Node process was busy"). Otherwise, with more work
+than the pool can do, every render would start with too little time left and be thrown away. A process is killed only
+when one render has run for the whole budget. A render that started late can run on after its page was sent, and its
+process is kept. The backoff counts processes in a row that ended by themselves before they had rendered anything, and
+not those that ended in a render. With the review's load, 4 processes of 40 ms renders and 130 requests per second for
+6 seconds, the pool served 95 to 130 pages in each second (100 is its capacity) and kept its 4 processes.
+
+**What reaches a log.** Gizzard's own messages hold the name and the DOM id of an island, and never a prop or page
+content. The error of a component is the application's own text, is printed as it is, and the line says so. Telemetry
+has names, codes and counts.
 
 ## Open risks for phase 6 (forms and uploads)
 

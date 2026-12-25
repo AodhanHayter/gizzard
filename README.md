@@ -496,10 +496,11 @@ config :gizzard, :ssr, {Gizzard.SSR.Node, bundle: {:my_app, "priv/ssr/server.mjs
 
 - `vite build`, with the `gizzard()` plugin and `assets/` as its root, writes `priv/ssr/server.mjs` beside the
   browser bundle. Run it before `mix release`, for example from your `assets.deploy` alias.
-- **The machine or image that runs the release needs Node 24 or later on `PATH`.** Only this adapter needs Node
-  at run time. The bundle holds its dependencies, so no `node_modules` is needed there.
+- **The machine or image that runs the release needs Node 24 or later on `PATH`**, and no other program. Only this
+  adapter needs Node at run time. The bundle holds its dependencies, so no `node_modules` is needed there.
 - [`Gizzard.SSR.Node`](lib/gizzard/ssr/node.ex) has options for the size of the pool and the time budget of a
-  page, which is 1 second.
+  page, which is 1 second. A page waits at most half of that for a free process. When all are busy for longer, it
+  is sent without server rendering, and the log says `GZ603`: raise `pool_size:`.
 
 ### A Content-Security-Policy
 
@@ -530,21 +531,39 @@ Rendered in the browser instead:
 - islands that appear later: after live navigation, or added by a patch;
 - an island with `ssr={false}` on its call, or declared `solid :name, ssr: false`;
 - an island in `<noscript>`, in a `<template>`, or in a `<.portal>` of your own;
-- an island whose DOM id holds a space, a quote, `=`, `<`, `>`, `&` or a backtick;
+- an island whose DOM id holds anything but the letters a to z and A to Z, digits, `-`, `_`, `:` and `.`;
 - every island of a response that is chunked, sent with `send_file`, or already compressed.
 
-Write a component so that it renders without a browser: do not read `window` or `document` while it renders.
-What you keep in a module's own variables is shared by every request that one Node process serves, so keep state
-in the component. **Strip `<solid-island>` from HTML that a user supplies**: the plug renders every island that
+Write a component so that it renders without a browser:
+
+- **Do not read `window` or `document`** while it renders, or at the top of its module.
+- **Do not wait for an event's reply while it renders.** There is no LiveView yet, so `props.on_<name>()`,
+  `pushEvent` and `pushEventTo` reject at once, and the browser renders the island. Pass what the first render needs
+  as a prop, and send events from an effect or an event handler.
+- **Return plain data from an async memo.** Solid sends it to the browser, and cannot send a function, a class
+  instance, a symbol or a module.
+- **Keep state in the component.** What you keep in a module's own variables is shared by every request that one
+  Node process serves.
+- Solid's `createUniqueId()` gives ids such as `cart~0000001` in a server-rendered island. They work in `for`, `aria-*`
+  and `getElementById`. In a CSS selector `~` has a meaning, so write `querySelector("#" + CSS.escape(id))`.
+
+**Strip `<solid-island>` from HTML that a user supplies**: the plug renders every island that
 it finds.
 
 ### When something goes wrong
 
-A page never fails because of server rendering. A component that throws is rendered in the browser and the others
-stay server-rendered. When the adapter is down or over its time budget, the page is sent as it was. Each failure
-is logged with a [code](docs/codes.md), and the `[:gizzard, :ssr]` telemetry span reports it. In the browser, a
-component's chunk that fails to load is asked for once more, and then its island stays as the server sent it
-until the page is loaded again.
+A page never fails because of server rendering, and neither does your application: if the renderer cannot start or
+keeps crashing, pages are sent without it. A component that throws is rendered in the browser and the others
+stay server-rendered. When the adapter is down, busy or over its time budget, the page is sent as it was. Each
+failure is logged with a [code](docs/codes.md), and the `[:gizzard, :ssr]` telemetry span reports the code. In the
+browser, a component's chunk that fails to load is asked for once more, and then its island stays as the server
+sent it until the page is loaded again.
+
+**The log holds the error of a component as the component wrote it.** Gizzard's own messages hold no props, but
+`throw new Error("no price for " + props.email)` puts the address in your log. Telemetry holds only names, codes and
+counts.
+
+If your application sets an `etag`, the plug makes it weak on a page that it filled.
 
 **Cost:** on an Apple M4 Max, a 100 KB page with 20 small islands took 1.6 ms longer and a 1 MB page 10 ms,
 most of it finding the islands, and a page without islands took 0.1 ms per 100 KB longer
