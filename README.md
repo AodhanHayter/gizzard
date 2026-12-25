@@ -4,8 +4,9 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 [Phoenix LiveView](https://hexdocs.pm/phoenix_live_view) pages. The server owns the data, LiveView sends the
 changes, and Solid updates only the parts of the DOM that changed.
 
-> **Pre-release. Do not use it in an application.** Islands can be declared, encoded, type-checked and tested.
-> There are no events, streams, slots, forms, production server rendering, installer or Hex package yet.
+> **Pre-release. Do not use it in an application.** Islands can be declared, encoded, type-checked and tested,
+> and they can talk to their LiveView. There are no streams, slots, forms, uploads, production server
+> rendering, installer or Hex package yet.
 
 ## Declare an island
 
@@ -70,6 +71,218 @@ attr :user, MyApp.Accounts.User, required: true
 
 [`Gizzard.Type`](lib/gizzard/type.ex) lists every type.
 
+## Send events to the server
+
+`event` declares what an island sends. The call site names a LiveView event for it, as for `phx-click`, and
+warns at compile time if it does not:
+
+```elixir
+defmodule MyAppWeb.TodoIslands do
+  use Gizzard
+
+  @doc "A todo list. Renders assets/solid/Todos.tsx."
+  attr :todos, {:list, %{id: :string, title: :string}}, required: true
+  event :add, %{id: :string, title: :string}
+  event :remove, %{id: :string}
+  solid :todos
+end
+```
+
+The events arrive in your own `handle_event/3`:
+
+```elixir
+defmodule MyAppWeb.TodoLive do
+  use Phoenix.LiveView
+  import MyAppWeb.TodoIslands
+
+  def mount(_params, _session, socket), do: {:ok, assign(socket, todos: [])}
+
+  def handle_event("add_todo", %{"id" => id, "title" => title}, socket)
+      when is_binary(id) and is_binary(title) and title != "" do
+    {:noreply, update(socket, :todos, &(&1 ++ [%{id: id, title: title}]))}
+  end
+
+  # Refused: the island's optimistic row goes away, because the list does not change.
+  def handle_event("add_todo", _params, socket), do: {:noreply, socket}
+
+  def handle_event("remove_todo", %{"id" => id}, socket) do
+    {:noreply, update(socket, :todos, fn todos -> Enum.reject(todos, &(&1.id == id)) end)}
+  end
+
+  def render(assigns) do
+    ~H"""
+    <.todos todos={@todos} on_add="add_todo" on_remove="remove_todo" />
+    """
+  end
+end
+```
+
+**The payload of an event is untrusted input.** Gizzard does not check or cast it on the server: it arrives with
+string keys, as the browser sent it, and anyone can send anything. In `handle_event/3`, match and guard what you
+take, cast it (for example with an Ecto changeset or an Ash action), and check that this user may do it.
+
+In the component, `props.on_add(payload)` returns a promise. Solid's `action` and `createOptimisticStore` show a
+change before the server has answered, and take it back if the server does not keep it:
+
+```tsx
+// assets/solid/Todos.tsx
+import { action, createOptimisticStore, createSignal, For, Show } from "solid-js";
+
+import type { TodosProps } from "./gizzard.gen";
+
+export default function Todos(props: TodosProps) {
+  // A copy, because props are read-only and the optimistic store is written to.
+  const [todos, setTodos] = createOptimisticStore(() => [...props.todos], []);
+  const [failed, setFailed] = createSignal(false);
+  let input: HTMLInputElement | undefined;
+
+  const add = action(function* (title: string) {
+    const todo = { id: crypto.randomUUID(), title };
+    setTodos((draft) => {
+      draft.push(todo);
+    });
+    yield props.on_add(todo);
+  });
+
+  const remove = action(function* (id: string) {
+    setTodos((draft) => {
+      draft.splice(
+        draft.findIndex((todo) => todo.id === id),
+        1,
+      );
+    });
+    yield props.on_remove({ id });
+  });
+
+  // An action fails when the event gets no reply, and its optimistic change is undone.
+  const run = async (work: Promise<void>) => {
+    setFailed(false);
+    try {
+      await work;
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  return (
+    <section>
+      <ul>
+        <For each={todos}>
+          {(todo) => (
+            <li>
+              <span>{todo.title}</span>
+              <button type="button" onClick={() => void run(remove(todo.id))}>
+                Remove
+              </button>
+            </li>
+          )}
+        </For>
+      </ul>
+      <input ref={input} aria-label="New todo" />
+      <button type="button" class="add" onClick={() => void run(add(input?.value ?? ""))}>
+        Add
+      </button>
+      <Show when={failed()}>
+        <p role="alert">Not saved. Try again.</p>
+      </Show>
+    </section>
+  );
+}
+```
+
+## Reply, and push to one island
+
+An event with `reply:` resolves with what the handler replies, and `push` declares what the server can send to
+one island by its DOM id. Both generate functions whose guards let the Elixir compiler warn about a wrong payload
+or a misspelt name:
+
+```elixir
+defmodule MyAppWeb.StepperIslands do
+  use Gizzard
+
+  attr :qty, :integer, required: true
+  event :set_qty, %{qty: :integer}, reply: %{qty: :integer}
+  push :highlight, %{note: :string}
+  solid :stepper
+end
+
+defmodule MyAppWeb.StepperLive do
+  use Phoenix.LiveView
+  import MyAppWeb.StepperIslands
+
+  def mount(_params, _session, socket), do: {:ok, assign(socket, qty: 1)}
+
+  def handle_event("set_qty", %{"qty" => qty}, socket) when is_integer(qty) and qty > 0 do
+    socket
+    |> assign(qty: qty)
+    |> push_stepper("stepper", :highlight, %{note: "saved"})
+    |> reply_stepper(:set_qty, %{qty: qty})
+  end
+
+  def render(assigns) do
+    ~H"""
+    <.stepper qty={@qty} on_set_qty="set_qty" />
+    """
+  end
+end
+```
+
+```tsx
+// assets/solid/Stepper.tsx
+import { useServerEvent } from "gizzard";
+import { createSignal } from "solid-js";
+
+import type { StepperProps, StepperPushes } from "./gizzard.gen";
+
+export default function Stepper(props: StepperProps) {
+  const [note, setNote] = createSignal("");
+  useServerEvent<StepperPushes>("highlight", (push) => setNote(push.note));
+
+  const more = async () => {
+    try {
+      const reply = await props.on_set_qty({ qty: props.qty + 1 });
+      setNote(`now ${reply.qty}`);
+    } catch {
+      setNote("not saved");
+    }
+  };
+
+  return (
+    <button type="button" onClick={() => void more()}>
+      {props.qty} {note()}
+    </button>
+  );
+}
+```
+
+- `push_<island>` and `reply_<island>` send only declared fields. A key that the shape does not name, or a struct
+  where it declares a map, raises `Gizzard.EncodeError`, and nothing is sent.
+- In a LiveComponent, add `phx-target={@myself}` to the call, and the island's events go to the component.
+- An island with several pushes names the one it listens for twice:
+  `useServerEvent<CartPushes, "highlight">("highlight", ...)`.
+
+### When an event's promise settles
+
+It resolves once the changes that the same reply made are in the island's props, also while a surrounding
+`phx-change` form is locked. It rejects if there is no reply: the LiveView is disconnected or crashes, the push
+times out, or the island is not inside a LiveView (in the root layout or a controller's page). An event called
+before the LiveView has joined waits for it.
+
+A push is not held back by a locked form, so it can arrive before the props that it talks about. Keep an island
+that listens for pushes out of a `phx-change` form.
+
+## The rest of the LiveView
+
+```tsx
+import { Link, useLive } from "gizzard";
+```
+
+- `<Link navigate="/orders">` and `<Link patch="/orders?page=2">` are live navigation, as `<.link>`.
+- `useLive()` gives `connected()`, `generation()` (it changes when a new process on the server answers),
+  `pushEvent`, `pushEventTo`, `js()`, `navigate` and `patch`.
+- A JS command is a prop: `attr :close, Phoenix.LiveView.JS` arrives as a function, and
+  `<.dialog close={JS.hide(to: "#dialog")} />` passes it.
+
 ## Set it up
 
 There is no installer yet. By hand, in the Mix project:
@@ -127,15 +340,22 @@ In a test, `Gizzard.Test` reads what an island receives, without a browser:
 ```elixir
 import Gizzard.Test
 
-{:ok, view, _html} = live(conn, ~p"/tally")
-assert %{"count" => 0} = props(island(view, "tally"))
+{:ok, view, _html} = live(conn, ~p"/todos")
+assert %{"todos" => []} = props(island(view, "todos"))
+
+emit(island(view, "todos"), :add, %{id: "1", title: "Tea"})
+assert %{"todos" => [%{"title" => "Tea"}]} = props(island(view, "todos"))
 ```
+
+`emit/3` checks the event and its payload against the declaration and then sends it as the component would,
+and `assert_push(island(view, "stepper"), :highlight, %{note: note})` waits for a push.
 
 Every error and warning has a code, listed in [docs/codes.md](docs/codes.md).
 
 The design is in [docs/design/core.md](docs/design/core.md). What the code does differently, what no test
-covers and what is still at risk are in the notes of [phase 1](docs/design/phase-1-notes.md) and
-[phase 2](docs/design/phase-2-notes.md).
+covers and what is still at risk are in the notes of [phase 1](docs/design/phase-1-notes.md),
+[phase 2](docs/design/phase-2-notes.md) and
+[phase 3](docs/design/phase-3-notes.md).
 
 ## Run all the tests
 

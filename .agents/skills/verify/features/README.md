@@ -9,8 +9,10 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | An island's failure or removal does not affect the others | [isolation-and-lifecycle.md](isolation-and-lifecycle.md) | `/isolation`, `/toggle`, `/stale` |
 | Only declared fields leave the server | [safe-encoding.md](safe-encoding.md) | `/ash`, `/ssr/ash` |
 | The declaration drives the component, the types and the tools | [declaration-and-types.md](declaration-and-types.md) | `mix gizzard.list`, `mix gizzard.types`, `mix compile` |
+| An island talks to its LiveView | [events-and-pushes.md](events-and-pushes.md) | `/panels`, `/todos`, `/rooted` |
+| Links and navigation from an island | [navigation.md](navigation.md) | `/nav`, `/ssr/nav` |
 
-Not built yet, so not in the map: events from an island to the server, pushes, streams, slots, forms, uploads, navigation links, a production SSR plug and the installer. Add a file here when a phase delivers one.
+Not built yet, so not in the map: streams, slots, forms, uploads, a production SSR plug and the installer. Add a file here when a phase delivers one.
 
 ## Baseline preconditions
 

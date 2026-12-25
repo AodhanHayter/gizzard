@@ -12,6 +12,8 @@
 //   --absent <text>         fail if <text> is anywhere in the document or in a WebSocket frame so far
 //   --disconnect            liveSocket.disconnect()
 //   --connect               liveSocket.connect(), then wait for the LiveView to join
+//   --back                  the browser's back button
+//   --same-document         fail if the page was loaded anew since the first load
 //
 // Evidence: tmp/verify/<time>-<name>/report.json and one screenshot per snapshot.
 // Exit code: 0 passed, 1 a step or the problem check failed, 2 bad usage.
@@ -39,7 +41,7 @@ for (let i = 0; i < rest.length; i += 1) {
   const flag = rest[i];
   if (flag === "--allow-problems") {
     allowProblems = true;
-  } else if (flag === "--disconnect" || flag === "--connect") {
+  } else if (["--disconnect", "--connect", "--back", "--same-document"].includes(flag)) {
     steps.push({ kind: flag.slice(2) });
   } else {
     const value = rest[(i += 1)];
@@ -123,6 +125,10 @@ const failures = [];
 try {
   await page.goto(BASE + path);
   await joined();
+  // A page load would lose this.
+  await page.evaluate(() => {
+    window.driveDocument = true;
+  });
   await snapshot("loaded");
 
   for (const step of steps) {
@@ -155,6 +161,10 @@ try {
     } else if (step.kind === "connect") {
       await page.evaluate(() => window.liveSocket.connect());
       await joined();
+    } else if (step.kind === "back") {
+      await page.goBack();
+    } else if (step.kind === "same-document") {
+      if (!(await page.evaluate(() => window.driveDocument === true))) failures.push(`${label}: the page was loaded anew`);
     }
     await snapshot(label);
   }

@@ -47,6 +47,8 @@ node .agents/skills/verify/scripts/drive.mjs <path> [--name label] [--browser ch
 | `--expect <css>=<text>` | Waits up to 5 s for the element's text to equal `<text>`. Fails the run if it never does |
 | `--absent <text>` | Fails the run if `<text>` is in the document or in any WebSocket frame received so far |
 | `--disconnect`, `--connect` | Calls `liveSocket.disconnect()`, or `connect()` and waits for the join |
+| `--back` | The browser's back button |
+| `--same-document` | Fails the run if the page was loaded anew since the first load, which proves that a navigation was live |
 
 A worked example, which proves that a server prop update reaches two islands, and that an island removed by the server stops while its sibling keeps updating:
 

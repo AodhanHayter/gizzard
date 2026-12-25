@@ -20,6 +20,17 @@ defmodule Gizzard.ReadmeTest do
     source
   end
 
+  # The source of one README module, under the namespace of this compilation. A block may hold several.
+  defp module(name) do
+    [part] =
+      for ["elixir", source] <- @blocks,
+          part <- String.split(source, ~r/^(?=defmodule )/m),
+          String.starts_with?(part, "defmodule MyAppWeb.#{name} do"),
+          do: part
+
+    String.replace(part, "MyAppWeb", "NS")
+  end
+
   test "the example compiles, renders and type-checks" do
     islands = String.replace(block("elixir", "defmodule MyAppWeb.Islands"), "MyAppWeb", "NS")
     page = String.replace(block("elixir", "defmodule MyAppWeb.TallyLive"), "MyAppWeb", "NS")
@@ -41,6 +52,43 @@ defmodule Gizzard.ReadmeTest do
 
     assert {"", 0} =
              Compile.type_check([{"gizzard.gen.ts", generated}, {"Tally.tsx", component}])
+  end
+
+  # The events examples: each compiles without a warning, renders and type-checks, and the optimistic list is
+  # the component that the browser suite drives.
+  for {islands, page, component, file, assigns, attribute} <- [
+        {"TodoIslands", "TodoLive", "Todos", "Todos.tsx", [todos: []], ~s(data-e-add="add_todo")},
+        {"StepperIslands", "StepperLive", "Stepper", "Stepper.tsx", [qty: 1],
+         ~s(data-e-set_qty="set_qty")}
+      ] do
+    test "the #{component} example compiles, renders and type-checks" do
+      islands = unquote(islands)
+      component = block("tsx", "// assets/solid/#{unquote(file)}")
+
+      namespace =
+        Compile.load!([
+          {"assets/solid/#{unquote(file)}", component},
+          {"lib/islands.ex", module(islands)},
+          {"lib/page.ex", module(unquote(page))}
+        ])
+
+      live = Module.concat(namespace, unquote(page))
+      assert render_component(&live.render/1, unquote(assigns)) =~ unquote(attribute)
+
+      [{_path, generated}] =
+        TypeScript.files(Module.concat(namespace, islands).__gizzard__())
+
+      assert {"", 0} =
+               Compile.type_check([
+                 {"gizzard.gen.ts", generated},
+                 {unquote(file), component}
+               ])
+    end
+  end
+
+  test "the optimistic list is the one that the browser suite drives" do
+    assert block("tsx", "// assets/solid/Todos.tsx") ==
+             File.read!("test/support/assets/solid/Todos.tsx")
   end
 
   test "the setup keeps LiveView's compiler, in the README and in the compiler's own documentation" do
