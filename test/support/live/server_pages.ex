@@ -39,8 +39,11 @@ defmodule Gizzard.TestApp.ServerOnlyLive do
   @moduledoc false
   # An island that misbehaves only on the server, beside an ordinary one.
   #
-  #   ?fail=1   it throws
-  #   ?ms=1000  it takes that long
+  #   ?fail=throw   it throws
+  #   ?fail=event   it waits for the reply to an event
+  #   ?fail=data    it reads data that Solid cannot send to the browser
+  #   ?fail=forget  it leaves a rejected promise that nobody catches, and renders
+  #   ?ms=1000      it takes that long
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
@@ -49,7 +52,7 @@ defmodule Gizzard.TestApp.ServerOnlyLive do
     {:ok,
      assign(socket,
        count: if(connected?(socket), do: 2, else: 1),
-       fail: params["fail"] == "1",
+       fail: params["fail"] || "no",
        ms: String.to_integer(params["ms"] || "0")
      )}
   end

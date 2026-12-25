@@ -30,6 +30,20 @@ export type {
 } from "./registry.js";
 
 const CHUNK_TIMEOUT_MS = 5000;
+const RETRY_MS = 500;
+
+// A browser asks for a failed module again, so a passing fault costs one short wait. Where it does not, as for a
+// failed import that the chunk makes itself in WebKit, the second attempt fails as the first did.
+async function importTwice<Module>(load: () => Promise<Module>): Promise<Module> {
+  try {
+    return await load();
+  } catch {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, RETRY_MS);
+    });
+    return load();
+  }
+}
 
 // Waits for one chunk, but not for ever: a chunk that hangs must not keep the socket closed.
 async function settled(name: string, loading: Promise<LoadedIsland>): Promise<void> {
@@ -74,7 +88,7 @@ export function defineIslands(registry: Registry): Islands {
   const loading = new Map<string, Promise<LoadedIsland>>();
 
   async function importIsland(name: string): Promise<LoadedIsland> {
-    const island = await loadIsland(registry, name);
+    const island = await loadIsland(registry, name, importTwice);
     loaded.set(name, island);
     return island;
   }

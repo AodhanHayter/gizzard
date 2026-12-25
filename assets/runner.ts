@@ -1,8 +1,12 @@
 // The Node process that `Gizzard.SSR.Node` runs, one per worker: `node runner.js <server bundle>`. A frame on
 // stdin or stdout is a 4-byte big-endian length and that many bytes of JSON, which is Erlang's `{packet, 4}`.
-// It takes one render at a time.
+// It takes one render at a time. A thread of its own reads stdin: see `stdin.ts`.
+import { once } from "node:events";
 import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
+import { leftBehindByModule } from "./diagnostics.js";
+import { surviveIslands, within } from "./left-behind.js";
 import type { Islands, RenderInput } from "./registry.js";
 
 interface Request {
@@ -40,6 +44,14 @@ const describe = (cause: unknown): string =>
 // stdout carries the protocol, so whatever a component writes there, `console.log` included, goes to stderr.
 const stdout = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr);
+// The BEAM is gone.
+process.stdout.on("error", () => {
+  process.exit(1);
+});
+
+surviveIslands((cause) => {
+  console.error(`${leftBehindByModule}\n${describe(cause)}`);
+});
 
 function send(message: object): void {
   const body = Buffer.from(JSON.stringify(message));
@@ -54,37 +66,33 @@ async function answer(render: Islands["render"], frame: string): Promise<void> {
     if (!isRequest(request)) {
       throw new Error("not a render request");
     }
-    send({ ok: await render(request.islands, { nonce: request.nonce ?? undefined }) });
+    const { islands, nonce } = request;
+    send({ ok: await render(islands, { nonce: nonce ?? undefined, within }) });
   } catch (error) {
     send({ error: describe(error) });
   }
 }
 
-function listen(render: Islands["render"]): void {
-  let pending = Buffer.alloc(0);
-  process.stdin.on("data", (chunk) => {
-    pending = Buffer.concat([pending, chunk]);
-    while (pending.length >= 4 && pending.length >= 4 + pending.readUInt32BE(0)) {
-      const end = 4 + pending.readUInt32BE(0);
-      const frame = pending.toString("utf8", 4, end);
-      pending = pending.subarray(end);
-      void answer(render, frame);
-    }
-  });
-  // The BEAM is gone.
-  process.stdin.on("end", () => {
-    process.exit(0);
-  });
-}
+const stdin = new Worker(new URL("./stdin.js", import.meta.url));
+// Without that thread nothing could end this process.
+stdin.on("error", (error) => {
+  console.error(error);
+  process.exit(1);
+});
+// Before the bundle, which can be in a loop itself.
+await once(stdin, "online");
 
 try {
   const bundle: unknown = await import(pathToFileURL(process.argv[2] ?? "").href);
   if (!isServerBundle(bundle)) {
     throw new Error("it exports no render function. Build it with the gizzard/vite plugin");
   }
-  listen(bundle.render);
+  const { render } = bundle;
+  stdin.on("message", (frame: string) => {
+    void answer(render, frame);
+  });
   send({ ready: true });
 } catch (error) {
+  // The pool ends the process when it reads this.
   send({ boot_error: describe(error) });
-  process.exitCode = 1;
 }

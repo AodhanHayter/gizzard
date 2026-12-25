@@ -81,7 +81,9 @@ test("islands that the browser renders work under that policy too", async ({ pag
 
 // Each still gives a page that the browser renders and that works.
 for (const [what, query] of [
-  ["a component that throws on the server", "fail=1"],
+  ["a component that throws on the server", "fail=throw"],
+  ["a component that reads an event's reply while it renders", "fail=event"],
+  ["a component whose data cannot be sent to the browser", "fail=data"],
   ["a stopped Node pool", "pool=stopped"],
   ["a bundle that fails at boot", "pool=broken"],
   ["a render over the time budget", "pool=tight&ms=1000"],
@@ -90,7 +92,7 @@ for (const [what, query] of [
     const response = await page.request.get(`/ssr/server-only?${query}`);
     expect(response.status()).toBe(200);
     // Only the island beside the throwing one was rendered; the others leave the page as it was.
-    expect((await response.text()).includes("_$HY")).toBe(query === "fail=1");
+    expect((await response.text()).includes("_$HY")).toBe(query.startsWith("fail="));
 
     await open(page, `/ssr/server-only?${query}`);
 
@@ -102,6 +104,26 @@ for (const [what, query] of [
     await expect(page.locator("solid-island[ssr]")).toHaveCount(0);
   });
 }
+
+// The id holds the `~` of the render id, which is a combinator in a CSS selector.
+test("an id from createUniqueId is found by getElementById and with CSS.escape", async ({
+  page,
+}) => {
+  await open(page, "/ssr/server-only");
+  await expect(serverRendered(page, "unruly")).not.toHaveCount(0);
+
+  const id = await page.locator("#unruly button").getAttribute("aria-describedby");
+  const found = await page.evaluate(
+    (given) => [
+      document.getElementById(given)?.className,
+      document.querySelector(`#${CSS.escape(given)}`)?.className,
+    ],
+    id ?? "",
+  );
+
+  expect(id).toMatch(/^unruly~\w+$/u);
+  expect(found).toEqual(["count", "count"]);
+});
 
 test("live navigation renders in the browser", async ({ page }) => {
   await open(page, "/ssr/nav");

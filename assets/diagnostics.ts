@@ -30,6 +30,18 @@ export const didNotStart = (host: string): string => `gizzard GZ404: ${host} did
 
 export const failed = (host: string): string => `gizzard GZ405: ${host} failed`;
 
+export const leftBehind = (host: string): string =>
+  `gizzard GZ405: ${host} left work on the server that failed after nothing waited for it. No page is affected. Catch the error, or start the work in an effect. The error is your component's own:`;
+
+export const leftBehindByModule =
+  "gizzard GZ405: a module of the server bundle left work that failed after nothing waited for it. No page is affected. Catch the error. It is your application's own:";
+
+export const abandoned = (error: string): string =>
+  `Solid gave up this render: data that the component read cannot be sent to the browser, such as a function, a class instance, a symbol or a module. Return plain data from the async memo. ${error}`;
+
+export const notJsonOnServer = (host: string, attribute: string): string =>
+  `gizzard GZ406: ${host} was not rendered on the server: ${attribute} is not JSON`;
+
 export const notJson = (host: string, attribute: string): string =>
   `gizzard GZ406: ${host} kept the last value of ${attribute}, which is not JSON`;
 
@@ -43,6 +55,9 @@ export const serverOnly =
 
 export const noElement =
   "gizzard GZ409: useLive().el is not available during server rendering. Read it in an effect or an event handler.";
+
+export const noEvents = (event: string): string =>
+  `gizzard GZ409: the event "${event}" was sent while the server rendered the island. There is no LiveView then, so nothing can answer. Send it from an effect or an event handler, and pass what the first render needs as a prop.`;
 
 export const notInLiveView = (host: string, event: string): string =>
   `gizzard GZ410: ${host} is not inside a LiveView, so "${event}" cannot be pushed. Render it from a LiveView, or from a sticky one in the layout.`;

@@ -5,6 +5,7 @@ import solid from "@solidjs/vite-plugin";
 import { isRunnableDevEnvironment } from "vite";
 import type { PluginOption, ViteDevServer } from "vite";
 
+import { surviveIslands, within } from "./left-behind.js";
 import type { Islands, RenderInput } from "./registry.js";
 
 // The one thing that the development server renders for Gizzard.
@@ -94,8 +95,22 @@ async function render(server: ViteDevServer, entry: string, text: string): Promi
   const result = await module.render(request.islands, {
     nonce: request.nonce ?? undefined,
     assetOrigin: server.config.server.origin,
+    within,
   });
   return JSON.stringify({ ok: result });
+}
+
+// Once in the process, although Vite makes a new server when its configuration changes.
+let surviving = false;
+
+function survive(): void {
+  if (!surviving) {
+    surviving = true;
+    surviveIslands((cause) => {
+      // Not an island's, so the process ends, as it does without Gizzard.
+      throw cause;
+    });
+  }
 }
 
 async function answer(
@@ -170,6 +185,7 @@ export default function gizzard(): PluginOption {
         entry = isPath(input) ? input : "";
       },
       configureServer(server) {
+        survive();
         server.middlewares.use((request, response, next) => {
           if (request.url !== ENDPOINT) {
             next();

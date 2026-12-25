@@ -4,10 +4,17 @@ import type { AssetManifest, AssetResolver, ResolvedAssets } from "@solidjs/web"
 import manifest from "virtual:solid-manifest";
 
 import type { IslandContext } from "./context.js";
-import { noCommands, noElement, staleServerBundle } from "./diagnostics.js";
+import {
+  abandoned,
+  noCommands,
+  noElement,
+  noEvents,
+  notJsonOnServer,
+  staleServerBundle,
+} from "./diagnostics.js";
 import { hook, rowsHook } from "./hooks.js";
 import { carried, NO_COMMAND, parseProp, parseRow } from "./json.js";
-import type { Json, Props } from "./json.js";
+import type { Carried, Json, Props } from "./json.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, Registry, Rendered, RenderInput, RenderOptions } from "./registry.js";
 import { createSlotElement } from "./slot-element.js";
@@ -30,9 +37,15 @@ export type {
   RenderResult,
 } from "./registry.js";
 
-// There is no page and no LiveView here, so nothing an island says goes anywhere: an event is never replied to.
-const unanswered = (): Promise<Json> => new Promise(() => {});
 const inert = (): void => {};
+
+// There is no LiveView here. A promise that never settles would keep the whole page waiting for an island that
+// reads the reply, so it is rejected. One that ignores the reply loses nothing, so that is no unhandled rejection.
+function refuse(event: string): Promise<Json> {
+  const refused = Promise.reject<Json>(new Error(noEvents(event)));
+  refused.catch(inert);
+  return refused;
+}
 
 const context: IslandContext = {
   live: {
@@ -41,8 +54,8 @@ const context: IslandContext = {
     },
     connected: () => false,
     generation: () => 0,
-    pushEvent: unanswered,
-    pushEventTo: unanswered,
+    pushEvent: refuse,
+    pushEventTo: (_target, event) => refuse(event),
     js: () => {
       throw new Error(noCommands);
     },
@@ -52,27 +65,36 @@ const context: IslandContext = {
   subscribe: () => inert,
 };
 
+function readProp({ kind, name, prop }: Carried, value: string, { rows = {} }: RenderInput) {
+  if (kind === "data") {
+    return parseProp(value);
+  }
+  if (kind === "rows") {
+    return (rows[prop] ?? []).map(({ id, row }) => parseRow(id, row));
+  }
+  if (kind === "event") {
+    return () => refuse(name);
+  }
+  if (kind === "slot") {
+    // Empty: what fills it is LiveView's HTML, which the caller has.
+    let element: ReturnType<typeof createSlotElement>;
+    return () => (element ??= createSlotElement(name));
+  }
+  return value === NO_COMMAND ? null : inert;
+}
+
 // The same props as the browser reads, so that the two trees match. Their functions do nothing.
-function readProps({ attributes, rows = {} }: RenderInput): Props {
+function readProps(input: RenderInput): Props {
   const props: Props = {};
-  for (const [attribute, value] of Object.entries(attributes)) {
+  for (const [attribute, value] of Object.entries(input.attributes)) {
     const found = carried(attribute);
-    if (found === undefined) {
-      continue;
-    }
-    const { kind, prop } = found;
-    if (kind === "data") {
-      props[prop] = parseProp(value);
-    } else if (kind === "rows") {
-      props[prop] = (rows[prop] ?? []).map(({ id, row }) => parseRow(id, row));
-    } else if (kind === "event") {
-      props[prop] = unanswered;
-    } else if (kind === "slot") {
-      // Empty: what fills it is LiveView's HTML, which the caller has.
-      let element: ReturnType<typeof createSlotElement>;
-      props[prop] = () => (element ??= createSlotElement(found.name));
-    } else {
-      props[prop] = value === NO_COMMAND ? null : inert;
+    if (found !== undefined) {
+      try {
+        props[found.prop] = readProp(found, value, input);
+      } catch {
+        // The parser's error quotes the text, which is the user's data and does not belong in a log.
+        throw diagnosed(notJsonOnServer(hostOf(input), attribute));
+      }
     }
   }
   return props;
@@ -118,6 +140,15 @@ function assets(origin: string | undefined): AssetManifest | AssetResolver {
   };
 }
 
+// A failure whose message says everything. The stack is what is logged of an error.
+function diagnosed(message: string): Error {
+  const error = new Error(message);
+  error.stack = message;
+  return error;
+}
+
+const hostOf = ({ id, name }: RenderInput): string => `<.${name} id="${id}">`;
+
 interface Outcome {
   rendered: Rendered;
   /** The component's module, if it was imported. */
@@ -129,24 +160,22 @@ async function renderIsland(
   input: RenderInput,
   { nonce, assetOrigin }: RenderOptions,
 ): Promise<Outcome> {
-  const { id, name } = input;
   let module: string | undefined;
   try {
-    const island = await loadIsland(registry, name);
+    // Once: Node keeps the error of a module that threw, so to ask again changes nothing.
+    const island = await loadIsland(registry, input.name, (load) => load());
     const { component } = island;
     module = island.module;
     const server = input.attributes["data-schema"];
     // The browser refuses to start an island whose digest differs, so its HTML would stay dead.
     if (server !== island.schema) {
-      const host = `<.${name} id="${id}">`;
-      const error = staleServerBundle({ host, server, bundle: island.schema });
-      return { rendered: { ok: false, error }, module };
+      throw diagnosed(staleServerBundle({ host: hostOf(input), server, bundle: island.schema }));
     }
     const props = readProps(input);
     // The island's error boundary turns a throw into a successful render of an empty fallback. The browser
     // would hydrate that and never try the component, so a rendered fallback is a failed island.
     let failed = false;
-    let failure: unknown;
+    let failure: { cause: unknown } | undefined;
     const tree = () =>
       islandTree({
         component,
@@ -159,18 +188,20 @@ async function renderIsland(
       });
     // Awaited, so that what an island reads under `<Loading>`, and its `lazy` components, are in the HTML.
     const html = await renderToStream(tree, {
-      renderId: renderIdOf(id),
+      renderId: renderIdOf(input.id),
       manifest: assets(assetOrigin),
       nonce,
       // The fallback is given a sanitised error. Only this is given the real one.
       onError: (cause: unknown) => {
-        failure = cause;
+        failure = { cause };
       },
     });
-    const rendered: Rendered = failed
-      ? { ok: false, error: describe(failure) }
-      : { ok: true, html };
-    return { rendered, module };
+    // Solid gives up a render whose data it cannot serialize, and then resolves with what it has: nothing.
+    if (failed || (failure !== undefined && html === "")) {
+      const error = describe(failure?.cause);
+      return { rendered: { ok: false, error: failed ? error : abandoned(error) }, module };
+    }
+    return { rendered: { ok: true, html }, module };
   } catch (error) {
     return { rendered: { ok: false, error: describe(error) }, module };
   }
@@ -186,10 +217,12 @@ export function defineIslands(registry: Registry): Islands {
     hooks: { Gizzard: hook, GizzardRows: rowsHook },
     ready: Promise.resolve(),
     render: async (batch, options = {}) => {
+      const { within = (_host, work) => work() } = options;
       const outcomes = await Promise.all(
-        batch.map(
-          async (input) => [input.id, await renderIsland(registry, input, options)] as const,
-        ),
+        batch.map(async (input) => {
+          const outcome = within(hostOf(input), () => renderIsland(registry, input, options));
+          return [input.id, await outcome] as const;
+        }),
       );
       const urls = new Set<string>();
       const seen = new Set<string>();

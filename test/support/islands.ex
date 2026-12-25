@@ -103,9 +103,9 @@ defmodule Gizzard.TestApp.Islands do
   slot :inner_block
   solid :lazy_note
 
-  # Throws, or takes long, while the server renders it.
+  # Fails in the way that `fail` names, or takes long, while the server renders it.
   attr :count, :integer, required: true
-  attr :fail, :boolean, default: false
+  attr :fail, :string, default: "no"
   attr :ms, :integer, default: 0
   solid :server_only
 

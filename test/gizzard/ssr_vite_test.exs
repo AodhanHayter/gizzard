@@ -49,20 +49,19 @@ defmodule Gizzard.SSR.ViteTest do
     end
   end
 
-  defp counter do
-    declared = Enum.find(TestApp.Islands.__gizzard__(), &(&1.name == :counter))
+  defp island(name, props) do
+    declared = Enum.find(TestApp.Islands.__gizzard__(), &(&1.name == name))
+    attributes = Map.new(props, fn {prop, value} -> {"data-p-#{prop}", JSON.encode!(value)} end)
 
     %{
-      id: "counter",
-      name: "counter",
-      attributes: %{
-        "data-schema" => Gizzard.Island.schema(declared),
-        "data-p-label" => ~s("from vite"),
-        "data-p-count" => "3"
-      },
+      id: Atom.to_string(name),
+      name: Atom.to_string(name),
+      attributes: Map.put(attributes, "data-schema", Gizzard.Island.schema(declared)),
       rows: %{}
     }
   end
+
+  defp counter, do: island(:counter, label: "from vite", count: 3)
 
   defp post(path, headers \\ [], type \\ ~c"application/json", method \\ :post) do
     url = String.to_charlist(@url <> path)
@@ -83,6 +82,19 @@ defmodule Gizzard.SSR.ViteTest do
     assert html =~ "from vite"
     assert result.script =~ ~s(nonce="n2")
     assert result.preload == []
+  end
+
+  test "runs on after a component left a promise that nobody catches" do
+    forgets = island(:server_only, count: 1, fail: "forget", ms: 0)
+
+    for islands <- [[forgets], [counter()]] do
+      assert {:ok, result} = Vite.render(islands, url: @url, timeout: 30_000)
+      assert [{:ok, _}] = Map.values(result.islands)
+      # A process that ends for it does so right after it answered.
+      Process.sleep(200)
+    end
+
+    assert {200, _} = post("/__gizzard/render")
   end
 
   test "answers only a POST of JSON from this machine, not from a page" do
