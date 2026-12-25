@@ -1,7 +1,7 @@
 defmodule Gizzard.Template do
   @moduledoc false
-  # The function body of an island's component. Each prop gets its own interpolation, so that LiveView resends
-  # only the attributes that changed.
+  # The function body of an island's component. Each prop and event gets its own interpolation, so that LiveView
+  # resends only the attributes that changed.
 
   alias Gizzard.Island
 
@@ -41,7 +41,6 @@ defmodule Gizzard.Template do
   defp later({:stream, _}), do: {"streams", 4}
   defp later({:form, _}), do: {"forms", 6}
   defp later(:upload), do: {"uploads", 6}
-  defp later(Phoenix.LiveView.JS), do: {"JS commands", 3}
 
   defp later({wrapper, type}) when wrapper in [:list, :map, :nullable, :page, :async],
     do: later(type)
@@ -55,8 +54,13 @@ defmodule Gizzard.Template do
     data = "__gizzard__(#{inspect(island.name)})"
 
     props =
-      Enum.map_join(island.props, fn %{name: name} ->
-        "  data-p-#{name}={Gizzard.Island.encode!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])}\n"
+      Enum.map_join(island.props, fn %{name: name} = prop ->
+        "  data-#{kind(prop)}-#{name}={Gizzard.Island.encode!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])}\n"
+      end)
+
+    events =
+      Enum.map_join(island.events, fn %{name: name} ->
+        "  data-e-#{name}={Gizzard.Island.event!(#{data}, @id, #{inspect(name)}, assigns[:on_#{name}])}\n"
       end)
 
     """
@@ -66,12 +70,19 @@ defmodule Gizzard.Template do
       data-class={@class}
       phx-hook="Gizzard"
       phx-update="ignore"
+      phx-target={assigns[:"phx-target"]}
+      data-target={assigns[:"phx-target"]}
       data-name="#{island.name}"
       data-schema={Gizzard.Island.schema(#{data})}
       data-ssr={!@ssr && "false"}
-    #{props}>
+    #{props}#{events}>
       <div data-root></div>
     </solid-island>
     """
   end
+
+  # A JS command becomes a function in the browser; every other prop is data.
+  defp kind(%{type: Phoenix.LiveView.JS}), do: "j"
+  defp kind(%{type: {:nullable, Phoenix.LiveView.JS}}), do: "j"
+  defp kind(_prop), do: "p"
 end

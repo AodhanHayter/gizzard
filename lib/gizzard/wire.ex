@@ -12,13 +12,14 @@ defmodule Gizzard.Wire do
 
   alias Gizzard.EncodeError
   alias Gizzard.Fields
+  alias Phoenix.LiveView.JS
 
   # Number.MAX_SAFE_INTEGER. JavaScript rounds larger integers without a warning.
   @max_safe_integer 9_007_199_254_740_991
 
   # The types that are not a module to look into.
   @builtin [:string, :boolean, :integer, :float, :atom, :map, :list, :any, :upload] ++
-             [Date, Time, DateTime, NaiveDateTime, Decimal, URI]
+             [Date, Time, DateTime, NaiveDateTime, Decimal, URI, Phoenix.LiveView.JS]
 
   # `is_list/1` is also true for an improper list, on which `Enum` fails and prints the tail. It has no length,
   # and a guard that fails is false.
@@ -62,6 +63,10 @@ defmodule Gizzard.Wire do
   defp plain(value, :boolean, _at) when is_boolean(value), do: value
   defp plain(value, :integer, at) when is_integer(value), do: integer!(value, at)
   defp plain(value, :float, _at) when is_float(value), do: value
+
+  # The command's operations are walked like any untyped value, so that an argument cannot carry a struct out.
+  defp plain(%JS{} = js, JS, at),
+    do: json(JS.to_encodable(js), :any, at)
 
   defp plain(value, :atom, _at) when is_atom(value) and not is_nil(value),
     do: Atom.to_string(value)

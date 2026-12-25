@@ -122,12 +122,12 @@ export type NothingProps = Record<string, never>;
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
   everything: {
-    schema: "1AC32D7B",
+    schema: "6A03861",
     keys: { rows: "sku" },
     load: () => import("./shop/Everything"),
   } satisfies Island<EverythingProps>,
   nothing: {
-    schema: "570BF381",
+    schema: "B52715E6",
     load: () => import("./Nothing"),
   } satisfies Island<NothingProps>,
 });

@@ -11,7 +11,7 @@ defmodule Gizzard do
         solid :cart
       end
 
-  `attr` and `slot` are LiveView's, and `attr` also takes the types of `t:Gizzard.Type.t/0`. The attributes
+  `event` and `push` declare what the island and the server say to each other. `attr` and `slot` are LiveView's, and `attr` also takes the types of `t:Gizzard.Type.t/0`. The attributes
   declared before `solid` become the island's props; the ones before an ordinary `def` stay that component's
   own. A call site gets LiveView's own compile-time checks: a misspelt, missing or mistyped attribute warns.
 
@@ -37,7 +37,20 @@ defmodule Gizzard do
     quote do
       use Phoenix.Component
       import Phoenix.Component, except: [attr: 2, attr: 3, slot: 1, slot: 2, slot: 3]
-      import Gizzard, only: [attr: 2, attr: 3, slot: 1, slot: 2, slot: 3, solid: 1, solid: 2]
+
+      import Gizzard,
+        only: [
+          attr: 2,
+          attr: 3,
+          slot: 1,
+          slot: 2,
+          slot: 3,
+          event: 2,
+          event: 3,
+          push: 2,
+          solid: 1,
+          solid: 2
+        ]
 
       Gizzard.Declaration.__setup__(__MODULE__)
       @on_definition Gizzard.Declaration
@@ -58,6 +71,39 @@ defmodule Gizzard do
     end
   end
 
+  @doc """
+  Declares an event that the island sends to the server. `shape` is its payload, a map of field names to types.
+
+  The island gets the attribute `on_<name>`, whose value is the name of a LiveView event, as `phx-click`'s is,
+  and a prop of the same name, a function that pushes that event and returns a promise. A call site that does
+  not wire it warns when it compiles.
+
+    * `reply: shape` - the shape of the reply. It also adds a clause to `reply_<island>/3`, which returns
+      `{:reply, encoded, socket}` for `handle_event/3`.
+    * `required: false` - the call site may leave the event out, and the island then has no such function.
+
+  The payload arrives in `handle_event/3` as the browser sent it, with string keys. Nothing checks or casts it
+  against the shape: treat it as untrusted input, as any LiveView event's parameters.
+  """
+  defmacro event(name, shape, opts \\ []) do
+    quote bind_quoted: [name: name, shape: shape, opts: opts] do
+      attr_opts = Gizzard.Declaration.__event__(__ENV__, name, shape, opts)
+      Phoenix.Component.attr(:"on_#{name}", :string, attr_opts)
+    end
+  end
+
+  @doc """
+  Declares a push from the server to one island, with the shape of its payload.
+
+  It adds a clause to `push_<island>(socket, id, name, payload)`, which sends the payload to the island whose
+  host has the DOM id `id` and returns the socket. The component receives it with `useServerEvent`.
+  """
+  defmacro push(name, shape) do
+    quote bind_quoted: [name: name, shape: shape] do
+      Gizzard.Declaration.__push__(__ENV__, name, shape)
+    end
+  end
+
   @doc "`Phoenix.Component.slot/3`. An island cannot take a slot yet."
   defmacro slot(name, opts \\ []) do
     {block, opts} = Keyword.pop(opts, :do)
@@ -68,7 +114,8 @@ defmodule Gizzard do
   defmacro slot(name, opts, do: block), do: declare_slot(name, opts, block)
 
   @doc """
-  Defines the island from the attributes declared so far.
+  Defines the island from the attributes, events and pushes declared so far. Besides `<name>/1` it defines
+  `push_<name>/4` if a push is declared, and `reply_<name>/3` if an event has a reply.
 
     * `from:` - the component's file under `assets/solid/`. The default is the island's name in camel case:
       `:order_form` renders `OrderForm.tsx`.
@@ -85,6 +132,11 @@ defmodule Gizzard do
 
       Phoenix.Component.attr(:class, :string, default: nil)
 
+      Phoenix.Component.attr(:"phx-target", :any,
+        default: nil,
+        doc: "Where the island's events go, as on any element: `{@myself}` in a LiveComponent."
+      )
+
       Phoenix.Component.attr(:ssr, :boolean,
         default: island.ssr,
         doc: "`false` leaves server rendering out."
@@ -97,6 +149,8 @@ defmodule Gizzard do
       Kernel.def unquote(name)(var!(assigns)) do
         unquote(Gizzard.Template.body(island))
       end
+
+      for clause <- Gizzard.Clauses.define(island), do: Code.eval_quoted(clause, [], __ENV__)
     end
   end
 

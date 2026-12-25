@@ -52,5 +52,7 @@ defmodule Gizzard.TestApp.Islands do
   solid :person_card
 
   attr :count, :integer, required: true
+  event :bump, %{}, reply: %{count: :integer}
+  push :bumped, %{count: :integer}
   solid :order
 end

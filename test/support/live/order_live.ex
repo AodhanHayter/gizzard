@@ -15,8 +15,11 @@ defmodule Gizzard.TestApp.OrderLive do
     Process.sleep(300)
     count = socket.assigns.count + 1
 
-    {:reply, %{count: count},
-     socket |> assign(count: count) |> push_event("bumped", %{count: count})}
+    socket
+    |> assign(count: count)
+    |> push_event("bumped", %{count: count})
+    |> push_order("order", :bumped, %{count: count})
+    |> reply_order(:bump, %{count: count})
   end
 
   def handle_event("change", %{"native" => native}, socket) do
@@ -35,7 +38,7 @@ defmodule Gizzard.TestApp.OrderLive do
       <div id="measure" phx-hook="Measure" phx-update="ignore">
         <button type="button">bump</button>
       </div>
-      <.order count={@count} />
+      <.order count={@count} on_bump="bump" />
     </.dynamic_tag>
     """
   end

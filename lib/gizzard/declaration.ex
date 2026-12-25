@@ -1,11 +1,14 @@
 defmodule Gizzard.Declaration do
   @moduledoc false
-  # What `attr`, `slot` and `solid` do while a declaration module's body runs: keep the attributes of the next
-  # island, check them, lower their types to LiveView's and build the `%Gizzard.Island{}`.
+  # What `attr`, `slot`, `event`, `push` and `solid` do while a declaration module's body runs: keep what is
+  # declared for the next island, check it, lower the types of attributes to LiveView's and build the
+  # `%Gizzard.Island{}`.
 
   alias Gizzard.Fields
   alias Gizzard.Island
+  alias Gizzard.Island.Event
   alias Gizzard.Island.Prop
+  alias Gizzard.Island.Push
 
   @scalars [:string, :boolean, :integer, :float, :atom]
   @plain @scalars ++ [:map, :list, :any, :upload]
@@ -22,8 +25,10 @@ defmodule Gizzard.Declaration do
   {:nullable, type}, {:page, type} or {:async, type}\
   """
 
+  @declared [:gizzard_attrs, :gizzard_slots, :gizzard_events, :gizzard_pushes]
+
   def __setup__(module) do
-    for attribute <- [:gizzard_attrs, :gizzard_slots, :gizzard_islands],
+    for attribute <- [:gizzard_islands | @declared],
         do: Module.register_attribute(module, attribute, accumulate: true)
   end
 
@@ -32,14 +37,7 @@ defmodule Gizzard.Declaration do
       {type, opts}
     else
       {key, opts} = Keyword.pop(opts, :key, :id)
-
-      with {part, advice} <- unknown(type) do
-        error!(env, env.line, "GZ102", """
-        attr #{inspect(name)} has type #{inspect(type)}, in which #{inspect(part)} is not a type.
-
-        #{advice}
-        """)
-      end
+      check_known!(env, env.line, "attr #{inspect(name)}", type)
 
       if not is_atom(key) do
         error!(env, env.line, "GZ102", """
@@ -57,11 +55,110 @@ defmodule Gizzard.Declaration do
 
   def __slot__(module, name), do: Module.put_attribute(module, :gizzard_slots, name)
 
-  # Attributes belong to the next function, as LiveView's do.
+  # Records an event and returns the options of its `on_<name>` attribute.
+  def __event__(env, name, payload, opts) do
+    check_event_name!(env, name)
+    check_once!(env, :gizzard_events, "event", name)
+
+    case Keyword.validate(opts, [:reply, required: true]) do
+      {:ok, opts} ->
+        check_payload!(env, "event #{inspect(name)}", "event #{inspect(name)},", payload)
+        reply = opts[:reply]
+
+        if Keyword.has_key?(opts, :reply) do
+          paste = "event #{inspect(name)}, #{inspect(payload)}, reply:"
+          check_payload!(env, "the reply of event #{inspect(name)}", paste, reply)
+        end
+
+        event = %Event{
+          name: name,
+          payload: payload,
+          reply: reply,
+          line: env.line,
+          required: opts[:required]
+        }
+
+        Module.put_attribute(env.module, :gizzard_events, event)
+        [required: opts[:required]]
+
+      {:error, [option | _]} ->
+        error!(env, env.line, "GZ110", """
+        event #{inspect(name)} has an option #{inspect(option)}. It takes reply: and required:, as in
+        event #{inspect(name)}, %{id: :string}, reply: %{ok: :boolean}, required: false
+        """)
+    end
+  end
+
+  def __push__(env, name, payload) do
+    if not is_atom(name) do
+      error!(env, env.line, "GZ105", """
+      push #{inspect(name)}: the name of a push is an atom, as in push :highlight, %{id: :string}
+      """)
+    end
+
+    check_once!(env, :gizzard_pushes, "push", name)
+    check_payload!(env, "push #{inspect(name)}", "push #{inspect(name)},", payload)
+    push = %Push{name: name, payload: payload, line: env.line}
+    Module.put_attribute(env.module, :gizzard_pushes, push)
+  end
+
+  defp check_once!(env, attribute, word, name) do
+    if Enum.any?(List.wrap(Module.get_attribute(env.module, attribute)), &(&1.name == name)) do
+      error!(env, env.line, "GZ109", """
+      #{word} #{inspect(name)} is declared twice for one island. Give one of them another name.
+      """)
+    end
+  end
+
+  # The name is part of a prop name, `on_<name>`, and of an attribute name, `data-e-<name>`.
+  defp check_event_name!(env, name) do
+    if not (is_atom(name) and lowercase?(name)) do
+      error!(env, env.line, "GZ105", """
+      event #{inspect(name)}: the name of an event is an atom with lowercase letters, digits and underscores
+      only. It is part of an attribute name, which the browser lowercases. Write, for example:
+
+          event :#{rename(name)}, ...
+      """)
+    end
+  end
+
+  # A payload or a reply is a map, and what crosses in it has a type in TypeScript and in JSON.
+  defp check_payload!(env, subject, paste, type) do
+    if not is_non_struct_map(type) do
+      error!(env, env.line, "GZ111", """
+      #{subject} has #{inspect(type)} where a shape is expected: a map of field names to types. Write,
+      for example:
+
+          #{paste} %{id: :string}
+      """)
+    end
+
+    check_known!(env, env.line, subject, type)
+
+    with part when part != nil <- client_only(type) do
+      error!(env, env.line, "GZ102", """
+      #{subject} has type #{inspect(type)}, in which #{inspect(part)} cannot be part of a payload. Forms,
+      streams, uploads and JS commands are props of their own: declare each with attr.
+      """)
+    end
+
+    check_type!(env, env.line, subject, paste, type)
+  end
+
+  # The first part of a type that only a whole prop can be.
+  defp client_only(type) when type in [:upload, Phoenix.LiveView.JS], do: type
+  defp client_only({wrapper, _} = type) when wrapper in [:stream, :form], do: type
+  defp client_only({wrapper, type}) when wrapper in @wrappers, do: client_only(type)
+
+  defp client_only(shape) when is_non_struct_map(shape),
+    do: shape |> Map.values() |> Enum.find_value(&client_only/1)
+
+  defp client_only(_type), do: nil
+
+  # What is declared belongs to the next function, as LiveView's attributes do.
   def __on_definition__(env, _kind, name, _args, _guards, _body) do
     if not String.starts_with?(Atom.to_string(name), "__") do
-      Module.delete_attribute(env.module, :gizzard_attrs)
-      Module.delete_attribute(env.module, :gizzard_slots)
+      Enum.each(@declared, &Module.delete_attribute(env.module, &1))
     end
   end
 
@@ -88,11 +185,13 @@ defmodule Gizzard.Declaration do
   def __solid__(env, name, opts) do
     attrs = take(env.module, :gizzard_attrs)
     slots = take(env.module, :gizzard_slots)
+    events = take(env.module, :gizzard_events)
+    pushes = take(env.module, :gizzard_pushes)
 
     case Keyword.validate(opts, [:from, ssr: true]) do
       {:ok, opts} ->
         check_island!(env, name, slots)
-        island = island(env, name, attrs, opts)
+        island = %{island(env, name, attrs, opts) | events: events, pushes: pushes}
         Module.put_attribute(env.module, :gizzard_islands, island)
         island
 
@@ -175,9 +274,10 @@ defmodule Gizzard.Declaration do
     end
   end
 
-  defp prop(env, island, %{name: name, opts: opts, line: line} = attr) do
+  defp prop(env, island, %{name: name, type: type, opts: opts, line: line} = attr) do
     check_name!(env, island, name, line)
-    check_type!(env, attr)
+    check_type!(env, line, "attr #{inspect(name)}", "attr #{inspect(name)},", type)
+    check_commands!(env, attr)
 
     %Prop{
       name: name,
@@ -188,6 +288,8 @@ defmodule Gizzard.Declaration do
     }
   end
 
+  defp lowercase?(name), do: Regex.match?(~r/\A[a-z][a-z0-9_]*\z/, Atom.to_string(name))
+
   defp check_name!(env, island, name, line) do
     cond do
       name in @reserved ->
@@ -196,7 +298,7 @@ defmodule Gizzard.Declaration do
         Remove the line, or give the prop another name.
         """)
 
-      not Regex.match?(~r/\A[a-z][a-z0-9_]*\z/, Atom.to_string(name)) ->
+      not lowercase?(name) ->
         error!(env, line, "GZ105", """
         attr #{inspect(name)} of solid #{inspect(island)}: a prop name has lowercase letters, digits and
         underscores only. The browser lowercases attribute names, so the component would receive
@@ -211,55 +313,80 @@ defmodule Gizzard.Declaration do
   end
 
   defp rename(name) do
-    name |> Atom.to_string() |> Macro.underscore() |> String.replace(~r/[^a-z0-9_]/, "_")
+    name |> to_string() |> Macro.underscore() |> String.replace(~r/[^a-z0-9_]/, "_")
   end
 
-  defp check_type!(env, %{name: name, type: type, line: line}) do
+  # `subject` names the declaration in a message, and `paste` starts the line that declares the type.
+  defp check_type!(env, line, subject, paste, type) do
     case problem(type, []) do
       nil ->
         :ok
 
       {:live_only, _} ->
         error!(env, line, "GZ102", """
-        attr #{inspect(name)} has type #{inspect(type)}, which cannot cross to the browser.
+        #{subject} has type #{inspect(type)}, which cannot cross to the browser.
         Write one of #{@types}.
         """)
 
       {:struct, module, []} ->
         error!(env, line, "GZ103", """
-        attr #{inspect(name)} has type #{inspect(type)}, which does not say which fields may be sent to the
+        #{subject} has type #{inspect(type)}, which does not say which fields may be sent to the
         browser. List them:
 
-            attr #{inspect(name)}, #{inspect(name_fields(type, module))}
+            #{paste} #{inspect(name_fields(type, module))}
 
         Only Ash resources can be used bare, because they mark their public attributes.
         """)
 
       {:struct, module, path} ->
         error!(env, line, "GZ103", """
-        attr #{inspect(name)}: #{Enum.join(path, ".")} holds a #{inspect(module)}, which does not say which
+        #{subject}: #{Enum.join(path, ".")} holds a #{inspect(module)}, which does not say which
         fields may be sent to the browser. List them inside the list of fields:
 
             #{nest(path)}
         """)
 
       {:field, reason} ->
-        error!(env, line, "GZ104", "attr #{inspect(name)}: #{reason}\n")
+        error!(env, line, "GZ104", "#{subject}: #{reason}\n")
 
       {:recursive, module} ->
         error!(env, line, "GZ104", """
-        attr #{inspect(name)}: #{inspect(module)} holds itself, so it has no finite type. Name its fields:
+        #{subject}: #{inspect(module)} holds itself, so it has no finite type. Name its fields:
 
-            attr #{inspect(name)}, {#{inspect(module)}, [:id]}
+            #{paste} {#{inspect(module)}, [:id]}
         """)
 
       {:unknown, module} ->
         error!(env, line, "GZ102", """
-        attr #{inspect(name)} has type #{inspect(type)}, and #{inspect(module)} is not a struct, an Ash
+        #{subject} has type #{inspect(type)}, and #{inspect(module)} is not a struct, an Ash
         resource or a Gizzard.Type. Write one of #{@types}.
         """)
     end
   end
+
+  # A JS command becomes a function, so it is a whole prop and not a value inside one.
+  defp check_commands!(_env, %{type: Phoenix.LiveView.JS}), do: :ok
+  defp check_commands!(_env, %{type: {:nullable, Phoenix.LiveView.JS}}), do: :ok
+
+  defp check_commands!(env, %{name: name, type: type, line: line}) do
+    if holds_commands?(type) do
+      error!(env, line, "GZ102", """
+      attr #{inspect(name)} has type #{inspect(type)}, which holds a JS command inside a value. A command
+      becomes a function in the browser, so it is a prop of its own. Declare it with:
+
+          attr :#{name}_command, Phoenix.LiveView.JS
+      """)
+    end
+  end
+
+  defp holds_commands?(Phoenix.LiveView.JS), do: true
+  defp holds_commands?({wrapper, type}) when wrapper in @wrappers, do: holds_commands?(type)
+  defp holds_commands?({:form, shape}), do: holds_commands?(shape)
+
+  defp holds_commands?(shape) when is_non_struct_map(shape),
+    do: shape |> Map.values() |> Enum.any?(&holds_commands?/1)
+
+  defp holds_commands?(_type), do: false
 
   # The first thing in a type that cannot be sent: nil if all of it can. `seen` stops at an embedded resource
   # that holds itself.
@@ -356,6 +483,16 @@ defmodule Gizzard.Declaration do
     if left_out? or Keyword.fetch(opts, :default) == {:ok, nil},
       do: {:nullable, type},
       else: type
+  end
+
+  defp check_known!(env, line, subject, type) do
+    with {part, advice} <- unknown(type) do
+      error!(env, line, "GZ102", """
+      #{subject} has type #{inspect(type)}, in which #{inspect(part)} is not a type.
+
+      #{advice}
+      """)
+    end
   end
 
   # The first part of a declared type that is not a type, and what to write instead.

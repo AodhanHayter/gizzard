@@ -6,7 +6,9 @@ defmodule Gizzard.EncodeError do
   struct or of a string, which may be secret.
   """
 
-  # `island`, `id` and `declared_at` are filled in by `Gizzard.Island`, which knows them.
+  # `island`, `id` and `declared_at` are filled in by `Gizzard.Island`, which knows them. For the payload of a
+  # push or a reply, `Gizzard.Events` fills in `call`, the call as it was written, and `declaration`, the start
+  # of the line that declares the payload.
   defexception [
     :at,
     :expected,
@@ -20,7 +22,9 @@ defmodule Gizzard.EncodeError do
     :reason,
     :island,
     :id,
-    :declared_at
+    :declared_at,
+    :call,
+    :declaration
   ]
 
   @type t :: %__MODULE__{
@@ -36,7 +40,9 @@ defmodule Gizzard.EncodeError do
           reason: String.t() | nil,
           island: atom | nil,
           id: String.t() | nil,
-          declared_at: String.t() | nil
+          declared_at: String.t() | nil,
+          call: String.t() | nil,
+          declaration: String.t() | nil
         }
 
   # What to load, as the query that reads the outermost record writes it: `[lines: [:subtotal]]`.
@@ -51,9 +57,12 @@ defmodule Gizzard.EncodeError do
   def record(%__MODULE__{} = error, module, depth), do: %{error | record: {module, depth}}
 
   @impl true
-  def message(%__MODULE__{at: [prop | _]} = error) do
+  def message(%__MODULE__{call: nil, at: [prop | _]} = error) do
     "gizzard GZ301: #{subject(error)}cannot send prop `#{prop}`.\n\n#{body(error)}"
   end
+
+  def message(%__MODULE__{call: call} = error),
+    do: "gizzard GZ301: #{call} cannot send its payload.\n\n#{body(error)}"
 
   defp subject(%{island: nil}), do: ""
   defp subject(%{island: island, id: id}), do: ~s(<.#{island} id="#{id}"> )
@@ -80,13 +89,15 @@ defmodule Gizzard.EncodeError do
   # A struct in a value that names no fields: say how to name them.
   defp body(%{struct: module, within: within, at: [prop | rest]} = error)
        when module != nil and within in [:map, :list, :any] do
+    declaration = error.declaration || "attr #{inspect(prop)},"
+
     """
       at:  #{path(error.at)}
       got: a %#{inspect(module)}{} struct inside a value typed #{inspect(within)}
 
     Structs cross to the browser only when the declaration names their fields:
 
-        attr #{inspect(prop)}, #{suggestion(rest, "{#{inspect(module)}, [:id, :name]}")}
+        #{declaration} #{suggestion(rest, "{#{inspect(module)}, [:id, :name]}")}
     """
   end
 

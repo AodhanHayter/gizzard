@@ -48,6 +48,30 @@ defmodule Gizzard.InfoTest do
            """
   end
 
+  test "events, replies and pushes are part of a declaration, in text and in JSON" do
+    assert %{events: [%{name: :bump, reply: %{count: :integer}}], pushes: [%{name: :bumped}]} =
+             Enum.find(Info.islands(:gizzard), &(&1.name == :order))
+
+    assert list([]) =~ """
+             count: :integer
+             event bump: %{}, reply: %{count: :integer}
+             push bumped: %{count: :integer}
+           """
+
+    assert %{
+             "events" => [
+               %{
+                 "name" => "bump",
+                 "payload" => "%{}",
+                 "reply" => "%{count: :integer}",
+                 "typescript" => %{"payload" => "Record<string, never>"},
+                 "required" => true
+               }
+             ],
+             "pushes" => [%{"name" => "bumped", "payload" => "%{count: :integer}"}]
+           } = list(["--json"]) |> JSON.decode!() |> Enum.find(&(&1["name"] == "order"))
+  end
+
   test "mix gizzard.list --json prints the same as data" do
     islands = list(["--json"]) |> JSON.decode!()
 

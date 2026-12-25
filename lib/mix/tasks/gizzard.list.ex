@@ -8,8 +8,10 @@ defmodule Mix.Tasks.Gizzard.List do
       $ mix gizzard.list --json
 
   `--json` prints an array of islands, each with its `name`, `module`, `file`, `line`, `component`, `ssr`,
-  `schema`, `doc` and `props`; each prop has its `name`, declared `type`, `typescript` type, `key`, `line` and
-  `doc`.
+  `schema`, `doc`, `props`, `events` and `pushes`; each prop has its `name`, declared `type`, `typescript` type,
+  `key`, `line` and `doc`. Each event has its `name`, declared `payload` and `reply`, their `typescript` types,
+  `required` and `line`; an event without a reply has `null` for both replies. Each push has its `name`,
+  declared `payload`, its `typescript` type and `line`.
   """
 
   use Mix.Task
@@ -50,12 +52,22 @@ defmodule Mix.Tasks.Gizzard.List do
   end
 
   defp text(island) do
-    props =
-      Enum.map_join(island.props, &"  #{&1.name}: #{inspect(&1.type, limit: :infinity)}\n")
+    props = Enum.map_join(island.props, &"  #{&1.name}: #{declared(&1.type)}\n")
+
+    events =
+      Enum.map_join(island.events, fn event ->
+        reply = if event.reply, do: ", reply: #{declared(event.reply)}", else: ""
+        optional = if event.required, do: "", else: ", required: false"
+        "  event #{event.name}: #{declared(event.payload)}#{reply}#{optional}\n"
+      end)
+
+    pushes = Enum.map_join(island.pushes, &"  push #{&1.name}: #{declared(&1.payload)}\n")
 
     "<.#{island.name}>  #{inspect(island.module)}  #{island.file}:#{island.line}\n" <>
-      "  #{island.component}\n" <> props
+      "  #{island.component}\n" <> props <> events <> pushes
   end
+
+  defp declared(type), do: inspect(type, limit: :infinity)
 
   defp data(island) do
     %{
@@ -67,14 +79,39 @@ defmodule Mix.Tasks.Gizzard.List do
       ssr: island.ssr,
       schema: Island.schema(island),
       doc: island.doc,
-      props: Enum.map(island.props, &prop/1)
+      props: Enum.map(island.props, &prop/1),
+      events: Enum.map(island.events, &event/1),
+      pushes: Enum.map(island.pushes, &push/1)
+    }
+  end
+
+  defp event(event) do
+    %{
+      name: event.name,
+      payload: declared(event.payload),
+      reply: event.reply && declared(event.reply),
+      typescript: %{
+        payload: TypeScript.type(event.payload),
+        reply: event.reply && TypeScript.type(event.reply)
+      },
+      required: event.required,
+      line: event.line
+    }
+  end
+
+  defp push(push) do
+    %{
+      name: push.name,
+      payload: declared(push.payload),
+      typescript: TypeScript.type(push.payload),
+      line: push.line
     }
   end
 
   defp prop(prop) do
     %{
       name: prop.name,
-      type: inspect(prop.type, limit: :infinity),
+      type: declared(prop.type),
       typescript: TypeScript.type(prop.type),
       key: prop.key,
       line: prop.line,

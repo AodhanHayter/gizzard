@@ -108,40 +108,40 @@ export interface SlowProps {
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
   boom_effect: {
-    schema: "4A891348",
+    schema: "E13FF5A5",
     load: () => import("./BoomEffect"),
   } satisfies Island<BoomEffectProps>,
   boom_render: {
-    schema: "23EAB3C7",
+    schema: "10CD6A3",
     load: () => import("./BoomRender"),
   } satisfies Island<BoomRenderProps>,
   coded_rows: {
-    schema: "2A14B7A3",
+    schema: "6845BC53",
     keys: { items: "code" },
     load: () => import("./Rows"),
   } satisfies Island<CodedRowsProps>,
   counter: {
-    schema: "DD107CF3",
+    schema: "A431707F",
     load: () => import("./Counter"),
   } satisfies Island<CounterProps>,
   order: {
-    schema: "22D9825D",
+    schema: "A9CFFB98",
     load: () => import("./Order"),
   } satisfies Island<OrderProps>,
   person_card: {
-    schema: "C3B5D5A7",
+    schema: "D89E1B38",
     load: () => import("./PersonCard"),
   } satisfies Island<PersonCardProps>,
   probe: {
-    schema: "87A0B190",
+    schema: "212FEF10",
     load: () => import("./Probe"),
   } satisfies Island<ProbeProps>,
   rows: {
-    schema: "C004079",
+    schema: "240C813C",
     load: () => import("./Rows"),
   } satisfies Island<RowsProps>,
   slow: {
-    schema: "C3AD3997",
+    schema: "DE39BBE4",
     load: () => import("./Slow"),
   } satisfies Island<SlowProps>,
 });
