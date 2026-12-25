@@ -3,6 +3,9 @@ defmodule Gizzard.TypeScript do
   Writes `gizzard.gen.ts` from the island declarations: a props interface per island, checked against its
   component with `satisfies Island<Props>`, and the registry that loads them.
 
+  Each event is a prop, `on_<name>`, a function from its payload to a promise of its reply. The pushes of an
+  island are an interface of their own, `<Island>Pushes`, for `useServerEvent<CartPushes>`.
+
   There is one file per `assets/solid/` directory, which for a Phoenix application is one file. The
   `:gizzard` Mix compiler and `mix gizzard.types` write it.
   """
@@ -44,10 +47,7 @@ defmodule Gizzard.TypeScript do
     modules = islands |> Enum.map(&inspect(&1.module)) |> Enum.uniq() |> Enum.sort()
 
     types =
-      [
-        "Island"
-        | Enum.flat_map(islands, fn island -> Enum.flat_map(island.props, &uses(&1.type)) end)
-      ]
+      ["Island" | Enum.flat_map(islands, fn island -> Enum.flat_map(sent(island), &uses/1) end)]
       |> Enum.uniq()
       |> Enum.sort()
 
@@ -83,21 +83,48 @@ defmodule Gizzard.TypeScript do
     end)
   end
 
-  defp props_name(island), do: Macro.camelize(Atom.to_string(island.name)) <> "Props"
+  # Every type that an island's file mentions: what it is sent, what it sends and what is replied.
+  defp sent(island) do
+    Enum.map(island.props, & &1.type) ++
+      Enum.map(island.events, & &1.payload) ++
+      for(%{reply: reply} <- island.events, reply, do: reply) ++
+      Enum.map(island.pushes, & &1.payload)
+  end
+
+  defp props_name(island), do: type_name(island) <> "Props"
+
+  defp type_name(island), do: Macro.camelize(Atom.to_string(island.name))
 
   defp interface(island) do
-    declaration =
-      case island.props do
-        [] ->
-          "export type #{props_name(island)} = Record<string, never>;\n"
+    lines =
+      Enum.map(island.props, &(comment(&1.doc, "  ") <> field(&1.name, &1.type, "  "))) ++
+        Enum.map(island.events, &callback/1)
 
-        props ->
-          "export interface #{props_name(island)} {\n" <>
-            Enum.map_join(props, &(comment(&1.doc, "  ") <> field(&1.name, &1.type, "  "))) <>
-            "}\n"
+    declaration =
+      case lines do
+        [] -> "export type #{props_name(island)} = Record<string, never>;\n"
+        lines -> "export interface #{props_name(island)} {\n#{Enum.join(lines)}}\n"
       end
 
-    @keep <> comment(island.doc, "") <> declaration
+    @keep <> comment(island.doc, "") <> declaration <> pushes(island)
+  end
+
+  # The function that sends one event. An event that a call site may leave out may not be there.
+  defp callback(event) do
+    optional = if event.required, do: "", else: "?"
+    reply = if event.reply, do: print(event.reply, "  "), else: "void"
+
+    "  readonly on_#{event.name}#{optional}: (payload: #{print(event.payload, "  ")}) => " <>
+      "Promise<#{reply}>;\n"
+  end
+
+  defp pushes(%{pushes: []}), do: ""
+
+  defp pushes(island) do
+    lines =
+      Enum.map_join(island.pushes, &"  #{property(&1.name)}: #{print(&1.payload, "  ")};\n")
+
+    "\n" <> @keep <> "export interface #{type_name(island)}Pushes {\n#{lines}}\n"
   end
 
   defp entry(island) do

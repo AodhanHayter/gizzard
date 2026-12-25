@@ -74,6 +74,62 @@ defmodule Gizzard.TscTest do
     assert output =~ "Property 'txet' does not exist on type 'EverythingProps'"
   end
 
+  # A component that sends events and reads a reply.
+  defp sending(body) do
+    """
+    import type { EverythingProps } from "../gizzard.gen";
+
+    export default function Everything(props: EverythingProps) {
+      const send = async () => {
+        #{body}
+      };
+      return <button onClick={send} />;
+    }
+    """
+  end
+
+  test "an event takes its payload and replies with what is declared", %{generated: generated} do
+    right = """
+    await props.on_remove({ id: "a" });
+    const reply = await props.on_set_qty({ id: "a", qty: 2 });
+    await props.on_refresh?.({});
+    return reply.qty.toFixed() + reply.at.toUpperCase();
+    """
+
+    assert {"", 0} = check(generated, sending(right))
+  end
+
+  test "an event with a wrong payload fails, naming the field", %{generated: generated} do
+    assert {output, status} = check(generated, sending("await props.on_remove({ id: 1 });"))
+    assert status != 0
+    assert output =~ "Type 'number' is not assignable to type 'string'"
+
+    assert {output, _} = check(generated, sending("await props.on_remove({ idd: \"a\" });"))
+    assert output =~ "'idd' does not exist in type"
+  end
+
+  test "reading a reply field that is not declared fails, naming it", %{generated: generated} do
+    wrong = "return (await props.on_set_qty({ id: \"a\", qty: 2 })).total;"
+
+    assert {output, status} = check(generated, sending(wrong))
+    assert status != 0
+    assert output =~ "Property 'total' does not exist on type"
+  end
+
+  test "an event that the declaration does not know fails, naming it", %{generated: generated} do
+    assert {output, status} = check(generated, sending("await props.on_remov({ id: \"a\" });"))
+    assert status != 0
+    assert output =~ "Property 'on_remov' does not exist on type 'EverythingProps'"
+  end
+
+  test "an event that a call site may leave out has to be checked before it is called", %{
+    generated: generated
+  } do
+    assert {output, status} = check(generated, sending("await props.on_refresh({});"))
+    assert status != 0
+    assert output =~ "possibly 'undefined'"
+  end
+
   test "oxfmt leaves the generated file as it is", %{generated: generated} do
     # Not under tmp/, which the formatter's configuration ignores.
     path = "test/gizzard/golden/zz_formatted.gen.ts"

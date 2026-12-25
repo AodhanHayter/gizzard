@@ -31,6 +31,16 @@ export interface CounterProps {
 // prettier-ignore
 export interface OrderProps {
   readonly count: number;
+  readonly on_bump: (payload: Record<string, never>) => Promise<{
+    readonly count: number;
+  }>;
+}
+
+// prettier-ignore
+export interface OrderPushes {
+  bumped: {
+    readonly count: number;
+  };
 }
 
 // prettier-ignore

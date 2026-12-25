@@ -79,6 +79,17 @@ defmodule Gizzard.TestApp.EveryType do
 
     attr :photos, :upload, required: true
     attr :close, Phoenix.LiveView.JS, required: true
+    attr :open, Phoenix.LiveView.JS
+
+    event :remove, %{id: :string}
+    event :set_qty, %{id: :string, qty: :integer}, reply: %{qty: :integer, at: DateTime}
+    event :refresh, %{}, required: false
+
+    event :pick, %{person: {Gizzard.TestApp.Person, [:name]}},
+      reply: %{seen: {:page, {Gizzard.TestApp.Person, [:name]}}}
+
+    push :highlight, %{id: :string}
+    push :moved, %{rows: {:list, %{sku: :string, at: {:nullable, Date}}}}
     solid :everything, from: "shop/Everything.tsx"
 
     solid :nothing

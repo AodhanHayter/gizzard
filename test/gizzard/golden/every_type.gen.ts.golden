@@ -114,6 +114,40 @@ export interface EverythingProps {
   }>;
   readonly photos: Upload;
   readonly close: () => void;
+  readonly open: (() => void) | null;
+  readonly on_remove: (payload: {
+    readonly id: string;
+  }) => Promise<void>;
+  readonly on_set_qty: (payload: {
+    readonly id: string;
+    readonly qty: number;
+  }) => Promise<{
+    readonly at: string;
+    readonly qty: number;
+  }>;
+  readonly on_refresh?: (payload: Record<string, never>) => Promise<void>;
+  readonly on_pick: (payload: {
+    readonly person: {
+      readonly name: string | null;
+    };
+  }) => Promise<{
+    readonly seen: Page<{
+      readonly name: string | null;
+    }>;
+  }>;
+}
+
+// prettier-ignore
+export interface EverythingPushes {
+  highlight: {
+    readonly id: string;
+  };
+  moved: {
+    readonly rows: ReadonlyArray<{
+      readonly at: string | null;
+      readonly sku: string;
+    }>;
+  };
 }
 
 // prettier-ignore
@@ -122,7 +156,7 @@ export type NothingProps = Record<string, never>;
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
   everything: {
-    schema: "6A03861",
+    schema: "12921E3A",
     keys: { rows: "sku" },
     load: () => import("./shop/Everything"),
   } satisfies Island<EverythingProps>,
