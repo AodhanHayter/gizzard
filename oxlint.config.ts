@@ -18,6 +18,8 @@ export default defineConfig({
     "priv/static/**",
     "tmp/**",
     "tools/oxlint/anti-slop/**",
+    // Agent tooling, not library source.
+    ".agents/**",
   ],
   jsPlugins: [
     ...(cloudflare.jsPlugins ?? []),

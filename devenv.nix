@@ -22,13 +22,13 @@
     oxfmt = {
       enable = true;
       settings.binPath = "./node_modules/.bin/oxfmt";
-      excludes = [ "^tools/oxlint/anti-slop/" ];
+      excludes = [ "^tools/oxlint/anti-slop/" "^\\.agents/" ];
     };
     oxlint = {
       enable = true;
       after = [ "oxfmt" ];
       settings.binPath = "./node_modules/.bin/oxlint";
-      excludes = [ "^tools/oxlint/anti-slop/" ];
+      excludes = [ "^tools/oxlint/anti-slop/" "^\\.agents/" ];
     };
   };
 }
