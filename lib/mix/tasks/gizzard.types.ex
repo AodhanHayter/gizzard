@@ -15,6 +15,9 @@ defmodule Mix.Tasks.Gizzard.Types do
   alias Gizzard.Info
   alias Gizzard.TypeScript.Stale
 
+  # In an umbrella, once in each application.
+  @recursive true
+
   @impl true
   def run(args) do
     {options, []} = OptionParser.parse!(args, strict: [check: :boolean])

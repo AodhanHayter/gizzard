@@ -16,7 +16,7 @@ defmodule Gizzard.MixProjectTest do
 
     def project do
       [
-        app: :fixture,
+        app: :fixture_app,
         version: "0.1.0",
         elixir: "~> 1.20",
         elixirc_paths: elixirc_paths(Mix.env()),
@@ -33,6 +33,25 @@ defmodule Gizzard.MixProjectTest do
 
     defp elixirc_paths(:test), do: ["lib", "test/support"]
     defp elixirc_paths(_), do: ["lib"]
+  end
+  """
+
+  # An umbrella whose only application is the project above. It shares the build, so it adds no time.
+  @umbrella Path.join(@root, "tmp/fixture_umbrella")
+  @umbrella_exs """
+  defmodule FixtureUmbrella.MixProject do
+    use Mix.Project
+
+    def project do
+      [
+        apps_path: "..",
+        apps: [:fixture_app],
+        lockfile: "../fixture_app/mix.lock",
+        deps_path: "../../deps",
+        build_path: "../fixture_app/_build",
+        deps: []
+      ]
+    end
   end
   """
 
@@ -57,6 +76,7 @@ defmodule Gizzard.MixProjectTest do
   setup_all do
     files = %{
       "mix.exs" => @mix_exs,
+      "../fixture_umbrella/mix.exs" => @umbrella_exs,
       "mix.lock" => File.read!(Path.join(@root, "mix.lock")),
       "config/config.exs" => "import Config\nconfig :phoenix, :json_library, JSON\n",
       "assets/solid/Cart.tsx" => "",
@@ -84,9 +104,9 @@ defmodule Gizzard.MixProjectTest do
     if File.read(path) != {:ok, content}, do: File.write!(path, content)
   end
 
-  defp mix(args, env \\ "dev", extra \\ []) do
+  defp mix(args, env \\ "dev", extra \\ [], directory \\ @fixture) do
     System.cmd("mix", args,
-      cd: @fixture,
+      cd: directory,
       env: [{"MIX_ENV", env}, {"MIX_BUILD_PATH", nil}, {"MIX_BUILD_ROOT", nil}] ++ extra,
       stderr_to_stdout: true
     )
@@ -159,6 +179,17 @@ defmodule Gizzard.MixProjectTest do
 
     assert mix!(["gizzard.types"], "test") =~ "Wrote assets/solid/gizzard.gen.ts"
     assert mix!(["gizzard.types", "--check"], "test") =~ "up to date"
+  end
+
+  test "at the root of an umbrella, mix gizzard.types writes the file of each application" do
+    {output, status} = mix(["gizzard.types"], "dev", [], @umbrella)
+
+    assert status == 0, output
+    assert output =~ "Wrote assets/solid/gizzard.gen.ts"
+    assert File.read!(@generated) =~ "readonly name: unknown;"
+
+    {output, status} = mix(["gizzard.types", "--check"], "dev", [], @umbrella)
+    assert {status, output =~ "up to date"} == {0, true}, output
   end
 
   test "a change to a struct that a declaration names recompiles the declaration" do
