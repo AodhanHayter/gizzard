@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 
 import { unknownIsland } from "./diagnostics.js";
-import type { IslandHook } from "./hooks.js";
+import type { IslandHook, RowsHook } from "./hooks.js";
 import type { Props } from "./json.js";
 
 /** One island as the registry names it. `Island<CartProps>` checks that a component takes those props. */
@@ -28,6 +28,8 @@ export interface RenderInput {
   id: string;
   name: string;
   attributes: { [name: string]: string };
+  /** The rows of each stream prop, as its container holds them: DOM id and `data-row` text. */
+  rows?: { [prop: string]: ReadonlyArray<{ id: string; row: string }> };
 }
 
 export type Rendered = { ok: true; html: string } | { ok: false; error: string };
@@ -41,7 +43,7 @@ export interface RenderResult {
 /** What `defineIslands` returns. */
 export interface Islands {
   /** For `new LiveSocket(..., { hooks })`. */
-  hooks: { Gizzard: IslandHook };
+  hooks: { Gizzard: IslandHook; GizzardRows: RowsHook };
   /** Resolves once server-rendered islands have hydrated. It never rejects. */
   ready: Promise<void>;
   /** Renders islands to HTML. Only the server bundle can. */

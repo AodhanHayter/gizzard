@@ -9,6 +9,7 @@ import { carried, isObject, NO_COMMAND, parseProp } from "./json.js";
 import type { Callback, Carried, Props, PropValue } from "./json.js";
 import type { LoadedIsland } from "./registry.js";
 import { describeHost, report } from "./report.js";
+import { RowMirror } from "./rows.js";
 import { deliverQueued, subscribe } from "./server-events.js";
 import { islandTree } from "./tree.js";
 
@@ -20,6 +21,9 @@ function canReconcile(current: PropValue | undefined, next: PropValue, key: stri
   return isObject(current) && isObject(next) && current[key] === next[key];
 }
 
+// Stream rows are identified by their DOM ids. Lists inside a row have none, and are matched by `id`.
+const rowKey = (item: { __dom_id?: string; id?: string }) => item.__dom_id ?? item.id;
+
 /** One island: its store of props, and its Solid root. */
 export class IslandRuntime {
   readonly #host: HTMLElement;
@@ -28,6 +32,8 @@ export class IslandRuntime {
   readonly #raw = new Map<string, string>();
   // The function of each `on_<name>` and JS command prop, so that one prop is one function for the island's life.
   readonly #functions = new Map<string, Callback>();
+  // The stream props, each mirrored from its container.
+  readonly #streams = new Map<string, RowMirror>();
   readonly #store;
   readonly #connected;
   readonly #generation;
@@ -93,7 +99,10 @@ export class IslandRuntime {
     deliverQueued(this.#host);
   }
 
-  /** Applies the props whose attributes changed. Safe to call at any time, any number of times. */
+  /**
+   * Applies the props whose attributes or stream rows changed, all in one update. Safe to call at any time, any
+   * number of times.
+   */
   sync(): void {
     if (this.#outOfDate()) {
       return;
@@ -114,7 +123,7 @@ export class IslandRuntime {
         const key = this.#key(name);
         const current = draft[name];
         if (canReconcile(current, next, key)) {
-          reconcile(next, key)(current);
+          reconcile(next, this.#streams.has(name) ? rowKey : key)(current);
         } else {
           draft[name] = next;
         }
@@ -135,6 +144,9 @@ export class IslandRuntime {
   }
 
   stop(): void {
+    for (const mirror of this.#streams.values()) {
+      mirror.stop();
+    }
     this.#dispose?.();
   }
 
@@ -180,10 +192,19 @@ export class IslandRuntime {
   }
 
   #key(prop: string): string {
-    return this.#island.keys[prop] ?? "id";
+    return this.#streams.has(prop) ? "__dom_id" : (this.#island.keys[prop] ?? "id");
   }
 
-  // The props whose attributes changed. `undefined` is a prop that the host no longer carries.
+  #mirror(prop: string, container: string): void {
+    if (!this.#streams.has(prop)) {
+      const mirror = new RowMirror(container, describeHost(this.#host), () => {
+        this.sync();
+      });
+      this.#streams.set(prop, mirror);
+    }
+  }
+
+  // The props whose attributes or rows changed. `undefined` is a prop that the host no longer carries.
   #readChanged(): Map<string, PropValue | undefined> {
     const changed = new Map<string, PropValue | undefined>();
     for (const { name, value } of this.#host.attributes) {
@@ -192,6 +213,10 @@ export class IslandRuntime {
         continue;
       }
       this.#raw.set(name, value);
+      if (attribute.kind === "rows") {
+        this.#mirror(attribute.prop, value);
+        continue;
+      }
       try {
         changed.set(attribute.prop, this.#propValue(attribute, name, value));
       } catch (error) {
@@ -204,6 +229,12 @@ export class IslandRuntime {
       if (attribute !== undefined && !this.#host.hasAttribute(name)) {
         this.#raw.delete(name);
         changed.set(attribute.prop, undefined);
+      }
+    }
+    for (const [prop, mirror] of this.#streams) {
+      const rows = mirror.read();
+      if (rows !== undefined) {
+        changed.set(prop, rows);
       }
     }
     return changed;

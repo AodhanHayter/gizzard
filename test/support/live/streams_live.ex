@@ -95,7 +95,7 @@ defmodule Gizzard.TestApp.StreamsLive do
 
     {:ok,
      socket
-     |> assign(topic: topic, truth: rows, v: 0, bad: params["bad"])
+     |> assign(topic: topic, truth: rows, v: 0, renders: 0, bad: params["bad"])
      |> assign(
        form: params["form"] == "1",
        out: params["out"] == "1",
@@ -113,8 +113,11 @@ defmodule Gizzard.TestApp.StreamsLive do
   # A stream needs an `:id` to make a DOM id.
   defp ids([struct | rest]), do: [Map.put(struct, :id, "1") | rest]
 
-  def handle_event("ops", %{"ops" => ops}, socket),
-    do: {:noreply, Enum.reduce(ops, socket, &Lines.apply_op(&1, &2, @streams))}
+  # `renders` counts the applied events, so that a test knows when the page shows one.
+  def handle_event("ops", %{"ops" => ops}, socket) do
+    socket = Enum.reduce(ops, socket, &Lines.apply_op(&1, &2, @streams))
+    {:noreply, update(socket, :renders, &(&1 + 1))}
+  end
 
   def handle_event("change", _params, socket), do: {:noreply, socket}
 
@@ -122,7 +125,8 @@ defmodule Gizzard.TestApp.StreamsLive do
     ~H"""
     <div
       id="truth"
-      data-rows={if length(@truth) < 100, do: JSON.encode!(Enum.map(@truth, &[&1.id, &1.text]))}
+      data-renders={@renders}
+      data-rows={Enum.map_join(@truth, "\n", &"#{&1.id}:#{&1.text}")}
     >
     </div>
     <div id="ops">

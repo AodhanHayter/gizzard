@@ -11,6 +11,24 @@ export interface IslandHook {
   destroyed: (this: HookContext) => void;
 }
 
+export interface RowsHook {
+  mounted: (this: HookContext) => void;
+  updated: (this: HookContext) => void;
+}
+
+// The container of the stream `lines` of the island `feed` has the id `feed-lines`.
+function syncIsland(this: HookContext): void {
+  const { el } = this;
+  const stream = el.dataset["rows"] ?? "";
+  const host = document.getElementById(el.id.slice(0, -stream.length - 1));
+  if (host !== null) {
+    hostState(host).runtime?.sync();
+  }
+}
+
+/** The `GizzardRows` hook, on a stream's container. It tells the island to read its rows again. */
+export const rowsHook: RowsHook = { mounted: syncIsland, updated: syncIsland };
+
 function setOnline(host: HTMLElement, online: boolean): void {
   const state = hostState(host);
   state.online = online;

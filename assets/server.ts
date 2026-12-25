@@ -3,9 +3,9 @@ import { generateHydrationScript, renderToString } from "@solidjs/web";
 
 import type { IslandContext } from "./context.js";
 import { noCommands, noElement } from "./diagnostics.js";
-import { hook } from "./hooks.js";
-import { carried, NO_COMMAND, parseProp } from "./json.js";
-import type { Json, Props, PropValue } from "./json.js";
+import { hook, rowsHook } from "./hooks.js";
+import { carried, NO_COMMAND, parseProp, parseRow } from "./json.js";
+import type { Json, Props } from "./json.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, Registry, Rendered, RenderInput } from "./registry.js";
 import { islandTree } from "./tree.js";
@@ -42,34 +42,32 @@ const context: IslandContext = {
 };
 
 // The same props as the browser reads, so that the two trees match. Their functions do nothing.
-function propValue(kind: string, value: string): PropValue {
-  if (kind === "data") {
-    return parseProp(value);
-  }
-  if (kind === "event") {
-    return unanswered;
-  }
-  return value === NO_COMMAND ? null : inert;
-}
-
-function readProps(attributes: RenderInput["attributes"]): Props {
+function readProps({ attributes, rows = {} }: RenderInput): Props {
   const props: Props = {};
   for (const [attribute, value] of Object.entries(attributes)) {
     const found = carried(attribute);
-    if (found !== undefined) {
-      props[found.prop] = propValue(found.kind, value);
+    if (found === undefined) {
+      continue;
+    }
+    const { kind, prop } = found;
+    if (kind === "data") {
+      props[prop] = parseProp(value);
+    } else if (kind === "rows") {
+      props[prop] = (rows[prop] ?? []).map(({ id, row }) => parseRow(id, row));
+    } else if (kind === "event") {
+      props[prop] = unanswered;
+    } else {
+      props[prop] = value === NO_COMMAND ? null : inert;
     }
   }
   return props;
 }
 
-async function renderIsland(
-  registry: Registry,
-  { id, name, attributes }: RenderInput,
-): Promise<Rendered> {
+async function renderIsland(registry: Registry, input: RenderInput): Promise<Rendered> {
+  const { id, name } = input;
   try {
     const { component } = await loadIsland(registry, name);
-    const props = readProps(attributes);
+    const props = readProps(input);
     // The island's error boundary turns a throw into a successful render of an empty fallback. The browser
     // would hydrate that and never try the component, so a rendered fallback is a failed island.
     let failed = false;
@@ -100,7 +98,7 @@ async function renderIsland(
 /** The server's `defineIslands`: it starts nothing, and `render` turns a page's islands into HTML. */
 export function defineIslands(registry: Registry): Islands {
   return {
-    hooks: { Gizzard: hook },
+    hooks: { Gizzard: hook, GizzardRows: rowsHook },
     ready: Promise.resolve(),
     render: async (batch) => {
       const rendered = await Promise.all(

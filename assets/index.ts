@@ -8,7 +8,7 @@ import {
 } from "./diagnostics.js";
 import { defineElement } from "./element.js";
 import type { Loader } from "./element.js";
-import { hook } from "./hooks.js";
+import { hook, rowsHook } from "./hooks.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, LoadedIsland, Registry } from "./registry.js";
 
@@ -81,7 +81,7 @@ export function defineIslands(registry: Registry): Islands {
   }
 
   return {
-    hooks: { Gizzard: hook },
+    hooks: { Gizzard: hook, GizzardRows: rowsHook },
     ready: start({ loaded, load }),
     render: () => Promise.reject(new Error(serverOnly)),
   };

@@ -37,6 +37,18 @@ export function parseProp(text: string): Json {
   return value;
 }
 
+/** A stream row as a component receives it: its fields and its DOM id. */
+export type Row = Payload & { __dom_id: string };
+
+/** Parses the text of one `data-row` attribute. Throws on anything that is not a JSON object. */
+export function parseRow(domId: string, text: string): Row {
+  const value = parseProp(text);
+  if (!isObject(value)) {
+    throw new Error("not a JSON object");
+  }
+  return { ...value, __dom_id: domId };
+}
+
 /** The detail of a `push_<island>` event. */
 export function isPush(detail: unknown): detail is { name: string; payload: Json } {
   return (
@@ -49,9 +61,12 @@ export function isPush(detail: unknown): detail is { name: string; payload: Json
   );
 }
 
-/** How a host attribute carries a prop: as data, as a JS command, or as the name of an event. */
+/**
+ * How a host attribute carries a prop: as data, as a JS command, as the name of an event, or as the id of the
+ * stream container that holds its rows.
+ */
 export interface Carried {
-  kind: "data" | "command" | "event";
+  kind: "data" | "command" | "event" | "rows";
   /** The attribute's name without its prefix. */
   name: string;
   /** The prop's name. */
@@ -62,6 +77,7 @@ const PREFIXES = [
   { prefix: "data-p-", kind: "data", propPrefix: "" },
   { prefix: "data-j-", kind: "command", propPrefix: "" },
   { prefix: "data-e-", kind: "event", propPrefix: "on_" },
+  { prefix: "data-r-", kind: "rows", propPrefix: "" },
 ] as const;
 
 /** The prop that a host attribute carries, if it carries one. */

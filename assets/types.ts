@@ -1,5 +1,5 @@
-// The props that `gizzard.gen.ts` types with a name. The server sends them in these shapes; streams, forms and
-// uploads cannot be rendered yet.
+// The props that `gizzard.gen.ts` types with a name. The server sends them in these shapes; forms and uploads
+// cannot be rendered yet.
 
 /** A row of a `{:stream, _}` prop. `__dom_id` identifies it. */
 export type StreamRow<Row> = Row & { readonly __dom_id: string };

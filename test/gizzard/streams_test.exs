@@ -49,14 +49,14 @@ defmodule Gizzard.StreamsTest do
   end
 
   defp truth(view) do
-    [json] =
+    [rows] =
       view
       |> render()
       |> LazyHTML.from_document()
       |> LazyHTML.query("#truth")
       |> LazyHTML.attribute("data-rows")
 
-    JSON.decode!(json)
+    for row <- String.split(rows, "\n", trim: true), do: String.split(row, ":", parts: 2)
   end
 
   test "each stream operation changes the rows of the island as it changes a native stream" do
