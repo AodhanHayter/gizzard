@@ -27,7 +27,11 @@ defmodule Gizzard do
 
   A `slot` is HEEx that LiveView renders and keeps patching inside the island, through `<.portal>`. The default
   slot arrives as `props.children` and a named slot as `props.<name>`: one element that the component places
-  where it likes, once. A slot of an island takes no attributes and no `:let`.
+  where it likes, once. A slot of an island takes no attributes, and gives no value to a `:let`: the compiler does
+  not warn about one, a variable in it is `nil`, and a pattern raises when the page renders.
+
+  The rows of a stream and the slots are rendered beside the island. Put one element around such an island when it is
+  a row of a native stream. DOM ids that start with `gz:` are Gizzard's own.
 
   An attribute with neither `required: true` nor a `default:` may be left out, and arrives as `null`.
 
@@ -116,6 +120,8 @@ defmodule Gizzard do
 
   @doc """
   `Phoenix.Component.slot/3`. An island's slot takes no attributes: `solid` refuses a slot that declares them.
+  It gives no value to a `:let` at the call, which the compiler cannot see: a variable is `nil`, and a pattern raises
+  when the page renders.
   """
   defmacro slot(name, opts \\ []) do
     {block, opts} = Keyword.pop(opts, :do)

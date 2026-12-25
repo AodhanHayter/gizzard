@@ -222,6 +222,28 @@ test("a slot placed in two places logs GZ416", async ({ page, problems }) => {
   await expect(page.locator("#card aside #text")).toBeVisible();
 });
 
+test("islands with a slot are rows of a native stream when each has an element around it", async ({
+  page,
+}) => {
+  await open(page, "/streamed-cards");
+
+  await send(page, [{ op: "insert", id: 4 }]);
+
+  await expect(page.locator("#cards solid-island h4")).toHaveText(["card 2", "card 3", "card 4"]);
+  await expect(page.locator("#cards article")).toHaveText(["footer 2", "footer 3", "footer 4"]);
+  await expect(page.locator("#cards template")).toHaveCount(6);
+});
+
+test("an island with a slot that is itself a row of a native stream logs GZ417", async ({
+  page,
+  problems,
+}) => {
+  problems.require(
+    /gizzard GZ417: <.card id="cards-[123]"> is a direct child of the stream container #cards, but its slots and streams are rendered beside it, so LiveView counts and removes them apart from it. Put one element around each island, and give that element the DOM id of the row./u,
+  );
+  await open(page, "/streamed-cards?bare=1");
+});
+
 test("a slot changes at once inside a locked form, while the props wait", async ({ page }) => {
   const form = await holdFormEvents(page);
   await open(page, "/slots?lock=1");

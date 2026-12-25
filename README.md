@@ -268,8 +268,12 @@ It resolves once the changes that the same reply made are in the island's props,
 times out, or the island is not inside a LiveView (in the root layout or a controller's page). An event called
 before the LiveView has joined waits for it.
 
-A push is not held back by a locked form, so it can arrive before the props that it talks about. Keep an island
-that listens for pushes out of a `phx-change` form.
+**Keep an island that pushes events or listens for pushes out of a `phx-change` form**, for two reasons:
+
+- LiveView locks such a form until the server has answered its last change. The reply to an event that the island
+  pushes meanwhile ends that lock early, although the server has not seen the change yet. This is LiveView's rule:
+  a reply acknowledges every earlier event of the same LiveView.
+- A push is not held back by the lock, so it can arrive before the props that it talks about.
 
 ## Show a stream
 
@@ -341,8 +345,8 @@ stream. The island mirrors the container.
 **Keep an island with a stream out of a `phx-change` form.** LiveView 1.2 has a defect: while a form is waiting
 for the server, an insert at the start or at an index, an insert with a limit, or an insert followed by a delete
 or a reset leaves a stream inside it wrong for good. A native stream is wrong in the same way, and the island
-mirrors it. [phoenix_live_view#4558](https://github.com/phoenixframework/phoenix_live_view/pull/4558) fixes it
-for LiveView 1.3.
+mirrors it. [phoenix_live_view#4558](https://github.com/phoenixframework/phoenix_live_view/pull/4558) fixes it. It
+was merged on 2026-12-24 and will be in LiveView 1.3, which is not released yet.
 
 If the island has to be written inside such a form, render it through a portal to a target that is inside your
 LiveView and outside the form. It is then right in every case:
@@ -412,18 +416,42 @@ export default function Fold(props: FoldProps) {
 }
 ```
 
-`phx-click`, `phx-hook`, forms, LiveComponents and other islands work inside a slot, and LiveView keeps their
-DOM nodes while the component hides, shows or moves the slot's place.
+The place can be outside the island too: in a dialog that Solid's `<Portal>` puts at the end of the page, for
+example. `phx-click`, `phx-hook`, forms, LiveComponents and other islands work inside a slot, and LiveView keeps
+their DOM nodes while the component hides, shows or moves the slot's place.
 
 - **A slot is one element, and can be in one place.** Placing it twice logs `GZ416`.
-- A slot takes no attributes and no `:let`. `solid` refuses a slot that declares attributes. LiveView passes
-  `nil` to a `:let`, so a pattern in one raises.
+- A slot takes no attributes. `solid` refuses a slot that declares them.
+- **Do not write `:let` on a slot of an island.** The compiler does not warn about it, because LiveView tells
+  Gizzard nothing of a `:let`. The component gives a slot no value, so a variable, as in `:let={row}`, is always
+  `nil`, and a pattern, as in `:let={%{id: id}}`, raises when the page renders.
 - As for any LiveView component, a call with a body gives the default slot, also when the body holds only named
   slots.
 - **A hook in a slot that appears after the page has loaded runs `mounted()` before the content is in its
   place.** Measure layout in the hook's `updated()`, or a frame later.
-- A slot does not wait for a locked form: it updates at once, while props wait for the acknowledgement.
+- A slot does not wait for a locked form: it updates at once, while props wait for the acknowledgement. A slot, or
+  an island with one, that the server adds to a locked form is shown at the acknowledgement. On LiveView 1.2 a
+  hook in it is then mounted, destroyed and mounted again: the first time it is not on the page.
+- Slots need a browser that knows the CSS selector `:has()`: Chrome 105, Safari 15.4, Firefox 121, or later.
 - As in any LiveView input, the next patch resets the text of an input in a slot that does not have the focus.
+
+## Put islands in a native stream
+
+The slots and streams of an island are rendered beside it, not inside. So when an island with a slot or a stream is
+a row of a native stream, put one element around it, and give that element the row's DOM id:
+
+```heex
+<div id="orders" phx-update="stream">
+  <div :for={{dom_id, order} <- @streams.orders} id={dom_id}>
+    <.fold id={"fold-#{order.id}"} title={order.name}>...</.fold>
+  </div>
+</div>
+```
+
+Without that element, LiveView counts and removes the parts of a row one by one. With `limit: -3`, one insert then
+removes the islands themselves. The browser logs `GZ417`.
+
+DOM ids that start with `gz:` are Gizzard's own. Do not give one to an island or to another element.
 
 ## The rest of the LiveView
 
@@ -507,7 +535,9 @@ assert %{"todos" => [%{"title" => "Tea"}]} = props(island(view, "todos"))
 and `assert_push(island(view, "stepper"), :highlight, %{note: note})` waits for a push.
 
 `props/1` includes the rows of a stream, and `slot_html(island(view, "fold"), :footer)` reads a slot, which
-`Phoenix.LiveViewTest` cannot see inside: it is a portal. To click there, call `render_click(view, "add")`.
+`Phoenix.LiveViewTest` cannot see inside: it is a portal. To click there, call `render_click(view, "add")`. Both are
+rendered beside the island, so give `island/2` the view, or an element around the island, but not the island's own
+element.
 
 Every error and warning has a code, listed in [docs/codes.md](docs/codes.md).
 

@@ -126,6 +126,7 @@ defmodule Gizzard.TestApp.SlotPlacesLive do
     <button id={"#{@id}-click"} type="button" phx-click="clicked">clicked {@clicked}</button>
     <input id={"#{@id}-input"} name={@id} />
     <.counter id={"#{@id}-counter"} label={@id} count={@count} />
+    <.panel id={"#{@id}-panel"} qty={@count} on_set_qty="slow" />
     """
   end
 end

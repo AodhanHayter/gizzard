@@ -3,7 +3,7 @@ import { createSignal, createStore, DEV, flush, reconcile } from "solid-js";
 
 import { callEvent, commands, pushEvent, pushEventTo, withHook } from "./client-events.js";
 import type { IslandContext } from "./context.js";
-import { failed, notJson, staleServer, unkeyedRows } from "./diagnostics.js";
+import { failed, notJson, staleServer, streamedAlone, unkeyedRows } from "./diagnostics.js";
 import { hostState } from "./host.js";
 import { carried, isObject, NO_COMMAND, parseProp } from "./json.js";
 import type { Callback, Carried, Props, PropValue } from "./json.js";
@@ -72,6 +72,13 @@ export class IslandRuntime {
     const root = this.#host.querySelector<HTMLElement>(":scope > [data-root]");
     if (root === null) {
       throw new Error("the host has no <div data-root></div> child");
+    }
+    const parent = this.#host.parentElement;
+    if (
+      parent?.getAttribute("phx-update") === "stream" &&
+      this.#slots.size + this.#streams.size > 0
+    ) {
+      console.error(streamedAlone(describeHost(this.#host), parent.id));
     }
 
     const options = {

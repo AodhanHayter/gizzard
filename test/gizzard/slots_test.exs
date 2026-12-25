@@ -179,6 +179,38 @@ defmodule Gizzard.SlotsTest do
            ]) =~ ~s(undefined attribute "label" in slot "footer" for component NS.Islands.cart/1)
   end
 
+  test "a :let on a slot compiles without a warning: a variable is nil, and a pattern raises at render" do
+    page = fn pattern ->
+      """
+      defmodule NS.Page do
+        use Phoenix.Component
+        import NS.Islands
+
+        def render(assigns) do
+          ~H\"\"\"
+          <.cart><:footer :let={#{pattern}}>got {inspect(row)}</:footer></.cart>
+          \"\"\"
+        end
+      end
+      """
+    end
+
+    islands =
+      "defmodule NS.Islands do\n  use Gizzard\n\n  slot :footer\n  solid :cart\nend\n"
+
+    files = &[{"assets/solid/Cart.tsx", ""}, {"lib/islands.ex", islands}, {"lib/page.ex", &1}]
+
+    # `load!` raises if the compiler prints anything.
+    variable = Module.concat(Compile.load!(files.(page.("row"))), Page)
+    assert render_component(&variable.render/1, []) =~ "got nil"
+
+    pattern = Module.concat(Compile.load!(files.(page.("%{row: row}"))), Page)
+
+    assert_raise RuntimeError, ~r/cannot match arguments sent from render_slot.* :let/s, fn ->
+      render_component(&pattern.render/1, [])
+    end
+  end
+
   test "a slot becomes a JSX.Element prop, optional unless it is required" do
     namespace =
       Compile.load!([

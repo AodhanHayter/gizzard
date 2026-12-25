@@ -220,6 +220,9 @@ test("slots stay on the page that a link leaves until the next page is there", a
   await expectPlaced(page, "", "text 0");
   await expect(page.locator("[role=dialog]")).toHaveCount(1);
   await expect(page.locator("#dialog-counter button")).toHaveText("clicked 0");
+  // LiveView mounted the hooks on the nodes that are shown now, and not on those of the page that is gone.
+  await expect(page.locator("#card-panel .status")).toHaveText("online 0");
+  await expect(page.locator("#dialog-panel .status")).toHaveText("online 0");
   await set(page, { text: "text 1" });
   await expectPlaced(page, "", "text 1");
   await page.click("#dialog-click");
@@ -262,6 +265,8 @@ for (const [what, leave, comeBack] of [
     await expect(pid).not.toHaveText(first ?? "", { timeout: 15_000 });
     expect(await lost(page)).toEqual([]);
     await expectPlaced(page, "inner-", "inner");
+    await expect(page.locator("#inner-card-panel .status")).toHaveText("online 0");
+    await expect(page.locator("#inner-dialog-panel .status")).toHaveText("online 0");
     await page.click("#inner-dialog-click");
     await expect(page.locator("#inner-dialog-click")).toHaveText("clicked 1");
     await expect(page.locator("#inner-card-click")).toHaveText("clicked 1");

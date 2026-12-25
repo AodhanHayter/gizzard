@@ -30,6 +30,6 @@ Preconditions: `doctor.sh` exits 0.
 ## Gotchas
 
 - `drive.mjs` cannot keep a form locked, so `stream-locked` and `stream-outside` are proven by `test/browser/stream-locks.spec.ts`.
-- A case there that fails with "LiveView fixed the locked-stream defect" means that the LiveView in `deps/` has phoenix_live_view#4558. Delete that case's `defect` mark.
+- A case there that fails with "LiveView 1.2 fixed the locked-stream defect" means that a release of 1.2 has phoenix_live_view#4558. Delete that case's `defect` mark. LiveView 1.3 has the fix, and there the same cases expect the right rows.
 - Never push an event from the page while a test holds a form locked: LiveView takes its reply as the form's acknowledgement. The tests send ops with `POST /ops/<topic>`.
 - An insert and a delete of one new row in one render leave the row, in a native stream too.
