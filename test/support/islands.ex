@@ -39,4 +39,15 @@ defmodule Gizzard.TestApp.Islands do
 
   attr :label, :string, required: true
   solid :slow
+
+  # A bare resource, a field list and a page, all read through Ash.
+  attr :person, Gizzard.TestApp.Person, required: true
+
+  attr :people, {:list, {Gizzard.TestApp.Person, [:name, :salary, :greeting, :note_count]}},
+    required: true
+
+  attr :page, {:page, {Gizzard.TestApp.Person, [:name, address: [:city, :street]]}},
+    required: true
+
+  solid :person_card
 end

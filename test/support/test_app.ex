@@ -53,6 +53,7 @@ defmodule Gizzard.TestApp.Router do
     live "/isolation", IsolationLive
     live "/toggle", ToggleLive
     live "/stale", StaleLive
+    live "/ash", AshLive
   end
 
   scope "/", Gizzard.TestApp do
@@ -60,6 +61,7 @@ defmodule Gizzard.TestApp.Router do
 
     live "/ssr", SsrLive
     live "/ssr/stale", StaleLive
+    live "/ssr/ash", AshLive
   end
 end
 
