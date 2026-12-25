@@ -16,6 +16,9 @@ import { describeHost, report } from "./report.js";
 // What LiveView gives a push before it gives up, so a call does not wait longer than that for the join.
 const JOIN_TIMEOUT_MS = 30_000;
 
+// How often to look whether changes are still held back. Nothing tells when they no longer are.
+const HELD_POLL_MS = 10;
+
 // The class that LiveView keeps on an element that pushed an event until every one is acknowledged, such as
 // `phx-change-loading` on a form. The changes to what is inside are shown only then.
 const LOADING = /^phx-[a-z]+-loading$/u;
@@ -33,25 +36,27 @@ function isHeld(host: Element): boolean {
   return false;
 }
 
-// Resolves once the patch that LiveView holds back under a lock has reached the island, or once there is
-// nothing to wait for: the island is gone, or the connection is.
+// While a live link is pending, LiveView keeps the changes of the main LiveView back, and not the replies.
+// Nothing public says so: `phx:page-loading-start` is not sent for the browser's back button.
+function linkIsPending(host: Element): boolean {
+  return hostState(host).hook?.liveSocket.hasPendingLink?.() === true;
+}
+
+// Resolves once the changes that LiveView holds back, under a lock or for a link, have reached the island, or once
+// there is nothing to wait for: the island is gone, or the connection is.
 async function applied(host: Element): Promise<void> {
-  const done = () => !host.isConnected || !hostState(host).online || !isHeld(host);
-  if (done()) {
+  const held = () =>
+    host.isConnected && hostState(host).online && (isHeld(host) || linkIsPending(host));
+  if (!held()) {
     return;
   }
   await new Promise<void>((resolve) => {
-    const observer = new MutationObserver(() => {
-      if (done()) {
-        observer.disconnect();
+    const timer = setInterval(() => {
+      if (!held()) {
+        clearInterval(timer);
         resolve();
       }
-    });
-    observer.observe(document.documentElement, {
-      subtree: true,
-      childList: true,
-      attributeFilter: ["class"],
-    });
+    }, HELD_POLL_MS);
   });
 }
 

@@ -20,6 +20,8 @@ export interface HookContext {
   el: HTMLElement;
   handleEvent: (event: string, callback: (detail: object) => void) => object;
   js: () => Commands;
+  /** `hasPendingLink` is LiveView's own and not public, so it may be gone. */
+  liveSocket: { hasPendingLink?: () => boolean };
   pushEvent: (event: string, payload: Payload) => Promise<Json | undefined>;
   pushEventTo: (
     target: PushTarget,

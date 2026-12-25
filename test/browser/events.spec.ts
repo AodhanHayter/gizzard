@@ -152,6 +152,19 @@ test("an event called before the join is sent after it", async ({ page }) => {
   await expect(a.qty).toHaveText("2");
 });
 
+test("a JS command prop called before the join runs after it", async ({ page }) => {
+  await page.goto("/panels?manual");
+  const a = panel(page, "a");
+  await expect(a.host).toHaveAttribute("gz-ready", "");
+
+  await a.press("toggle");
+  await expect(page.locator("#flag")).not.toHaveClass(/flagged/u);
+  await page.evaluate(() => window.connect?.());
+
+  await expect(a.status).toHaveText("online 0");
+  await expect(page.locator("#flag")).toHaveClass(/flagged/u);
+});
+
 test("an event that waits for a join that never comes is refused after 30 seconds", async ({
   page,
 }) => {
