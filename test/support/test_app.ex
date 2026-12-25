@@ -156,6 +156,8 @@ defmodule Gizzard.TestApp.Layouts do
       <head>
         <meta charset="utf-8" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+        <%!-- Vite puts this nonce on the tags that it adds when it loads a chunk. --%>
+        <meta property="csp-nonce" nonce={@conn.assigns[:csp_nonce]} />
         <link rel="icon" href="data:," />
         <script type="module" src={bundle(@conn)} nonce={@conn.assigns[:csp_nonce]}>
         </script>
@@ -175,6 +177,7 @@ defmodule Gizzard.TestApp.Layouts do
       <head>
         <meta charset="utf-8" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+        <meta property="csp-nonce" nonce={@conn.assigns[:csp_nonce]} />
         <link rel="icon" href="data:," />
         <script type="module" src={bundle(@conn)} nonce={@conn.assigns[:csp_nonce]}>
         </script>

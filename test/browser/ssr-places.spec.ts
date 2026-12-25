@@ -70,6 +70,15 @@ for (const path of ["/ssr/layouts", "/ssr/nested", "/ssr/deferred"]) {
   });
 }
 
+// With the nonce also in `<meta property="csp-nonce">`, which Vite reads for the tags that it adds itself.
+test("islands that the browser renders work under that policy too", async ({ page }) => {
+  await open(page, "/ssr/deferred?csp=strict&pool=stopped");
+
+  await expect(page.locator("solid-island [data-root] [_hk]")).toHaveCount(0);
+  await expect(page.locator("#lazy .part #slotted")).toHaveText("in the slot");
+  await expect(page.locator("#item-10 .data")).toHaveText("data for ten");
+});
+
 // Each still gives a page that the browser renders and that works.
 for (const [what, query] of [
   ["a component that throws on the server", "fail=1"],
