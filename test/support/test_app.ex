@@ -54,6 +54,7 @@ defmodule Gizzard.TestApp.Router do
     live "/toggle", ToggleLive
     live "/stale", StaleLive
     live "/ash", AshLive
+    live "/order", OrderLive
   end
 
   scope "/", Gizzard.TestApp do

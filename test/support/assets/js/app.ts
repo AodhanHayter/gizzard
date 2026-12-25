@@ -1,7 +1,9 @@
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
+import type { Hook } from "phoenix_live_view";
 
 import { hooks, ready } from "../solid/gizzard.gen";
+import { mark } from "./trace";
 
 declare global {
   interface Window {
@@ -13,8 +15,29 @@ declare global {
   }
 }
 
+// LiveView's own behaviour around one push, for the ordering tests. It is shaped like an island's host: an
+// ignored element whose hook pushes.
+const Measure: Hook = {
+  mounted() {
+    this.handleEvent("bumped", () => {
+      mark("server push");
+    });
+    const bump = async () => {
+      mark("push");
+      await this.pushEvent("bump", {});
+      mark("reply");
+    };
+    this.el.addEventListener("click", () => {
+      void bump();
+    });
+  },
+};
+
 const csrfToken = document.querySelector<HTMLMetaElement>("meta[name=csrf-token]")?.content;
-const liveSocket = new LiveSocket("/live", Socket, { params: { _csrf_token: csrfToken }, hooks });
+const liveSocket = new LiveSocket("/live", Socket, {
+  params: { _csrf_token: csrfToken },
+  hooks: { ...hooks, Measure },
+});
 window.liveSocket = liveSocket;
 
 await ready;

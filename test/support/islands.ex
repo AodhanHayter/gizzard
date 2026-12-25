@@ -50,4 +50,7 @@ defmodule Gizzard.TestApp.Islands do
     required: true
 
   solid :person_card
+
+  attr :count, :integer, required: true
+  solid :order
 end

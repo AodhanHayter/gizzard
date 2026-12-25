@@ -29,6 +29,11 @@ export interface CounterProps {
 }
 
 // prettier-ignore
+export interface OrderProps {
+  readonly count: number;
+}
+
+// prettier-ignore
 export interface PersonCardProps {
   readonly person: {
     readonly id: string;
@@ -119,6 +124,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "DD107CF3",
     load: () => import("./Counter"),
   } satisfies Island<CounterProps>,
+  order: {
+    schema: "22D9825D",
+    load: () => import("./Order"),
+  } satisfies Island<OrderProps>,
   person_card: {
     schema: "C3B5D5A7",
     load: () => import("./PersonCard"),
