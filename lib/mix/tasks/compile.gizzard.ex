@@ -5,12 +5,19 @@ defmodule Mix.Tasks.Compile.Gizzard do
   The Mix compiler that keeps `assets/solid/gizzard.gen.ts` in step with the island declarations.
 
       def project do
-        [compilers: Mix.compilers() ++ [:gizzard], ...]
+        [compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard], ...]
       end
 
   In the `:dev` environment it writes the file, and only when its content changes, so that Vite does not
   reload for nothing. In any other environment it writes nothing and warns `GZ201` if the file is stale, which
   fails the build under `--warnings-as-errors`.
+
+  It reads `assets/`, so a Dockerfile must have `COPY assets assets` before `RUN mix compile`. The one that
+  `mix phx.gen.release --docker` writes has it after.
+
+  An island declared under `test/` needs an `assets/solid/` directory of its own there, such as
+  `test/support/assets/solid/`. In the project's own directory it would be in the file of the test environment
+  and in no other's.
   """
 
   use Mix.Task.Compiler

@@ -28,7 +28,8 @@ defmodule Gizzard.MixProjectTest do
 
     def application, do: [extra_applications: [:logger]]
 
-    defp compilers(nil), do: Mix.compilers() ++ [:gizzard]
+    # As the README says to write it.
+    defp compilers(nil), do: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard]
     defp compilers(_), do: [:gizzard] ++ Mix.compilers()
 
     defp elixirc_paths(:test), do: ["lib", "test/support"]
@@ -157,6 +158,52 @@ defmodule Gizzard.MixProjectTest do
     assert status != 0
     assert output =~ warning
     assert File.read!(@generated) == before
+  end
+
+  test "without the assets directory, as in a Docker build that copies it later, GZ201 says so" do
+    File.rename!(Path.join(@fixture, "assets"), Path.join(@fixture, "assets_later"))
+
+    on_exit(fn ->
+      File.rename!(Path.join(@fixture, "assets_later"), Path.join(@fixture, "assets"))
+    end)
+
+    assert mix!(["compile"], "test") =~
+             "warning: gizzard GZ201: assets/solid/gizzard.gen.ts does not exist. Run mix gizzard.types and " <>
+               "commit it. A Dockerfile must copy assets/ before it runs mix compile."
+  end
+
+  test "an island under test/ needs an assets/solid/ of its own, and GZ201 says so" do
+    source = Path.join(@fixture, "test/support/fakes.ex")
+    component = Path.join(@fixture, "assets/solid/Fake.tsx")
+    own = Path.join(@fixture, "test/support/assets")
+
+    on_exit(fn -> Enum.each([source, component, own], &File.rm_rf!/1) end)
+    write("assets/solid/Fake.tsx", "")
+
+    write(
+      "test/support/fakes.ex",
+      "defmodule Fixture.Fakes do\n  use Gizzard\n  solid :fake\nend\n"
+    )
+
+    # The development build removes what the test build wrote, so no committed file fits both.
+    mix!(["gizzard.types"], "test")
+    mix!(["compile"])
+    {output, status} = mix(["compile", "--warnings-as-errors"], "test")
+
+    assert status != 0
+
+    assert output =~
+             "gizzard GZ201: assets/solid/gizzard.gen.ts is stale. <.fake> is declared in " <>
+               "test/support/fakes.ex, which only the test environment compiles, so no one file fits every " <>
+               "environment. Move its component to test/support/assets/solid/ and run " <>
+               "MIX_ENV=test mix gizzard.types."
+
+    File.mkdir_p!(Path.join(own, "solid"))
+    File.rename!(component, Path.join(own, "solid/Fake.tsx"))
+    assert mix!(["gizzard.types"], "test") =~ "Wrote test/support/assets/solid/gizzard.gen.ts"
+
+    mix!(["compile", "--warnings-as-errors"])
+    mix!(["compile", "--warnings-as-errors"], "test")
   end
 
   test "mix gizzard.types --check fails with the difference, and mix gizzard.types writes it" do

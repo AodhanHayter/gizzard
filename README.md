@@ -77,7 +77,7 @@ There is no installer yet. By hand, in the Mix project:
 ```elixir
 # mix.exs
 def project do
-  [compilers: Mix.compilers() ++ [:gizzard], ...]
+  [compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard], ...]
 end
 
 # config/dev.exs, so that a change of a declaration rewrites gizzard.gen.ts while the server runs
@@ -100,6 +100,19 @@ const liveSocket = new LiveSocket("/live", Socket, {
 await ready; // server-rendered islands hydrate first; it never rejects
 liveSocket.connect();
 ```
+
+In a Dockerfile, copy the assets before `mix compile`, which reads them. The file that
+`mix phx.gen.release --docker` writes copies them after, and then every island warns that its component does not
+exist:
+
+```dockerfile
+COPY lib lib
+COPY assets assets
+RUN mix compile
+```
+
+An island that you declare in `test/support/` needs its own `test/support/assets/solid/` directory for its
+component and its `gizzard.gen.ts`, because no other environment compiles it.
 
 ## Work with it
 

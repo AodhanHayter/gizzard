@@ -4,7 +4,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 
 | Code | Where | What happened |
 |---|---|---|
-| `GZ101` | compile, warning | An island's component file does not exist |
+| `GZ101` | compile, warning | An island's component file does not exist. In a Docker build, `assets/` may not be copied yet |
 | `GZ102` | compile | A declared type is not a type, or not one that can cross to the browser, or `key:` is not an atom |
 | `GZ103` | compile | A struct type names no fields. Only an Ash resource may be used bare |
 | `GZ104` | compile | A field list names a field that does not exist, is not public, or has no fields of its own; or a resource holds itself |
@@ -14,7 +14,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ108` | compile | `values:` on a type that is not `:string`, `:boolean`, `:integer`, `:float` or `:atom` |
 | `GZ109` | compile | An island is declared twice, or its function already exists |
 | `GZ110` | compile | `solid` was given an option other than `from:` and `ssr:` |
-| `GZ201` | `mix compile`, `mix gizzard.types --check` | `gizzard.gen.ts` is stale |
+| `GZ201` | `mix compile`, `mix gizzard.types --check` | `gizzard.gen.ts` is stale or does not exist, or an island under `test/` has no `assets/solid/` of its own there |
 | `GZ202` | `mix compile`, `mix gizzard.types` | Two islands have one name |
 | `GZ301` | render | A value cannot be sent as its declared type (`Gizzard.EncodeError`) |
 | `GZ401` | browser | An island's chunk did not load, or took over 5 seconds |

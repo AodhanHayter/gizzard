@@ -27,6 +27,9 @@ defmodule Gizzard do
   `assets/solid/` directory at or above the declaring module's file, up to the project's own, which for a
   Phoenix application is `assets/solid/`. There is no option for the path. `solid :order_form` renders
   `OrderForm.tsx` there, and `from:` names another file relative to it.
+
+  An island in `test/support/` needs a `test/support/assets/solid/`. Only the test environment compiles it, so in
+  `assets/solid/` it would make `gizzard.gen.ts` stale in one environment or another.
   """
 
   @doc false
