@@ -5,6 +5,8 @@ defmodule Gizzard.TestApp.Domain do
   resources do
     resource Gizzard.TestApp.Person
     resource Gizzard.TestApp.Note
+    resource Gizzard.TestApp.Ticket
+    resource Gizzard.TestApp.Comment
   end
 end
 
@@ -95,6 +97,74 @@ defmodule Gizzard.TestApp.Note do
 
   calculations do
     calculate :shout, :string, expr(text <> "!"), public?: true
+  end
+end
+
+defmodule Gizzard.TestApp.Status do
+  @moduledoc false
+  use Ash.Type.Enum, values: ["open", "closed"]
+end
+
+# Only an admin may read a comment. The read of a ticket survives that: see `allow_forbidden_field?` below.
+defmodule Gizzard.TestApp.Comment do
+  @moduledoc false
+  use Ash.Resource,
+    domain: Gizzard.TestApp.Domain,
+    data_layer: Ash.DataLayer.Ets,
+    authorizers: [Ash.Policy.Authorizer]
+
+  actions do
+    defaults [:read, create: [:text, :ticket_id, :attachment, :mood]]
+  end
+
+  policies do
+    policy always() do
+      access_type :strict
+      authorize_if actor_attribute_equals(:role, :admin)
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :text, :string, public?: true
+    attribute :mood, :atom, public?: true, constraints: [one_of: [:happy, :sad]]
+
+    attribute :attachment, :union,
+      public?: true,
+      constraints: [types: [link: [type: :string], count: [type: :integer]]]
+  end
+
+  relationships do
+    belongs_to :ticket, Gizzard.TestApp.Ticket, public?: true, attribute_public?: false
+  end
+end
+
+# What Ash allows and an ordinary resource seldom has.
+defmodule Gizzard.TestApp.Ticket do
+  @moduledoc false
+  use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
+
+  actions do
+    defaults [:read, create: [:title, :internal, :status, :labels]]
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :title, :string, public?: true
+    # Private and not `sensitive?`, so Ash's `inspect` prints it.
+    attribute :internal, :string
+    attribute :status, Gizzard.TestApp.Status, public?: true
+    attribute :labels, {:array, :string}, public?: true, constraints: [nil_items?: true]
+  end
+
+  relationships do
+    has_many :comments, Gizzard.TestApp.Comment, public?: true, allow_forbidden_field?: true
+  end
+
+  calculations do
+    # Ash gives these no key in the struct: the value is in `record.calculations`.
+    calculate :score, :integer, expr(1), public?: true, field?: false
+    calculate :private_score, :integer, expr(2), field?: false
   end
 end
 

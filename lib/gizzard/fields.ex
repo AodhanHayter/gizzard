@@ -75,6 +75,14 @@ defmodule Gizzard.Fields do
   def public?(module, field),
     do: not resource?(module) or Resource.field(module, field) != :error
 
+  @doc """
+  Whether the field is an Ash calculation with `field?: false`. It has no key in the struct: Ash documents that
+  its value "will always be stored in the `calculations` map on the record".
+  """
+  @spec in_calculations?(module, atom) :: boolean
+  def in_calculations?(module, field),
+    do: resource?(module) and Resource.in_calculations?(module, field)
+
   defp select(_module, _kind, [], fields), do: {:ok, Enum.reverse(fields)}
 
   defp select(module, kind, [entry | rest], fields) do

@@ -12,6 +12,7 @@ defmodule Gizzard.EncodeStructTest do
   alias Gizzard.TestApp.Person
   alias Gizzard.TestApp.Profile
   alias Gizzard.TestApp.Session
+  alias Gizzard.TestApp.Ticket
   alias Gizzard.Wire
   alias Phoenix.LiveView.AsyncResult
 
@@ -332,6 +333,38 @@ defmodule Gizzard.EncodeStructTest do
     end
   end
 
+  describe "an Ash calculation with field?: false, which has no key in the struct" do
+    test "is sent from the record's calculations when it is named" do
+      ticket = read_ticket(%{title: "t", internal: "SECRET"}, load: [:score, :private_score])
+
+      assert decoded(ticket, {Ticket, [:title, :score]}) == %{"title" => "t", "score" => 1}
+      assert decoded(ticket, %{score: :integer}) == %{"score" => 1}
+      refute Map.has_key?(decoded(ticket, Ticket), "score")
+    end
+
+    test "says what to load when it is not loaded, and prints nothing of the record" do
+      ticket = read_ticket(%{title: "t", internal: "SECRET"})
+
+      for type <- [{Ticket, [:score]}, %{score: :integer}] do
+        assert message(ticket, type) == """
+               gizzard GZ301: cannot send prop `prop`.
+
+                 at:  prop.score
+                 got: a field that is not loaded
+
+               `score` is not loaded, and encoding never loads data. Add load: [:score] to the read that returns it.
+               """
+      end
+    end
+
+    test "is refused when it is not public" do
+      ticket = read_ticket(%{title: "t"}, load: [:private_score])
+
+      for type <- [{Ticket, [:private_score]}, %{private_score: :integer}],
+          do: assert(message(ticket, type) =~ ":private_score is not a public field of")
+    end
+  end
+
   describe "Ash pages" do
     test "offset and keyset pages are built from their public fields, never rerun" do
       person = read_person(%{role: :admin})
@@ -439,6 +472,11 @@ defmodule Gizzard.EncodeStructTest do
     Person
     |> Ash.Query.filter(id == ^person.id)
     |> Ash.read_one!(actor: actor, load: load)
+  end
+
+  defp read_ticket(attributes, opts \\ []) do
+    ticket = Ash.create!(Ticket, attributes, authorize?: false)
+    Ticket |> Ash.Query.filter(id == ^ticket.id) |> Ash.read_one!(opts)
   end
 
   defp read_note(attributes) do

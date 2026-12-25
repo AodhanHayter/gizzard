@@ -5,13 +5,13 @@ defmodule Gizzard.Wire do
   It is driven by the declared `t:Gizzard.Type.t/0`, never by the value, so there is one place where a field
   can be let out: the declaration. It never loads data: a relationship or calculation that is not loaded
   raises, and says what to load.
+
+  A value that cannot be sent raises `Gizzard.EncodeError`, whatever is wrong with it. Any other exception could
+  print a whole record, in its message or as an argument in its stacktrace.
   """
 
   alias Gizzard.EncodeError
   alias Gizzard.Fields
-
-  # Optional dependencies, reached only when a value of theirs is in hand.
-  @compile {:no_warn_undefined, [Ash.CiString, Decimal]}
 
   # Number.MAX_SAFE_INTEGER. JavaScript rounds larger integers without a warning.
   @max_safe_integer 9_007_199_254_740_991
@@ -19,6 +19,10 @@ defmodule Gizzard.Wire do
   # The types that are not a module to look into.
   @builtin [:string, :boolean, :integer, :float, :atom, :map, :list, :any, :upload] ++
              [Date, Time, DateTime, NaiveDateTime, Decimal, URI]
+
+  # `is_list/1` is also true for an improper list, on which `Enum` fails and prints the tail. It has no length,
+  # and a guard that fails is false.
+  defguardp is_proper_list(value) when is_integer(length(value))
 
   @typedoc "Where a value sits: the prop name, then field names, map keys and list indexes."
   @type path :: [atom | String.t() | non_neg_integer]
@@ -40,11 +44,12 @@ defmodule Gizzard.Wire do
   # What these say about themselves holds whatever type they meet. `original_value` is never read.
   defp plain(%{__struct__: Ash.ForbiddenField}, _type, _at), do: nil
 
-  defp plain(%{__struct__: Ash.NotLoaded, field: field}, _type, at),
+  defp plain(%{__struct__: Ash.NotLoaded, field: field}, _type, at) when is_atom(field),
     do: fail!(at, missing: {:load, field})
 
-  defp plain(%{__struct__: Ecto.Association.NotLoaded, __field__: field}, _type, at),
-    do: fail!(at, missing: {:preload, field})
+  defp plain(%{__struct__: Ecto.Association.NotLoaded, __field__: field}, _type, at)
+       when is_atom(field),
+       do: fail!(at, missing: {:preload, field})
 
   defp plain(nil, {:nullable, _type}, _at), do: nil
   defp plain(value, {:nullable, type}, at), do: plain(value, type, at)
@@ -52,7 +57,7 @@ defmodule Gizzard.Wire do
   defp plain(value, :string, at) when is_binary(value), do: string!(value, at)
 
   defp plain(%{__struct__: Ash.CiString} = value, :string, at),
-    do: string!(Ash.CiString.value(value), at)
+    do: text!(value, {Ash.CiString, :value, []}, at)
 
   defp plain(value, :boolean, _at) when is_boolean(value), do: value
   defp plain(value, :integer, at) when is_integer(value), do: integer!(value, at)
@@ -61,13 +66,13 @@ defmodule Gizzard.Wire do
   defp plain(value, :atom, _at) when is_atom(value) and not is_nil(value),
     do: Atom.to_string(value)
 
-  defp plain(%Date{} = value, Date, _at), do: Date.to_iso8601(value)
-  defp plain(%Time{} = value, Time, _at), do: Time.to_iso8601(value)
-  defp plain(%DateTime{} = value, DateTime, _at), do: DateTime.to_iso8601(value)
-  defp plain(%NaiveDateTime{} = value, NaiveDateTime, _at), do: NaiveDateTime.to_iso8601(value)
-  defp plain(%URI{} = value, URI, _at), do: URI.to_string(value)
+  defp plain(%module{} = value, module, at) when module in [Date, Time, DateTime, NaiveDateTime],
+    do: text!(value, {module, :to_iso8601, []}, at)
 
-  defp plain(%{__struct__: Decimal} = value, Decimal, _at), do: Decimal.to_string(value, :normal)
+  defp plain(%URI{} = value, URI, at), do: text!(value, {URI, :to_string, []}, at)
+
+  defp plain(%{__struct__: Decimal} = value, Decimal, at),
+    do: text!(value, {Decimal, :to_string, [:normal]}, at)
 
   defp plain(value, {:values, type, values}, at) do
     if value in values,
@@ -75,7 +80,7 @@ defmodule Gizzard.Wire do
       else: fail!(at, expected: "one of #{inspect(values)}", got: describe(value))
   end
 
-  defp plain(value, {:list, type}, at) when is_list(value),
+  defp plain(value, {:list, type}, at) when is_proper_list(value),
     do: Enum.with_index(value, &plain(&1, type, [&2 | at]))
 
   defp plain(value, {:map, type}, at) when is_non_struct_map(value) do
@@ -87,23 +92,20 @@ defmodule Gizzard.Wire do
 
   # A page holds the query and the actor in `rerun`, so it is rebuilt from the fields named here.
   defp plain(%{__struct__: Ash.Page.Offset} = page, {:page, type}, at),
-    do: page(page, type, at, %{"limit" => page.limit, "offset" => page.offset})
+    do: page(page, type, at, limit: :integer, offset: :integer)
 
   defp plain(%{__struct__: Ash.Page.Keyset} = page, {:page, type}, at),
-    do:
-      page(page, type, at, %{
-        "limit" => page.limit,
-        "before" => page.before,
-        "after" => page.after
-      })
+    do: page(page, type, at, limit: :integer, before: :string, after: :string)
 
   # The reason for a failure stays on the server: it can hold raw exit terms.
   defp plain(%{__struct__: Phoenix.LiveView.AsyncResult} = async, {:async, type}, at) do
+    ok? = read(async, :ok?, :boolean, at)
+
     %{
-      "ok" => async.ok?,
-      "loading" => !!async.loading,
-      "failed" => !!async.failed,
-      "result" => if(async.ok?, do: plain(async.result, type, [:result | at]))
+      "ok" => ok?,
+      "loading" => !!fetch!(async, :loading, :any, at),
+      "failed" => !!fetch!(async, :failed, :any, at),
+      "result" => if(ok?, do: read(async, :result, type, at))
     }
   end
 
@@ -129,7 +131,7 @@ defmodule Gizzard.Wire do
     do: fail!(at, expected: "a %#{inspect(module)}{} struct", got: describe(value))
 
   defp plain(value, :map, at) when is_non_struct_map(value), do: json(value, :map, at)
-  defp plain(value, :list, at) when is_list(value), do: json(value, :list, at)
+  defp plain(value, :list, at) when is_proper_list(value), do: json(value, :list, at)
   defp plain(value, :any, at), do: json(value, :any, at)
 
   defp plain(value, module, at)
@@ -142,7 +144,7 @@ defmodule Gizzard.Wire do
     case Fields.kind(module) do
       # What a custom type returns is walked again, so that it cannot carry a struct out.
       :custom ->
-        value |> module.encode() |> json(module, at)
+        value |> call!({module, :encode, []}, at) |> json(module, at)
 
       :resource ->
         resource(value, module, at)
@@ -171,9 +173,41 @@ defmodule Gizzard.Wire do
 
   # A field read off a struct. What is not loaded inside it is loaded through it, which the message says.
   defp field(record, name, type, at) do
-    plain(Map.fetch!(record, name), type, [name | at])
+    read(record, name, type, at)
   rescue
     error in EncodeError -> reraise EncodeError.under(error, name), __STACKTRACE__
+  end
+
+  defp read(struct, name, type, at),
+    do: struct |> fetch!(name, type, at) |> plain(type, [name | at])
+
+  # Not `Map.fetch!`, whose error prints the whole struct.
+  defp fetch!(%module{} = struct, name, type, at) do
+    case struct do
+      %{^name => value} ->
+        value
+
+      _ when is_tuple(type) and elem(type, 0) == :optional ->
+        nil
+
+      _ ->
+        if Fields.in_calculations?(module, name),
+          do: calculation!(struct, name, at),
+          else:
+            fail!([name | at],
+              expected: type,
+              got: "a %#{inspect(module)}{} struct without the key #{inspect(name)}",
+              hint:
+                "If the field is new, this struct is older than it. Build it or read it again."
+            )
+    end
+  end
+
+  defp calculation!(record, name, at) do
+    case record do
+      %{calculations: %{^name => value}} -> value
+      _ -> fail!([name | at], missing: {:load, name})
+    end
   end
 
   defp shape(value, shape, at) do
@@ -182,7 +216,7 @@ defmodule Gizzard.Wire do
     Map.new(shape, fn {name, type} ->
       item =
         case value do
-          %{^name => _} when is_struct(value) -> field(value, name, type, at)
+          _ when is_struct(value) -> field(value, name, type, at)
           %{^name => item} -> plain(item, type, [name | at])
           _ when is_tuple(type) and elem(type, 0) == :optional -> nil
           _ -> fail!([name | at], expected: type, got: "no #{inspect(name)} key")
@@ -210,10 +244,14 @@ defmodule Gizzard.Wire do
   defp public!(_value, _shape, _at), do: :ok
 
   defp page(page, type, at, cursors) do
-    Map.merge(cursors, %{
-      "results" => plain(page.results, {:list, type}, [:results | at]),
-      "hasMore" => page.more?,
-      "count" => page.count
+    cursors
+    |> Map.new(fn {name, type} ->
+      {Atom.to_string(name), read(page, name, {:nullable, type}, at)}
+    end)
+    |> Map.merge(%{
+      "results" => read(page, :results, {:list, type}, at),
+      "hasMore" => read(page, :more?, :boolean, at),
+      "count" => read(page, :count, {:nullable, :integer}, at)
     })
   end
 
@@ -225,7 +263,7 @@ defmodule Gizzard.Wire do
   defp json(value, _within, at) when is_binary(value), do: string!(value, at)
   defp json(value, _within, at) when is_integer(value), do: integer!(value, at)
 
-  defp json(value, within, at) when is_list(value),
+  defp json(value, within, at) when is_proper_list(value),
     do: Enum.with_index(value, &json(&1, within, [&2 | at]))
 
   defp json(value, within, at) when is_non_struct_map(value) do
@@ -237,16 +275,17 @@ defmodule Gizzard.Wire do
 
   defp json(%{__struct__: Ash.ForbiddenField}, _within, _at), do: nil
 
-  defp json(%{__struct__: Ash.NotLoaded, field: field}, _within, at),
+  defp json(%{__struct__: Ash.NotLoaded, field: field}, _within, at) when is_atom(field),
     do: fail!(at, missing: {:load, field})
 
-  defp json(%{__struct__: Ecto.Association.NotLoaded, __field__: field}, _within, at),
-    do: fail!(at, missing: {:preload, field})
+  defp json(%{__struct__: Ecto.Association.NotLoaded, __field__: field}, _within, at)
+       when is_atom(field),
+       do: fail!(at, missing: {:preload, field})
 
   defp json(%{__struct__: Ash.CiString} = value, _within, at),
-    do: string!(Ash.CiString.value(value), at)
+    do: text!(value, {Ash.CiString, :value, []}, at)
 
-  defp json(%{__struct__: Ash.Union, type: tag, value: value}, within, at),
+  defp json(%{__struct__: Ash.Union, type: tag, value: value}, within, at) when is_atom(tag),
     do: %{"type" => Atom.to_string(tag), "value" => json(value, within, [:value | at])}
 
   defp json(%module{}, within, at), do: fail!(at, struct: module, within: within)
@@ -258,6 +297,34 @@ defmodule Gizzard.Wire do
 
   defp key!(key, at),
     do: fail!(at, expected: "a string, atom or integer key", got: describe(key) <> " as a key")
+
+  # The string that a struct's own module makes of it.
+  defp text!(value, function, at), do: value |> call!(function, at) |> plain(:string, at)
+
+  # Runs code that is not Gizzard's on a value. What it raises may print the value, in its message or as an
+  # argument in its stacktrace, so only the exception's name and the lines are kept.
+  defp call!(value, {module, name, args}, at) do
+    apply(module, name, [value | args])
+  rescue
+    exception ->
+      error =
+        error(at,
+          expected: "a value that #{Exception.format_mfa(module, name, length(args) + 1)} takes",
+          got: "#{describe(value)}, for which it raised #{inspect(exception.__struct__)}",
+          hint:
+            "What the exception said is left out, because it can print the value. The stacktrace has the line."
+        )
+
+      reraise error, Enum.map(__STACKTRACE__, &without_arguments/1)
+  end
+
+  defp without_arguments({module, name, args, location}) when is_list(args),
+    do: {module, name, length(args), location}
+
+  defp without_arguments({function, args, location}) when is_list(args),
+    do: {function, length(args), location}
+
+  defp without_arguments(entry), do: entry
 
   defp string!(value, at) do
     if String.valid?(value),
@@ -275,12 +342,15 @@ defmodule Gizzard.Wire do
     )
   end
 
-  defp fail!(at, fields), do: raise(EncodeError, [at: Enum.reverse(at)] ++ fields)
+  defp fail!(at, fields), do: raise(error(at, fields))
+
+  defp error(at, fields), do: struct!(EncodeError, [at: Enum.reverse(at)] ++ fields)
 
   # Never the contents of a struct, or of anything that can hold one, and never a string: it may be a token.
   defp describe(%module{}), do: "a %#{inspect(module)}{} struct"
   defp describe(value) when is_map(value), do: "a map"
-  defp describe(value) when is_list(value), do: "a list"
+  defp describe(value) when is_proper_list(value), do: "a list"
+  defp describe(value) when is_list(value), do: "an improper list"
   defp describe(value) when is_tuple(value), do: "a tuple"
   defp describe(value) when is_function(value), do: "a function"
   defp describe(value) when is_pid(value), do: "a pid"

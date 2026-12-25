@@ -20,7 +20,9 @@ defmodule Gizzard.Type do
 
       attr :price, MyApp.MoneyType, required: true
 
-  What `encode/1` returns must be plain values. A struct in it raises, as it would anywhere else.
+  What `encode/1` returns must be plain values. A struct in it raises, as it would anywhere else. If `encode/1`
+  itself raises, `Gizzard.EncodeError` names the exception and its line, and leaves its message out, because that
+  can print the value.
   """
 
   @doc "Turns a value of this type into plain terms: maps, lists, strings, numbers, booleans and nil."

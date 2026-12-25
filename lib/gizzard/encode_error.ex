@@ -11,6 +11,7 @@ defmodule Gizzard.EncodeError do
     :at,
     :expected,
     :got,
+    :hint,
     :struct,
     :within,
     :missing,
@@ -25,6 +26,7 @@ defmodule Gizzard.EncodeError do
           at: Gizzard.Wire.path(),
           expected: Gizzard.Type.t() | String.t() | nil,
           got: String.t() | nil,
+          hint: String.t() | nil,
           struct: module | nil,
           within: :map | :list | :any | module | nil,
           missing: {:load | :preload, atom} | nil,
@@ -92,7 +94,7 @@ defmodule Gizzard.EncodeError do
 
   defp body(%{within: nil} = error) do
     "  at:       #{path(error.at)}\n  expected: #{expected(error.expected)}\n  got:      #{error.got}\n" <>
-      nil_hint(error) <> declared(error)
+      hint(error) <> declared(error)
   end
 
   defp body(error) do
@@ -100,10 +102,12 @@ defmodule Gizzard.EncodeError do
       "It takes maps, lists, strings, numbers, booleans and nil.\n" <> declared(error)
   end
 
-  defp nil_hint(%{got: "nil", expected: type}) when not is_binary(type),
+  defp hint(%{hint: hint}) when hint != nil, do: "\n#{hint}\n"
+
+  defp hint(%{got: "nil", expected: type}) when not is_binary(type),
     do: "\nIf it may be nil, declare it as {:nullable, #{inspect(type)}}.\n"
 
-  defp nil_hint(_error), do: ""
+  defp hint(_error), do: ""
 
   defp declared(%{declared_at: nil}), do: ""
   defp declared(%{declared_at: at}), do: "\nThe type is declared at #{at}.\n"

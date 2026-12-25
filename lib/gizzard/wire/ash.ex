@@ -71,6 +71,10 @@ if Code.ensure_loaded?(Ash) do
       end
     end
 
+    @spec in_calculations?(module, atom) :: boolean
+    def in_calculations?(resource, name),
+      do: match?(%{field?: false}, Ash.Resource.Info.public_calculation(resource, name))
+
     # A related record can be filtered out by a policy, so a single one can always be missing.
     defp related(:one, destination), do: {:nullable, destination}
     defp related(:many, destination), do: {:list, destination}
