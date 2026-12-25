@@ -2,6 +2,8 @@ defmodule Gizzard.TestApp do
   @moduledoc false
   # The application that the tests drive. Test environment only.
 
+  alias Gizzard.TestApp.SSR
+
   @port 4747
 
   # The bundles that `npm run build:test-app` writes. `GIZZARD_LIVE_VIEW=main` has its own: see mix.exs.
@@ -27,13 +29,13 @@ defmodule Gizzard.TestApp do
       render_errors: [formats: [html: Gizzard.TestApp.ErrorHTML], layout: false]
     )
 
+    Application.put_env(:gizzard, :ssr, SSR)
+    # The pools start Node processes, so only the application that serves pages has them.
+    pools = if Keyword.fetch!(opts, :server), do: SSR.pools(), else: []
+
     Supervisor.start_link(
-      [
-        {Phoenix.PubSub, name: Gizzard.TestApp.PubSub},
-        Gizzard.TestApp.SSRRenderer,
-        Gizzard.TestApp.Seed,
-        Gizzard.TestApp.Endpoint
-      ],
+      [{Phoenix.PubSub, name: Gizzard.TestApp.PubSub}] ++
+        pools ++ [Gizzard.TestApp.Seed, Gizzard.TestApp.Endpoint],
       strategy: :one_for_one
     )
   end
@@ -52,9 +54,10 @@ defmodule Gizzard.TestApp.Router do
     plug :protect_from_forgery
   end
 
-  # Server rendering, by the test plug in test/support/ssr_plug.ex.
+  # Server rendering, as an application sets it up. The first plug is the test's own: see test/support/ssr.ex.
   pipeline :ssr do
-    plug Gizzard.TestApp.SSRPlug
+    plug Gizzard.TestApp.SSR
+    plug Gizzard.SSR, nonce: :csp_nonce
   end
 
   post "/ops/:topic", Gizzard.TestApp.Ops, []
@@ -109,6 +112,12 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr/slots", SlotsLive
     live "/ssr/nested", NestedLive
     live "/ssr/deferred", DeferredLive
+    live "/ssr/server-only", ServerOnlyLive
+    get "/ssr/dead", DeadPage, []
+
+    live_session :ssr_rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do
+      live "/ssr/layouts", LayoutsLive
+    end
   end
 end
 
@@ -138,6 +147,8 @@ defmodule Gizzard.TestApp.Layouts do
 
   import Gizzard.TestApp.Islands
 
+  alias Gizzard.TestApp.SSR
+
   def root(assigns) do
     ~H"""
     <!DOCTYPE html>
@@ -146,13 +157,21 @@ defmodule Gizzard.TestApp.Layouts do
         <meta charset="utf-8" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
         <link rel="icon" href="data:," />
-        <script type="module" src={bundle(@conn)}>
+        <script type="module" src={bundle(@conn)} nonce={@conn.assigns[:csp_nonce]}>
         </script>
       </head>
       <body>
         {@inner_content}
       </body>
     </html>
+    """
+  end
+
+  # The app layout of a LiveView, with an island of its own.
+  def app(assigns) do
+    ~H"""
+    <.counter id="in-app-layout" label="app layout" count={1} />
+    {@inner_content}
     """
   end
 
@@ -165,7 +184,7 @@ defmodule Gizzard.TestApp.Layouts do
         <meta charset="utf-8" />
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
         <link rel="icon" href="data:," />
-        <script type="module" src={bundle(@conn)}>
+        <script type="module" src={bundle(@conn)} nonce={@conn.assigns[:csp_nonce]}>
         </script>
       </head>
       <body>
@@ -195,6 +214,9 @@ defmodule Gizzard.TestApp.Layouts do
     </html>
     """
   end
+
+  defp bundle(%{query_params: %{"dev" => "vite"}}),
+    do: SSR.vite() <> "/assets-dev/js/app.ts"
 
   defp bundle(%{query_params: %{"dev" => _}}), do: "/assets-dev/app.js"
   defp bundle(_conn), do: "/assets/app.js"

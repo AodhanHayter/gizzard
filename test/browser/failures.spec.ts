@@ -56,7 +56,7 @@ test("GZ402: without the hydration script the islands render in the browser", as
   problems.require(/gizzard GZ402: the server rendered islands, but the hydration script did not/u);
   // The Content-Security-Policy that stops the script, as each browser reports it.
   problems.allow(/Content.Security.Policy|script-src/u);
-  await page.goto("/ssr?csp=1");
+  await page.goto("/ssr?csp=block");
   await expect(page.locator("[data-phx-main].phx-connected")).toBeVisible();
   await expect(page.locator("solid-island[gz-ready]")).toHaveCount(3);
 

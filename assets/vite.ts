@@ -84,7 +84,10 @@ async function render(server: ViteDevServer, entry: string, text: string): Promi
   if (!isServerEntry(module)) {
     throw new Error(`${entry} exports no render function`);
   }
-  const result = await module.render(request.islands, { nonce: request.nonce ?? undefined });
+  const result = await module.render(request.islands, {
+    nonce: request.nonce ?? undefined,
+    assetOrigin: server.config.server.origin,
+  });
   return JSON.stringify({ ok: result });
 }
 

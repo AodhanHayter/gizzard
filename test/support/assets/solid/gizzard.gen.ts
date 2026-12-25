@@ -195,6 +195,13 @@ export interface RowsProps {
 }
 
 // prettier-ignore
+export interface ServerOnlyProps {
+  readonly count: number;
+  readonly fail: boolean;
+  readonly ms: number;
+}
+
+// prettier-ignore
 export interface SlowProps {
   readonly label: string;
 }
@@ -289,6 +296,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "240C813C",
     load: () => import("./Rows"),
   } satisfies Island<RowsProps>,
+  server_only: {
+    schema: "CCB8417B",
+    load: () => import("./ServerOnly"),
+  } satisfies Island<ServerOnlyProps>,
   slow: {
     schema: "DE39BBE4",
     load: () => import("./Slow"),

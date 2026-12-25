@@ -27,8 +27,10 @@ export default function Fetched(props: FetchedProps) {
     return `data for ${label}`;
   };
   // `nested` puts the async memo one owner deeper, so that its key is one digit longer. The outer memo gives the
-  // inner one itself, so that the read happens under `<Loading>`.
-  const fetch = nested ? createMemo(() => createMemo(load))() : createMemo(load);
+  // inner one itself, so that the reads happen under `<Loading>`.
+  const outer = nested ? createMemo(() => createMemo(load)) : undefined;
+  const own = nested ? undefined : createMemo(load);
+  const fetch = (): string | undefined => outer?.()() ?? own?.();
 
   return (
     <section>

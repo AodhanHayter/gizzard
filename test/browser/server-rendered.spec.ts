@@ -1,5 +1,5 @@
 // Streams and slots on a server-rendered page: the server's nodes survive hydration and the join, and what was
-// done before the join stays. The HTML comes from the test SSR plug.
+// done before the join stays.
 import { expect, open, test } from "./fixtures";
 import { connect, keep } from "./server-nodes";
 import { expectSame, send } from "./stream-page";
@@ -53,9 +53,15 @@ test("the server's slot content survives hydration and the join", async ({ page 
 
 // Solid's development build warns about a hydration mismatch and about a primitive used where it may not be,
 // which the production build does not. The fixtures fail a test on any warning.
-for (const path of ["/ssr/streams", "/ssr/slots", "/streams", "/slots"]) {
+// The server-rendered pages take the Vite development server's HTML and code; the others a development build.
+for (const [path, query] of [
+  ["/ssr/streams", "dev=vite"],
+  ["/ssr/slots", "dev=vite"],
+  ["/streams", "dev=1"],
+  ["/slots", "dev=1"],
+] as const) {
   test(`${path} runs on the development build without a warning`, async ({ page }) => {
-    await open(page, `${path}?dev=1`);
+    await open(page, `${path}?${query}`);
 
     await send(
       page,

@@ -73,7 +73,7 @@ end
 
 defmodule Gizzard.TestApp.SsrLive do
   @moduledoc false
-  # Served through the test SSR plug. The dead and the connected render differ, so that the join has to carry an
+  # Server-rendered. The dead and the connected render differ, so that the join has to carry an
   # update. The island that waits for data comes before the ordinary ones, which is the order that once made
   # their rows appear twice.
   use Phoenix.LiveView

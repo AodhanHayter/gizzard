@@ -103,6 +103,12 @@ defmodule Gizzard.TestApp.Islands do
   slot :inner_block
   solid :lazy_note
 
+  # Throws, or takes long, while the server renders it.
+  attr :count, :integer, required: true
+  attr :fail, :boolean, default: false
+  attr :ms, :integer, default: 0
+  solid :server_only
+
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"

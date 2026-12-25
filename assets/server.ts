@@ -1,6 +1,6 @@
 // The server build of the `gizzard` package, which the `node` export condition selects.
 import { generateHydrationScript, renderToStream } from "@solidjs/web";
-import type { AssetManifest } from "@solidjs/web";
+import type { AssetManifest, AssetResolver, ResolvedAssets } from "@solidjs/web";
 import manifest from "virtual:solid-manifest";
 
 import type { IslandContext } from "./context.js";
@@ -78,6 +78,10 @@ function readProps({ attributes, rows = {} }: RenderInput): Props {
   return props;
 }
 
+// A manifest can have a chunk under any key, so a key named `resolve` does not make it a resolver.
+const isResolver = (found: AssetManifest | AssetResolver): found is AssetResolver =>
+  typeof found.resolve === "function";
+
 // Beside its chunks, a manifest holds `_base`, a string.
 const isChunk = (
   entry: AssetManifest[string],
@@ -86,7 +90,7 @@ const isChunk = (
 // Adds the URL of the chunk of the module `key`, and of what it imports, to `urls`. The entry is left out: the
 // page has it. In development the manifest is a resolver over Vite's module graph, and nothing is preloaded.
 function addChunks(key: string, urls: Set<string>, seen: Set<string>): void {
-  if ("resolve" in manifest || seen.has(key)) {
+  if (isResolver(manifest) || seen.has(key)) {
     return;
   }
   seen.add(key);
@@ -99,6 +103,21 @@ function addChunks(key: string, urls: Set<string>, seen: Set<string>): void {
   }
 }
 
+// In development the manifest resolves modules to paths. With Vite on an origin of its own they need that origin,
+// or the browser asks the application for them, and a `lazy` part renders again in the browser.
+function assets(origin: string | undefined): AssetManifest | AssetResolver {
+  if (origin === undefined || !isResolver(manifest)) {
+    return manifest;
+  }
+  const resolver = manifest;
+  const absolute = (found: ResolvedAssets | null | undefined) =>
+    found && { ...found, js: found.js.map((url) => new URL(url, origin).href) };
+  return {
+    resolve: async (key) => absolute(await resolver.resolve(key)),
+    resolveSync: (key) => absolute(resolver.resolveSync?.(key)),
+  };
+}
+
 interface Outcome {
   rendered: Rendered;
   /** The component's module, if it was imported. */
@@ -108,7 +127,7 @@ interface Outcome {
 async function renderIsland(
   registry: Registry,
   input: RenderInput,
-  { nonce }: RenderOptions,
+  { nonce, assetOrigin }: RenderOptions,
 ): Promise<Outcome> {
   const { id, name } = input;
   let module: string | undefined;
@@ -141,7 +160,7 @@ async function renderIsland(
     // Awaited, so that what an island reads under `<Loading>`, and its `lazy` components, are in the HTML.
     const html = await renderToStream(tree, {
       renderId: renderIdOf(id),
-      manifest,
+      manifest: assets(assetOrigin),
       nonce,
       // The fallback is given a sanitised error. Only this is given the real one.
       onError: (cause: unknown) => {

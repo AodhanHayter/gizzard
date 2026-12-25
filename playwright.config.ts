@@ -14,5 +14,13 @@ export default defineConfig({
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
-  webServer: { command: "mix test.server", url: `${baseURL}/basic`, reuseExistingServer: false },
+  webServer: [
+    { command: "mix test.server", url: `${baseURL}/basic`, reuseExistingServer: false },
+    // For `?dev=vite`: the development server renders those pages and serves their client.
+    {
+      command: "npx vite --config test/support/assets/vite.dev.config.ts --port 4748 --strictPort",
+      url: "http://localhost:4748/assets-dev/js/app.ts",
+      reuseExistingServer: false,
+    },
+  ],
 });

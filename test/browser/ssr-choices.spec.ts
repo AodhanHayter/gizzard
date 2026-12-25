@@ -83,9 +83,16 @@ test("async data and lazy parts are in the server's HTML, and hydrate without a 
   expect(await page.evaluate(() => window.fetched)).toBeUndefined();
 });
 
-test("islands in a slot hydrate in the development build without a warning", async ({ page }) => {
-  await page.goto("/ssr/nested?dev=1&manual");
-  await page.waitForFunction(() => window.islandsReady === true);
-  await connect(page);
-  await expect(page.locator("solid-island[ssr]")).toHaveCount(0);
-});
+for (const path of ["/ssr/nested", "/ssr/deferred"]) {
+  test(`${path} hydrates from the development server without a warning`, async ({ page }) => {
+    const kept = await keep(page, "solid-island [data-root] *:not(script)");
+    await page.goto(`${path}?dev=vite&manual`);
+    await page.waitForFunction(() => window.islandsReady === true);
+    const before = await kept();
+    expect(before.server).toBeGreaterThan(5);
+    expect(before.same).toBe(true);
+    await connect(page);
+    await expect(page.locator("solid-island[ssr]")).toHaveCount(0);
+    expect(await kept()).toEqual(before);
+  });
+}

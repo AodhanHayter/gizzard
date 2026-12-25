@@ -47,6 +47,11 @@ export interface RenderResult {
 export interface RenderOptions {
   /** The Content-Security-Policy nonce of the page's inline scripts. */
   nonce?: string | undefined;
+  /**
+   * In development, the origin of the server that serves the modules, when it is not the page's own. It is
+   * Vite's `server.origin`.
+   */
+  assetOrigin?: string | undefined;
 }
 
 /** What `defineIslands` returns. */

@@ -1,6 +1,5 @@
 // Server-rendered islands: the server's nodes stay, the island works before the socket connects, and an island
-// that waits for data does not disturb the next one. The HTML comes from the test SSR plug, not from the
-// production plug, which does not exist yet.
+// that waits for data does not disturb the next one.
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
