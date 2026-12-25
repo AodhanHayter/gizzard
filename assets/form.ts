@@ -5,6 +5,7 @@ import { isServer } from "@solidjs/web";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 
 import { useLive } from "./context.js";
+import { hostState } from "./host.js";
 import {
   changedSinceRender,
   controlsOf,
@@ -73,7 +74,7 @@ export interface Field<Value> {
 }
 
 export interface FormRow<Fields> {
-  /** Stays the same when the row is moved. */
+  /** Stays the same when the row is moved. A new row gets another one when it is saved. */
   readonly id: string;
   readonly field: <Path extends FieldPath<Fields>>(
     path: Path,
@@ -89,6 +90,10 @@ export interface FormList<Fields> {
   readonly errors: () => ReadonlyArray<string>;
   /** Asks the server for one more row. Adding, removing and moving each take a round trip. */
   readonly add: () => void;
+  /**
+   * Moves the row at the place `from` to the place `to`, as the rows are now. Calls before the server has answered
+   * add up: two that move a row up by one move it by two. A place outside the list does nothing.
+   */
   readonly move: (from: number, to: number) => void;
 }
 
@@ -117,12 +122,26 @@ export interface Form<Fields> {
 
 /** What the server's form holds, flattened: what each field holds, and the hidden inputs. */
 interface Snapshot {
-  values: Map<string, { value: InputValue; writeOnly: boolean }>;
+  /** The record that the form is for. */
+  key: string;
+  /** By field key. `held`: the server's form still has the write-only value that it does not send back. */
+  values: Map<string, { value: InputValue; held: boolean }>;
   hidden: Array<HiddenInput>;
-  /** The ids of the rows of each list, by the list's name. */
+  /** The keys of the rows of each list, by the list's name. */
   rows: Map<string, string>;
   valid: boolean;
 }
+
+/** What the user typed or chose in a field. */
+interface Draft {
+  readonly value: InputValue;
+  /** Whether LiveView has sent it to the process that has the form now. */
+  sent: boolean;
+}
+
+// A field of one record. Drafts are kept by it, and not by the control's DOM id, which says only where the field is:
+// a form that the server assigns for another record, or a row that takes the place of another, has the same ids.
+const fieldKey = (node: LiveFormNode, name: string): string => `${node.key}.${name}`;
 
 const isList = (value: InputValue): value is ReadonlyArray<string> => Array.isArray(value);
 
@@ -133,11 +152,11 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
   for (const [name = "", value = ""] of node.hidden) {
     into.hidden.push([name, value]);
   }
-  for (const field of Object.values(node.fields)) {
+  for (const [name, field] of Object.entries(node.fields)) {
     if (field !== undefined) {
       // A copy, so that the effect also reads each item of a list.
       const value = isList(field.value) ? [...field.value] : field.value;
-      into.values.set(field.id, { value, writeOnly: field.writeOnly === true });
+      into.values.set(fieldKey(node, name), { value, held: field.held === true });
     }
   }
   for (const child of Object.values(node.forms)) {
@@ -145,7 +164,7 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
   }
   for (const list of Object.values(node.lists)) {
     if (list !== undefined) {
-      into.rows.set(list.name, list.rows.map((row) => row.id).join(","));
+      into.rows.set(list.name, list.rows.map((row) => row.key).join(","));
       for (const row of list.rows) {
         collect(row, into);
       }
@@ -155,7 +174,13 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
 }
 
 const snapshot = (node: LiveFormNode & { readonly valid: boolean }): Snapshot =>
-  collect(node, { values: new Map(), hidden: [], rows: new Map(), valid: node.valid });
+  collect(node, {
+    key: node.key,
+    values: new Map(),
+    hidden: [],
+    rows: new Map(),
+    valid: node.valid,
+  });
 
 // The text of the values, to tell whether two sets of them differ.
 function fingerprint(values: ReadonlyMap<string, InputValue>): string {
@@ -222,31 +247,44 @@ interface Loading {
   submit: boolean;
 }
 
-// Everything that one form of one island keeps in the browser.
+// The class that LiveView keeps on the form from a submit until its answer, also while the submit waits for uploads.
+const SUBMITTING = "phx-submit-loading";
+
+// Everything that one form of one island keeps in the browser. docs/design/phase-6-notes.md has the rule for when a
+// draft is kept and when it is dropped.
 class FormState {
+  readonly #host: HTMLElement;
   // The DOM id of the companion form, which stays the same for the island's life.
   readonly #form: string;
-  // What the user has typed or chosen and the server has not replaced yet, by field id.
-  readonly drafts = new Map<string, InputValue>();
-  // The fields edited since the last submit was sent.
-  readonly #edited = new Set<string>();
-  // The fields edited since LiveView last sent the form, such as by a change that it still debounces.
-  readonly #unsent = new Set<string>();
-  // The number of the last change or submit that LiveView sent the form with.
-  #sent: string | null = null;
+  // What the user has typed or chosen and the server has not replaced yet, by field key.
+  readonly drafts = new Map<string, Draft>();
+  // The drafts that were in the form when LiveView last read it. It may still not send what it read.
+  #read: ReadonlyArray<Draft> | undefined;
+  // The number of the last change or submit that LiveView put on the form.
+  #ref: string | null = null;
+  // The last submit event. LiveView has yet to handle it while it is at the form.
+  #submission: Event | undefined;
+  // Whether LiveView has sent the submit that is pending. One that an upload blocks is never sent.
+  #submitted = false;
+  // Whether the server has sent a form that has not taken the place of the drafts yet.
+  #arrived = false;
   // Holds the hidden inputs, before every control in the document.
   readonly #hidden = document.createElement("div");
-  readonly #written = new WeakSet<Control>();
+  // The field that each control was last written for.
+  readonly #written = new WeakMap<Control, string>();
   // The controls and their names at the last refresh, to tell which changes of the page are the form's.
   #seen: Array<[Control, string]> = [];
   // The controls that a pending submit has made read-only.
   #locked: Array<Control> = [];
   readonly #observers: Array<MutationObserver> = [];
+  readonly #stopped = new AbortController();
   // Whether the server rendered the controls, whose text the user may have changed since.
   readonly #rendered: boolean;
-  #snapshot: Snapshot = { values: new Map(), hidden: [], rows: new Map(), valid: true };
+  #snapshot: Snapshot = { key: "", values: new Map(), hidden: [], rows: new Map(), valid: true };
   #baseline: string | undefined;
   #loading: Loading = { change: false, submit: false };
+  // Whether the LiveView has joined. Before that, LiveView sends no change and does not send it later either.
+  #joined = false;
   // List operations are sent one at a time, so that each is made from the rows that the last one left.
   readonly #queue: Array<() => [string, Array<HiddenInput>] | undefined> = [];
   #operation: { list: string; rows: string; inputs: Array<HTMLInputElement> } | undefined;
@@ -257,12 +295,22 @@ class FormState {
     readonly touch: () => void,
     readonly loadingChanged: (loading: Loading) => void,
   ) {
+    this.#host = host;
     this.#form = form;
     this.#rendered = host.hasAttribute("ssr");
     this.#hidden.hidden = true;
     host.prepend(this.#hidden);
+    hostState(host).lost.add(this.#lose);
     this.#watch();
   }
+
+  // The process that was sent the drafts is gone, and with it the answer to a pending submit.
+  readonly #lose = (): void => {
+    for (const draft of this.drafts.values()) {
+      draft.sent = false;
+    }
+    this.#submitted = false;
+  };
 
   // Whether the form has other controls than at the last refresh, or one of another name.
   #changedControls(): boolean {
@@ -298,29 +346,62 @@ class FormState {
       // LiveView numbers each push on the form, which its loading classes do not show for a second change.
       lock.observe(form, { attributeFilter: ["class", "data-phx-ref-loading"] });
       this.#observers.push(lock);
+
+      const { signal } = this.#stopped;
+      const starts = (event: Event) => {
+        this.#submission = event;
+        this.#read = undefined;
+      };
+      form.addEventListener("submit", starts, { capture: true, signal });
+      const reads = () => {
+        this.#wasRead(form);
+      };
+      form.addEventListener("formdata", reads, { signal });
       this.#readLoading(form);
     }
+  }
+
+  // LiveView makes a `FormData` of the form for each change and submit that it sends, and the browser says so.
+  #wasRead(form: Element): void {
+    // Its debounce also reads the form in a listener on the form itself, which sends nothing.
+    if (this.#submission?.eventPhase === Event.AT_TARGET) {
+      return;
+    }
+    this.#read = Array.from(this.drafts.values());
+    // A submit gets its number when it starts, and is read and sent only once its files are uploaded.
+    if (form.classList.contains(SUBMITTING) && hostState(this.#host).online) {
+      this.#wasSent(form);
+    }
+  }
+
+  #wasSent(form: Element): void {
+    for (const draft of this.#read ?? []) {
+      draft.sent = true;
+    }
+    this.#read = undefined;
+    this.#submitted ||= form.classList.contains(SUBMITTING);
   }
 
   stop(): void {
     for (const observer of this.#observers) {
       observer.disconnect();
     }
+    this.#stopped.abort();
+    hostState(this.#host).lost.delete(this.#lose);
     this.#hidden.remove();
   }
 
   // Whether LiveView holds a change or a submit of the form that the server has not answered.
   #readLoading(form: Element): void {
-    const sent = form.getAttribute("data-phx-ref-loading");
-    if (sent !== null && sent !== this.#sent) {
-      // It holds every control's value as it is now.
-      this.#unsent.clear();
+    const ref = form.getAttribute("data-phx-ref-loading");
+    if (ref !== null && ref !== this.#ref && this.#read !== undefined) {
+      this.#wasSent(form);
     }
-    this.#sent = sent;
+    this.#ref = ref;
     const last = this.#loading;
     const next = {
       change: form.classList.contains("phx-change-loading"),
-      submit: form.classList.contains("phx-submit-loading"),
+      submit: form.classList.contains(SUBMITTING),
     };
     if (next.change === last.change && next.submit === last.submit) {
       return;
@@ -328,7 +409,6 @@ class FormState {
     this.#loading = next;
     this.loadingChanged(next);
     if (next.submit && !last.submit) {
-      this.#edited.clear();
       this.#locked = lockControls(this.#form);
     }
     if (!next.submit && last.submit) {
@@ -337,29 +417,31 @@ class FormState {
     if (next.change || next.submit) {
       return;
     }
-    // Everything is answered. What a submit was answered with replaces the drafts, the focused one too, unless
-    // the user has typed since.
-    if (last.submit) {
-      this.#release((field) => this.#edited.has(field));
-      if (this.#snapshot.valid) {
-        this.#forgetWriteOnly();
-        this.#baseline = fingerprint(this.#current(this.#snapshot));
-      }
-    } else {
-      this.#release((field) => this.#held(field));
+    // Nothing is unanswered now. A submit was answered only if it was sent, and if the connection was not lost since.
+    const answered = this.#submitted;
+    this.#submitted = false;
+    this.#settle(answered);
+    if (answered && this.#snapshot.valid) {
+      this.#baseline = fingerprint(this.#current(this.#snapshot));
     }
     this.#finishOperation();
-    this.#apply();
+    this.#refresh(answered);
     this.touch();
   }
 
   /** Takes the server's new form. */
   receive(next: Snapshot): void {
     this.#pin(next);
+    if (next.key !== this.#snapshot.key) {
+      this.#baseline = undefined;
+      this.#queue.length = 0;
+      this.#endOperation();
+    }
     this.#snapshot = next;
+    this.#arrived = true;
     this.#baseline ??= fingerprint(this.#current(next));
     if (!this.#loading.change && !this.#loading.submit) {
-      this.#release((field) => this.#held(field));
+      this.#settle(false);
     }
     const operation = this.#operation;
     if (operation !== undefined && next.rows.get(operation.list) !== operation.rows) {
@@ -373,13 +455,14 @@ class FormState {
   #pin(next: Snapshot): void {
     const control = this.#focusedControl();
     const field = control?.getAttribute(FIELD) ?? undefined;
-    if (control === undefined || field === undefined) {
+    // A control that shows another record's field now holds nothing for this one.
+    if (control === undefined || field === undefined || this.#written.get(control) !== field) {
       return;
     }
     const value = readControl(control);
     const server = next.values.get(field)?.value;
-    if (this.#written.has(control) && !this.drafts.has(field) && String(value) !== String(server)) {
-      this.drafts.set(field, value);
+    if (!this.drafts.has(field) && String(value) !== String(server)) {
+      this.drafts.set(field, { value, sent: true });
     }
   }
 
@@ -389,25 +472,23 @@ class FormState {
     return control?.getAttribute("form") === this.#form ? control : undefined;
   }
 
-  // A draft that a server value does not replace: the focused control's, and one that no change has carried.
-  #held(field: string): boolean {
-    return this.#unsent.has(field) || this.#focusedControl()?.getAttribute(FIELD) === field;
-  }
-
-  // The drafts of fields that are gone, and every one that `keep` does not hold. A write-only field has no value
-  // from the server, so its draft stays.
-  #release(keep: (field: string) => boolean): void {
-    for (const field of this.drafts.keys()) {
-      const server = this.#snapshot.values.get(field);
-      if (server === undefined || (!server.writeOnly && !keep(field))) {
-        this.drafts.delete(field);
-      }
+  // Puts the server's form in the place of the drafts, once nothing is unanswered. After a change, only a form that
+  // the server has sent since: without one, it has said nothing about what was typed. A draft stays while its field is
+  // there and
+  //
+  //   - the server was not sent it, or lost it, and has another value,
+  //   - or the server's form has it and does not send it back, as a write-only value,
+  //   - or it is the focused control's, except after a submit.
+  #settle(submitted: boolean): void {
+    if (!submitted && !this.#arrived) {
+      return;
     }
-  }
-
-  #forgetWriteOnly(): void {
-    for (const [field, { writeOnly }] of this.#snapshot.values) {
-      if (writeOnly && !this.#edited.has(field)) {
+    this.#arrived = false;
+    const focused = submitted ? undefined : this.#focusedControl()?.getAttribute(FIELD);
+    for (const [field, { value, sent }] of this.drafts) {
+      const server = this.#snapshot.values.get(field);
+      const missing = server !== undefined && !sent && String(value) !== String(server.value);
+      if (server === undefined || !(missing || server.held || field === focused)) {
         this.drafts.delete(field);
       }
     }
@@ -415,7 +496,10 @@ class FormState {
 
   #current(of: Snapshot): Map<string, InputValue> {
     return new Map(
-      Array.from(of.values, ([field, { value }]) => [field, this.drafts.get(field) ?? value]),
+      Array.from(of.values, ([field, { value }]) => [
+        field,
+        this.drafts.get(field)?.value ?? value,
+      ]),
     );
   }
 
@@ -427,48 +511,51 @@ class FormState {
   edit(control: Control): void {
     const field = control.getAttribute(FIELD);
     if (field !== null) {
-      this.#draft(control, field);
+      this.drafts.set(field, { value: readControl(control), sent: false });
       this.touch();
     }
   }
 
-  #draft(control: Control, field: string): void {
-    this.drafts.set(field, readControl(control));
-    this.#edited.add(field);
-    this.#unsent.add(field);
-  }
-
   reset(): void {
     this.drafts.clear();
-    this.#apply();
+    this.#refresh(true);
     this.touch();
   }
 
   // Writes to each control what it is to hold.
-  #apply(): void {
+  #apply(replace: boolean): void {
     for (const control of controlsOf(this.#form)) {
       const field = control.getAttribute(FIELD) ?? "";
       const server = this.#snapshot.values.get(field);
       if (server === undefined) {
         continue;
       }
-      if (this.#rendered && !this.#written.has(control) && this.#baseline !== undefined) {
+      const written = this.#written.get(control);
+      if (this.#rendered && written === undefined && this.#baseline !== undefined) {
         this.#adopt(control, field);
       }
-      writeControl(control, this.drafts.get(field) ?? server.value);
-      this.#written.add(control);
+      const draft = this.drafts.get(field);
+      const another = written !== undefined && written !== field;
+      writeControl(
+        control,
+        draft?.value ?? server.value,
+        draft === undefined && (replace || another),
+      );
+      this.#written.set(control, field);
     }
   }
 
   // Text that the user typed into a server-rendered control before the island took it over.
   #adopt(control: Control, field: string): void {
     if (control.isConnected && changedSinceRender(control)) {
-      this.#draft(control, field);
+      this.drafts.set(field, { value: readControl(control), sent: false });
     }
   }
 
-  #refresh(): void {
-    this.#apply();
+  // Makes the controls and the hidden inputs hold what the form does. `replace`: what has no draft is not the user's
+  // any more, also when the browser does not say what it is.
+  #refresh(replace = false): void {
+    this.#apply(replace);
     const form = this.#form;
     this.#hidden.replaceChildren(
       ...this.#snapshot.hidden.map((entry) => hiddenInput(entry, form)),
@@ -476,6 +563,18 @@ class FormState {
       ...(this.#operation?.inputs ?? []),
     );
     this.#seen = controlsOf(form).map((control) => [control, control.name]);
+  }
+
+  /** The LiveView has joined, or joined again. */
+  joined(): void {
+    this.#joined = true;
+    // Not while LiveView applies the join. A recovery has asked for an operation that was pending, and is answered.
+    setTimeout(() => {
+      if (!this.#loading.change && !this.#loading.submit) {
+        this.#endOperation();
+      }
+      this.#send();
+    }, 0);
   }
 
   enqueue(operation: () => [string, Array<HiddenInput>] | undefined): void {
@@ -486,7 +585,7 @@ class FormState {
   // Sends the next list operation as a change of hidden inputs, which stay until the server has answered, so that
   // a submit or a recovery meanwhile asks for the same.
   #send(): void {
-    while (this.#operation === undefined) {
+    while (this.#joined && this.#operation === undefined) {
       const next = this.#queue.shift();
       if (next === undefined) {
         return;
@@ -506,14 +605,18 @@ class FormState {
     if (this.#operation === undefined) {
       return;
     }
-    for (const input of this.#operation.inputs) {
-      input.remove();
-    }
-    this.#operation = undefined;
+    this.#endOperation();
     // Not while LiveView applies the patch that answered this one.
     setTimeout(() => {
       this.#send();
     }, 0);
+  }
+
+  #endOperation(): void {
+    for (const input of this.#operation?.inputs ?? []) {
+      input.remove();
+    }
+    this.#operation = undefined;
   }
 }
 
@@ -523,16 +626,25 @@ interface Internals {
   ref: () => string;
 }
 
-function fieldOf(internals: Internals, source: NodeSource, path: string): Field<InputValue> {
-  const current = (): LiveFormField | undefined => {
+// The value of a list field is a list, which only the `<select multiple>` that the server renders reads. The public
+// type says a string, because one type cannot be spread on every kind of control.
+type Attributes = Omit<InputProps, "value"> & { readonly value?: InputValue };
+type AnyField = Omit<Field<InputValue>, "input"> & {
+  readonly input: (options?: InputOptions) => Attributes;
+};
+
+function fieldOf(internals: Internals, source: NodeSource, path: string): AnyField {
+  const found = (): [LiveFormField, string] | undefined => {
     const [node, name] = holder(source, path, "fields");
-    return node?.fields[name];
+    const field = node?.fields[name];
+    return node === undefined || field === undefined ? undefined : [field, fieldKey(node, name)];
   };
+  const current = (): LiveFormField | undefined => found()?.[0];
   const id = () => current()?.id ?? `${internals.ref()}_${path}`;
   const value = (): InputValue => {
     internals.version();
-    const field = current();
-    return field === undefined ? "" : (internals.state?.drafts.get(field.id) ?? field.value);
+    const [field, key] = found() ?? [];
+    return key === undefined ? "" : (internals.state?.drafts.get(key)?.value ?? field?.value ?? "");
   };
   const edit = (event: Event) => {
     if (isControl(event.target)) {
@@ -550,7 +662,7 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): Field<
     value,
     errors: () => current()?.errors ?? [],
     input: (options = {}) => {
-      const field = current();
+      const [field, key] = found() ?? [];
       if (field === undefined) {
         return { disabled: true };
       }
@@ -559,12 +671,12 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): Field<
       const debounce = options.debounce ?? (chooses ? false : 300);
       const invalid = field.errors.length > 0;
       const stands = option ?? "true";
-      const attributes: InputProps = {
+      const attributes: Attributes = {
         ...(type === undefined ? null : { type }),
         id: chooses && option !== undefined ? `${field.id}_${option}` : field.id,
         form: internals.ref(),
         name: field.name,
-        "data-gz-field": field.id,
+        "data-gz-field": key,
         ...(debounce === false ? null : { "phx-debounce": String(debounce) }),
         ...(invalid ? { "aria-invalid": "true", "aria-describedby": `${field.id}_error` } : null),
         ...(chooses ? { value: stands } : null),
@@ -587,7 +699,7 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): Field<
 
 interface Row {
   readonly id: string;
-  readonly field: (path: string) => Field<InputValue>;
+  readonly field: (path: string) => AnyField;
   readonly list: (path: string) => List;
   readonly remove: () => void;
 }
@@ -599,47 +711,66 @@ interface List {
   readonly move: (from: number, to: number) => void;
 }
 
+const rowKeys = (list: LiveFormList | undefined): ReadonlyArray<string> =>
+  list?.rows.map((row) => row.key) ?? [];
+
+// Finds the rows of an operation when its turn comes, because the ones before it change the list: from where and to
+// where, or nothing if there is nothing left to do.
+type Places = (rows: ReadonlyArray<string>) => [from: number, to: number] | undefined;
+
 function listOf(internals: Internals, source: NodeSource, path: string): List {
   const current = (): LiveFormList | undefined => {
     const [node, name] = holder(source, path, "lists");
     return node?.lists[name];
   };
-  const send = (operation: Operation, from: () => number, to = 0) => {
+  const send = (operation: Operation, places: Places) => {
     internals.state?.enqueue(() => {
       const list = current();
-      const index = from();
-      return list === undefined || index < 0
+      const found = places(rowKeys(list));
+      return list === undefined || found === undefined
         ? undefined
-        : [list.name, params(list, operation, index, to)];
+        : [list.name, params(list, operation, ...found)];
     });
   };
-  // One object for each row, so that `<For>` keeps the row's elements when it moves.
+  // One object for each record, so that `<For>` keeps the row's elements, and the focus, with it when it moves.
   const rows = new Map<string, Row>();
-  const row = (id: string): Row => {
-    let known = rows.get(id);
+  const row = (key: string): Row => {
+    let known = rows.get(key);
     if (known === undefined) {
-      const node = () => current()?.rows.find((candidate) => candidate.id === id);
+      const node = () => current()?.rows.find((candidate) => candidate.key === key);
       known = {
-        id,
+        id: key,
         field: (name) => fieldOf(internals, node, name),
         list: (name) => listOf(internals, node, name),
         remove: () => {
-          send("remove", () => current()?.rows.findIndex((candidate) => candidate.id === id) ?? -1);
+          send("remove", (now) => (now.includes(key) ? [now.indexOf(key), 0] : undefined));
         },
       };
-      rows.set(id, known);
+      rows.set(key, known);
     }
     return known;
   };
 
   return {
-    rows: () => current()?.rows.map((node) => row(node.id)) ?? [],
+    rows: () => rowKeys(current()).map(row),
     errors: () => current()?.errors ?? [],
     add: () => {
-      send("add", () => 0);
+      send("add", () => [0, 0]);
     },
     move: (from, to) => {
-      send("move", () => from, to);
+      const seen = rowKeys(current());
+      const moved = seen[from];
+      if (moved === undefined || seen[to] === undefined) {
+        return;
+      }
+      // The user moves the row past others, and some of those may be gone by then.
+      const past = to < from ? seen.slice(to, from) : seen.slice(from + 1, to + 1);
+      send("move", (now) => {
+        const at = now.indexOf(moved);
+        const steps = past.filter((key) => now.includes(key)).length;
+        const goal = to < from ? Math.max(at - steps, 0) : Math.min(at + steps, now.length - 1);
+        return at === -1 || goal === at ? undefined : [at, goal];
+      });
     },
   };
 }
@@ -676,12 +807,21 @@ export function createForm(
         },
       );
   internals.state = state;
+  const live = useLive();
   // Also on the server, where it never runs: an effect takes a hydration id, and both builds must take as many.
   createEffect(
     () => (state === undefined ? undefined : snapshot(form())),
     (next) => {
       if (next !== undefined) {
         state?.receive(next);
+      }
+    },
+  );
+  createEffect(
+    () => live.connected(),
+    (connected) => {
+      if (connected) {
+        state?.joined();
       }
     },
   );

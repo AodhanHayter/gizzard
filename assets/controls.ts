@@ -70,7 +70,11 @@ export function readControl(control: Control): InputValue {
     .map((box) => box.value);
 }
 
-export function writeControl(control: Control, value: InputValue): void {
+/**
+ * Makes a control hold `value`. Text that is not a number yet, such as "1e", reads as "": it stays while the value
+ * is "" too, unless `replace` says that it is not the user's any more.
+ */
+export function writeControl(control: Control, value: InputValue, replace: boolean): void {
   if (isSelect(control) && control.multiple) {
     const chosen = new Set(Array.isArray(value) ? value : [String(value)]);
     for (const option of control.options) {
@@ -89,13 +93,12 @@ export function writeControl(control: Control, value: InputValue): void {
       control.checked = String(value) === control.value;
       return;
     }
-    // Text that is not a number yet reads as "", and writing to the input would erase it.
-    if (control.type === "file" || control.validity.badInput) {
+    if (control.type === "file") {
       return;
     }
   }
   const text = String(value);
-  if (control.value !== text) {
+  if (control.value !== text || (replace && control.validity.badInput)) {
     control.value = text;
   }
 }
