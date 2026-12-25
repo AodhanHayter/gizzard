@@ -1,7 +1,7 @@
 defmodule Gizzard.Island do
   @moduledoc """
-  The declaration of one island, as `solid` builds it: its name, its component, its props with their types and
-  what it says to the server and hears from it.
+  The declaration of one island, as `solid` builds it: its name, its component, its props with their types, its
+  slots and what it says to the server and hears from it.
 
   `Module.__gizzard__/0` returns the islands of a declaration module.
   """
@@ -11,6 +11,7 @@ defmodule Gizzard.Island do
   alias Gizzard.Island.Event
   alias Gizzard.Island.Prop
   alias Gizzard.Island.Push
+  alias Gizzard.Island.Slot
   alias Gizzard.TypeScript
   alias Gizzard.Wire
 
@@ -26,7 +27,8 @@ defmodule Gizzard.Island do
     ssr: true,
     props: [],
     events: [],
-    pushes: []
+    pushes: [],
+    slots: []
   ]
 
   @typedoc """
@@ -44,8 +46,15 @@ defmodule Gizzard.Island do
           ssr: boolean,
           props: [Prop.t()],
           events: [Event.t()],
-          pushes: [Push.t()]
+          pushes: [Push.t()],
+          slots: [Slot.t()]
         }
+
+  @doc """
+  The selector of the host whose DOM id is `id`, which the island's slots are teleported into.
+  """
+  @spec portal_target(String.t()) :: String.t()
+  def portal_target(id), do: "[id='" <> String.replace(id, ["\\", "'"], &("\\" <> &1)) <> "']"
 
   @doc "Encodes one prop of the island whose host has the DOM id `id`."
   @spec encode!(t, String.t(), atom, term) :: String.t()
@@ -124,8 +133,8 @@ defmodule Gizzard.Island do
 
   @doc """
   A digest of what the server and the browser bundle must agree on: the island's name and component file, the
-  name, TypeScript type and list key of each prop, and the names and TypeScript types of its events, their
-  replies and its pushes. A change of an Ecto schema or an Ash resource that changes a type changes it.
+  name, TypeScript type and list key of each prop, its slots, and the names and TypeScript types of its events,
+  their replies and its pushes. A change of an Ecto schema or an Ash resource that changes a type changes it.
 
   The host carries it in `data-schema` and the browser's registry carries the one it was built with. An island
   whose digests differ does not start.
@@ -144,7 +153,12 @@ defmodule Gizzard.Island do
       |> Enum.sort()
 
     pushes = island.pushes |> Enum.map(&{&1.name, TypeScript.type(&1.payload)}) |> Enum.sort()
-    contract = {name, file, props, events, pushes}
+    slots = island.slots |> Enum.map(&{&1.name, &1.required}) |> Enum.sort()
+    # An island without slots keeps the digest it had.
+    contract =
+      if slots == [],
+        do: {name, file, props, events, pushes},
+        else: {name, file, props, events, pushes, slots}
 
     # phash2 gives the same hash on every machine and Erlang version.
     contract |> :erlang.phash2(4_294_967_296) |> Integer.to_string(16)

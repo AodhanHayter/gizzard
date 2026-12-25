@@ -8,8 +8,8 @@ defmodule Mix.Tasks.Gizzard.List do
       $ mix gizzard.list --json
 
   `--json` prints an array of islands, each with its `name`, `module`, `file`, `line`, `component`, `ssr`,
-  `schema`, `doc`, `props`, `events` and `pushes`; each prop has its `name`, declared `type`, `typescript` type,
-  `key`, `line` and `doc`. Each event has its `name`, declared `payload` and `reply`, their `typescript` types,
+  `schema`, `doc`, `props`, `slots`, `events` and `pushes`; each prop has its `name`, declared `type`,
+  `typescript` type, `key`, `line` and `doc`. Each slot has its `name`, `required`, `line` and `doc`. Each event has its `name`, declared `payload` and `reply`, their `typescript` types,
   `required` and `line`; an event without a reply has `null` for both replies. Each push has its `name`,
   declared `payload`, its `typescript` type and `line`.
   """
@@ -63,8 +63,13 @@ defmodule Mix.Tasks.Gizzard.List do
 
     pushes = Enum.map_join(island.pushes, &"  push #{&1.name}: #{declared(&1.payload)}\n")
 
+    slots =
+      Enum.map_join(island.slots, fn slot ->
+        "  slot #{slot.name}#{if slot.required, do: ", required: true"}\n"
+      end)
+
     "<.#{island.name}>  #{inspect(island.module)}  #{island.file}:#{island.line}\n" <>
-      "  #{island.component}\n" <> props <> events <> pushes
+      "  #{island.component}\n" <> props <> slots <> events <> pushes
   end
 
   defp declared(type), do: inspect(type, limit: :infinity)
@@ -80,6 +85,7 @@ defmodule Mix.Tasks.Gizzard.List do
       schema: Island.schema(island),
       doc: island.doc,
       props: Enum.map(island.props, &prop/1),
+      slots: Enum.map(island.slots, &Map.take(&1, [:name, :required, :line, :doc])),
       events: Enum.map(island.events, &event/1),
       pushes: Enum.map(island.pushes, &push/1)
     }

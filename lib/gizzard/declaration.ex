@@ -9,6 +9,7 @@ defmodule Gizzard.Declaration do
   alias Gizzard.Island.Event
   alias Gizzard.Island.Prop
   alias Gizzard.Island.Push
+  alias Gizzard.Island.Slot
 
   @scalars [:string, :boolean, :integer, :float, :atom]
   @plain @scalars ++ [:map, :list, :any, :upload]
@@ -33,7 +34,8 @@ defmodule Gizzard.Declaration do
   end
 
   def __attr__(env, name, type, opts) do
-    if Module.get_attribute(env.module, :gizzard_in_slot) do
+    if in_slot = Module.get_attribute(env.module, :gizzard_in_slot) do
+      Module.put_attribute(env.module, :gizzard_in_slot, [name | in_slot])
       {type, opts}
     else
       {key, opts} = Keyword.pop(opts, :key, :id)
@@ -53,7 +55,16 @@ defmodule Gizzard.Declaration do
     end
   end
 
-  def __slot__(module, name), do: Module.put_attribute(module, :gizzard_slots, name)
+  def __slot__(env, name, opts, attrs \\ []) do
+    slot = %Slot{
+      name: name,
+      line: env.line,
+      required: opts[:required] == true,
+      doc: if(is_binary(opts[:doc]), do: opts[:doc])
+    }
+
+    Module.put_attribute(env.module, :gizzard_slots, {slot, Enum.reverse(attrs)})
+  end
 
   # Records an event and returns the options of its `on_<name>` attribute.
   def __event__(env, name, payload, opts) do
@@ -190,8 +201,10 @@ defmodule Gizzard.Declaration do
 
     case Keyword.validate(opts, [:from, ssr: true]) do
       {:ok, opts} ->
-        check_island!(env, name, slots)
-        island = %{island(env, name, attrs, opts) | events: events, pushes: pushes}
+        check_island!(env, name)
+        slots = Enum.map(slots, &check_slot!(env, name, &1))
+        check_children!(env, name, attrs, slots)
+        island = %{island(env, name, attrs, opts) | events: events, pushes: pushes, slots: slots}
         check_functions!(env, island)
         Module.put_attribute(env.module, :gizzard_islands, island)
         island
@@ -207,18 +220,48 @@ defmodule Gizzard.Declaration do
   defp take(module, attribute),
     do: module |> Module.delete_attribute(attribute) |> List.wrap() |> Enum.reverse()
 
-  defp check_island!(env, name, slots) do
-    case slots do
-      [] ->
-        :ok
+  # A slot arrives as an element that the component places, so there is nothing to pass it attributes or `:let`.
+  defp check_slot!(env, island, {slot, [_ | _] = attrs}) do
+    names = Enum.map_join(attrs, ", ", &inspect/1)
 
-      [slot | _] ->
-        error!(env, env.line, "GZ106", """
-        solid #{inspect(name)} has a slot #{inspect(slot)}, and slots are delivered in phase 4 of Gizzard.
-        Remove the line slot #{inspect(slot)}.
-        """)
+    error!(env, slot.line, "GZ106", """
+    slot #{inspect(slot.name)} of solid #{inspect(island)} declares attributes (#{names}). A slot of an island takes no
+    attributes and no :let: the component receives its content as one element. Declare it with:
+
+        slot #{inspect(slot.name)}
+
+    and pass what differs as a prop, with attr.
+    """)
+  end
+
+  defp check_slot!(env, island, {slot, []}) do
+    if not lowercase?(slot.name) do
+      error!(env, slot.line, "GZ105", """
+      slot #{inspect(slot.name)} of solid #{inspect(island)}: a slot name has lowercase letters, digits and underscores
+      only. It is part of an attribute name, which the browser lowercases. Write, for example:
+
+          slot :#{rename(slot.name)}
+      """)
     end
 
+    slot
+  end
+
+  # The default slot arrives as `props.children`.
+  defp check_children!(env, island, attrs, slots) do
+    taken = Enum.map(attrs, &{"attr", &1.name, &1.line})
+    taken = taken ++ Enum.map(slots, &{"slot", &1.name, &1.line})
+
+    with %Slot{} <- Enum.find(slots, &(&1.name == :inner_block)),
+         {kind, :children, line} <- Enum.find(taken, &match?({_, :children, _}, &1)) do
+      error!(env, line, "GZ105", """
+      #{kind} :children of solid #{inspect(island)}: the slot :inner_block arrives as children too. Give this one
+      another name.
+      """)
+    end
+  end
+
+  defp check_island!(env, name) do
     if Module.defines?(env.module, {name, 1}) do
       error!(env, env.line, "GZ109", """
       solid #{inspect(name)}: #{name}/1 is already defined in #{inspect(env.module)}.

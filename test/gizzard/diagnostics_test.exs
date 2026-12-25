@@ -310,15 +310,6 @@ defmodule Gizzard.DiagnosticsTest do
              """
     end
 
-    test "GZ106: a slot" do
-      assert declare("slot :footer\n  solid :cart") == """
-             == Compilation error in file lib/islands.ex ==
-             ** (CompileError) lib/islands.ex:5: gizzard GZ106: solid :cart has a slot :footer, and slots are delivered in phase 4 of Gizzard.
-             Remove the line slot :footer.
-                 lib/islands.ex:5: NS.Islands (module)\
-             """
-    end
-
     test "GZ108: values: on a type that has none" do
       assert declare(~s|attr :tags, {:list, :string}, values: [["a"]]\n  solid :cart|) == """
              == Compilation error in file lib/islands.ex ==

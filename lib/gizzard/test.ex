@@ -23,19 +23,20 @@ defmodule Gizzard.Test do
 
   defmodule Island do
     @moduledoc """
-    One island on a page: its DOM id, its name, the attributes of its host and the rows of its streams. `view` is
-    the live view it was read from, which `emit/3` and `assert_push/3` need.
+    One island on a page: its DOM id, its name, the attributes of its host, the rows of its streams and the HTML
+    of its slots. `view` is the live view it was read from, which `emit/3` and `assert_push/3` need.
     """
 
     @enforce_keys [:id, :name, :attributes]
-    defstruct [:id, :name, :attributes, :view, rows: %{}]
+    defstruct [:id, :name, :attributes, :view, rows: %{}, slots: %{}]
 
     @type t :: %__MODULE__{
             id: String.t(),
             name: String.t(),
             attributes: %{String.t() => String.t()},
             view: Phoenix.LiveViewTest.View.t() | nil,
-            rows: %{String.t() => [map]}
+            rows: %{String.t() => [map]},
+            slots: %{String.t() => String.t()}
           }
   end
 
@@ -206,6 +207,7 @@ defmodule Gizzard.Test do
               declares(declarations, kind)
   end
 
+  defp declares([], "slot"), do: "It declares no slot: add one with slot :name."
   defp declares([], kind), do: "It declares no #{kind}: add one with #{kind} :name, %{...}."
 
   defp declares(declarations, kind) do
@@ -231,6 +233,20 @@ defmodule Gizzard.Test do
     for {"data-p-" <> name, json} <- attributes, into: rows, do: {name, JSON.decode!(json)}
   end
 
+  @doc """
+  The HTML that LiveView renders into the slot of the island: `:inner_block` for the default one. `nil` if the
+  call did not give it.
+
+  `Phoenix.LiveViewTest` cannot see inside a slot, which is a `<.portal>`: `element/2` cannot click there, so
+  call `render_click/2` on the view with the event's name.
+  """
+  @spec slot_html(Island.t(), atom) :: String.t() | nil
+  def slot_html(%Island{} = island, name) do
+    declaration = declaration!(island)
+    declared!(island, declaration.slots, "slot", name)
+    island.slots[Atom.to_string(name)]
+  end
+
   defp html(html) when is_binary(html), do: html
 
   defp html(%module{} = page) when module in [View, Element],
@@ -249,9 +265,23 @@ defmodule Gizzard.Test do
         id: attributes["id"],
         name: attributes["data-name"],
         attributes: attributes,
-        rows: rows(document, attributes)
+        rows: rows(document, attributes),
+        slots: slots(document, attributes)
       }
     end)
+  end
+
+  # A portal's template holds one wrapper around what the slot renders.
+  defp slots(document, attributes) do
+    for {"data-s-" <> name, _} <- attributes, into: %{} do
+      [{"template", _, nodes}] =
+        document
+        |> LazyHTML.query("template[id=#{inspect("#{attributes["id"]}-#{name}")}]")
+        |> LazyHTML.to_tree()
+
+      [{_wrapper, _, children}] = Enum.filter(nodes, &is_tuple/1)
+      {name, children |> LazyHTML.from_tree() |> LazyHTML.to_html() |> String.trim()}
+    end
   end
 
   defp rows(document, attributes) do

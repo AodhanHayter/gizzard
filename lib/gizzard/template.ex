@@ -72,6 +72,13 @@ defmodule Gizzard.Template do
         "  data-e-#{name}={Gizzard.Island.event!(#{data}, @id, #{inspect(name)}, assigns[:on_#{name}])}\n"
       end)
 
+    slots =
+      Enum.map_join(island.slots, fn %{name: name} ->
+        "  data-s-#{name}={@#{name} != []}\n"
+      end)
+
+    portals = Enum.map_join(island.slots, &portal(&1.name))
+
     holders <>
       """
       <solid-island
@@ -85,10 +92,15 @@ defmodule Gizzard.Template do
         data-name="#{island.name}"
         data-schema={Gizzard.Island.schema(#{data})}
         data-ssr={!@ssr && "false"}
-      #{props}#{rows}#{events}>
+      #{props}#{rows}#{slots}#{events}>
         <div data-root></div>
       </solid-island>
-      """
+      """ <> portals
+  end
+
+  defp portal(name) do
+    ~s|<.portal :if={@#{name} != []} id={"\#{@id}-#{name}"} target={Gizzard.Island.portal_target(@id)}>| <>
+      "{render_slot(@#{name})}</.portal>\n"
   end
 
   # One inert element per row. LiveView applies each stream operation to them as to any stream container.

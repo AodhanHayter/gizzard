@@ -82,6 +82,13 @@ defmodule Gizzard.TestApp.Islands do
   attr :v, :integer, default: 0
   solid :feed
 
+  # Places the default slot and two named ones.
+  attr :title, :string, required: true
+  slot :inner_block
+  slot :header
+  slot :footer
+  solid :card
+
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"

@@ -19,6 +19,16 @@ defmodule Gizzard do
   with one `data-p-<prop>` attribute per prop, so that LiveView resends only the props that changed. Besides
   the declared props it takes `id` (the island's name by default), `class` and `ssr`.
 
+  ## Streams and slots
+
+  An attribute of type `{:stream, t}` takes `@streams.name`. Its rows are rendered into a hidden stream
+  container before the host, so every `stream/4` operation is LiveView's own, and the component receives the
+  rows as a list, each with its DOM id in `__dom_id`.
+
+  A `slot` is HEEx that LiveView renders and keeps patching inside the island, through `<.portal>`. The default
+  slot arrives as `props.children` and a named slot as `props.<name>`: one element that the component places
+  where it likes, once. A slot of an island takes no attributes and no `:let`.
+
   An attribute with neither `required: true` nor a `default:` may be left out, and arrives as `null`.
 
   ## Where the files are
@@ -104,7 +114,9 @@ defmodule Gizzard do
     end
   end
 
-  @doc "`Phoenix.Component.slot/3`. An island cannot take a slot yet."
+  @doc """
+  `Phoenix.Component.slot/3`. An island's slot takes no attributes: `solid` refuses a slot that declares them.
+  """
   defmacro slot(name, opts \\ []) do
     {block, opts} = Keyword.pop(opts, :do)
     declare_slot(name, opts, block)
@@ -156,19 +168,18 @@ defmodule Gizzard do
 
   defp declare_slot(name, opts, nil) do
     quote do
-      Gizzard.Declaration.__slot__(__MODULE__, unquote(name))
+      Gizzard.Declaration.__slot__(__ENV__, unquote(name), unquote(opts))
       Phoenix.Component.slot(unquote(name), unquote(opts))
     end
   end
 
   defp declare_slot(name, opts, block) do
     quote do
-      Gizzard.Declaration.__slot__(__MODULE__, unquote(name))
-
       Phoenix.Component.slot unquote(name), unquote(opts) do
-        Module.put_attribute(__MODULE__, :gizzard_in_slot, true)
+        Module.put_attribute(__MODULE__, :gizzard_in_slot, [])
         unquote(block)
-        Module.delete_attribute(__MODULE__, :gizzard_in_slot)
+        attrs = Module.delete_attribute(__MODULE__, :gizzard_in_slot)
+        Gizzard.Declaration.__slot__(__ENV__, unquote(name), unquote(opts), attrs)
       end
     end
   end
