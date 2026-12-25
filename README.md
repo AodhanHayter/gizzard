@@ -5,8 +5,8 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed.
 
 > **Pre-release. Do not use it in an application.** Islands can be declared, encoded, type-checked and tested,
-> and they can talk to their LiveView. There are no streams, slots, forms, uploads, production server
-> rendering, installer or Hex package yet.
+> they can talk to their LiveView, and they take LiveView streams and HEEx slots. There are no forms, uploads,
+> production server rendering, installer or Hex package yet.
 
 ## Declare an island
 
@@ -271,6 +271,160 @@ before the LiveView has joined waits for it.
 A push is not held back by a locked form, so it can arrive before the props that it talks about. Keep an island
 that listens for pushes out of a `phx-change` form.
 
+## Show a stream
+
+Declare a list that the server does not keep as `{:stream, t}`, and pass `@streams.name`:
+
+```elixir
+defmodule MyAppWeb.FeedIslands do
+  use Gizzard
+
+  @doc "A feed. Renders assets/solid/Feed.tsx."
+  attr :activity, {:stream, %{id: :string, text: :string}}, required: true
+  solid :feed
+end
+
+defmodule MyAppWeb.FeedLive do
+  use Phoenix.LiveView
+  import MyAppWeb.FeedIslands
+
+  def mount(_params, _session, socket), do: {:ok, stream(socket, :activity, [])}
+
+  def handle_event("say", %{"text" => text}, socket) when is_binary(text) do
+    line = %{id: Integer.to_string(System.unique_integer([:positive])), text: text}
+    {:noreply, stream_insert(socket, :activity, line, at: 0, limit: 50)}
+  end
+
+  def render(assigns) do
+    ~H"""
+    <form phx-submit="say"><input name="text" /></form>
+    <.feed activity={@streams.activity} />
+    """
+  end
+end
+```
+
+The component gets the rows as a list. Each row has its DOM id in `__dom_id`:
+
+```tsx
+// assets/solid/Feed.tsx
+import { For } from "solid-js";
+
+import type { FeedProps } from "./gizzard.gen";
+
+export default function Feed(props: FeedProps) {
+  return (
+    <ul>
+      <For each={props.activity}>{(line) => <li>{line.text}</li>}</For>
+    </ul>
+  );
+}
+```
+
+The rows are rendered into a hidden `phx-update="stream"` container beside the island, so `stream/4`,
+`stream_insert/4` with `at:`, `limit:` and `update_only:`, `stream_delete/3` and `reset:` do what they do for any
+stream. The island mirrors the container.
+
+- A row is stricter than a prop: a key that the shape does not name, or a struct where you declared a shape,
+  raises `Gizzard.EncodeError`. Declare `{MyApp.Activity, [:id, :text]}` to send fields of a struct.
+- A stream that you leave out is an empty list, never `null`.
+- **One stream feeds one island**, because the DOM ids of its rows are unique on the page. Make a second stream
+  for a second island.
+- A change to any row costs time in proportion to the number of rows. Keep a stream that feeds an island to a
+  few thousand rows: with 10,000 one insert took 13 ms in Chromium, against 3 ms for a native stream
+  ([measured](docs/design/phase-4-notes.md#cost-of-a-stream)).
+- A server-rendered page sends the rows twice, as JSON for the browser and as HTML. Gizzard's server rendering
+  plug is not built yet.
+
+### A stream inside a locked form
+
+**Keep an island with a stream out of a `phx-change` form.** LiveView 1.2 has a defect: while a form is waiting
+for the server, an insert at the start or at an index, an insert with a limit, or an insert followed by a delete
+or a reset leaves a stream inside it wrong for good. A native stream is wrong in the same way, and the island
+mirrors it. [phoenix_live_view#4558](https://github.com/phoenixframework/phoenix_live_view/pull/4558) fixes it
+for LiveView 1.3.
+
+If the island has to be written inside such a form, render it through a portal to a target that is inside your
+LiveView and outside the form. It is then right in every case:
+
+```heex
+<.portal id="feed-outside" target="#outside-the-form">
+  <.feed activity={@streams.activity} />
+</.portal>
+```
+
+## Put HEEx inside an island
+
+A `slot` is HEEx that LiveView renders and keeps patching inside the island. The default slot arrives as
+`props.children`, and a named slot as `props.<name>`:
+
+```elixir
+defmodule MyAppWeb.FoldIslands do
+  use Gizzard
+
+  @doc "A panel that folds. Renders assets/solid/Fold.tsx."
+  attr :title, :string, required: true
+  slot :inner_block, required: true
+  slot :footer
+  solid :fold
+end
+
+defmodule MyAppWeb.FoldLive do
+  use Phoenix.LiveView
+  import MyAppWeb.FoldIslands
+
+  def mount(_params, _session, socket), do: {:ok, assign(socket, count: 0)}
+
+  def handle_event("add", _params, socket), do: {:noreply, update(socket, :count, &(&1 + 1))}
+
+  def render(assigns) do
+    ~H"""
+    <.fold title="Orders">
+      <p>{@count} orders</p>
+      <:footer><button type="button" phx-click="add">Add one</button></:footer>
+    </.fold>
+    """
+  end
+end
+```
+
+The component places each slot where it likes:
+
+```tsx
+// assets/solid/Fold.tsx
+import { createSignal, Show } from "solid-js";
+
+import type { FoldProps } from "./gizzard.gen";
+
+export default function Fold(props: FoldProps) {
+  const [open, setOpen] = createSignal(true);
+  return (
+    <section>
+      <button type="button" onClick={() => setOpen((value) => !value)}>
+        {props.title}
+      </button>
+      <Show when={open()}>
+        {props.children}
+        {props.footer}
+      </Show>
+    </section>
+  );
+}
+```
+
+`phx-click`, `phx-hook`, forms, LiveComponents and other islands work inside a slot, and LiveView keeps their
+DOM nodes while the component hides, shows or moves the slot's place.
+
+- **A slot is one element, and can be in one place.** Placing it twice logs `GZ416`.
+- A slot takes no attributes and no `:let`. `solid` refuses a slot that declares attributes. LiveView passes
+  `nil` to a `:let`, so a pattern in one raises.
+- As for any LiveView component, a call with a body gives the default slot, also when the body holds only named
+  slots.
+- **A hook in a slot that appears after the page has loaded runs `mounted()` before the content is in its
+  place.** Measure layout in the hook's `updated()`, or a frame later.
+- A slot does not wait for a locked form: it updates at once, while props wait for the acknowledgement.
+- As in any LiveView input, the next patch resets the text of an input in a slot that does not have the focus.
+
 ## The rest of the LiveView
 
 ```tsx
@@ -352,12 +506,15 @@ assert %{"todos" => [%{"title" => "Tea"}]} = props(island(view, "todos"))
 `emit/3` checks the event and its payload against the declaration and then sends it as the component would,
 and `assert_push(island(view, "stepper"), :highlight, %{note: note})` waits for a push.
 
+`props/1` includes the rows of a stream, and `slot_html(island(view, "fold"), :footer)` reads a slot, which
+`Phoenix.LiveViewTest` cannot see inside: it is a portal. To click there, call `render_click(view, "add")`.
+
 Every error and warning has a code, listed in [docs/codes.md](docs/codes.md).
 
 The design is in [docs/design/core.md](docs/design/core.md). What the code does differently, what no test
 covers and what is still at risk are in the notes of [phase 1](docs/design/phase-1-notes.md),
-[phase 2](docs/design/phase-2-notes.md) and
-[phase 3](docs/design/phase-3-notes.md).
+[phase 2](docs/design/phase-2-notes.md), [phase 3](docs/design/phase-3-notes.md) and
+[phase 4](docs/design/phase-4-notes.md).
 
 ## Run all the tests
 

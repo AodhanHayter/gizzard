@@ -11,6 +11,8 @@ defmodule Gizzard.StreamsTest do
   alias Phoenix.LiveView.LiveStream
 
   @endpoint Gizzard.TestApp.Endpoint
+  # The refused pages are logged by the endpoint.
+  @moduletag :capture_log
 
   @operations [
     {"insert at the end", [%{op: "insert", id: 4}]},

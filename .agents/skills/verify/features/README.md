@@ -11,8 +11,10 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | The declaration drives the component, the types and the tools | [declaration-and-types.md](declaration-and-types.md) | `mix gizzard.list`, `mix gizzard.types`, `mix compile` |
 | An island talks to its LiveView | [events-and-pushes.md](events-and-pushes.md) | `/panels`, `/todos`, `/rooted` |
 | Links and navigation from an island | [navigation.md](navigation.md) | `/nav`, `/ssr/nav` |
+| A LiveView stream is a list prop | [streams.md](streams.md) | `/streams`, `/ssr/streams` |
+| HEEx slots inside an island | [slots.md](slots.md) | `/slots`, `/ssr/slots` |
 
-Not built yet, so not in the map: streams, slots, forms, uploads, a production SSR plug and the installer. Add a file here when a phase delivers one.
+Not built yet, so not in the map: forms, uploads, a production SSR plug and the installer. Add a file here when a phase delivers one.
 
 ## Baseline preconditions
 

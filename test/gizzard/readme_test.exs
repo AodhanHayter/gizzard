@@ -54,12 +54,16 @@ defmodule Gizzard.ReadmeTest do
              Compile.type_check([{"gizzard.gen.ts", generated}, {"Tally.tsx", component}])
   end
 
-  # The events examples: each compiles without a warning, renders and type-checks, and the optimistic list is
-  # the component that the browser suite drives.
+  # The events, stream and slot examples: each compiles without a warning, renders and type-checks, and the
+  # optimistic list is the component that the browser suite drives.
   for {islands, page, component, file, assigns, attribute} <- [
         {"TodoIslands", "TodoLive", "Todos", "Todos.tsx", [todos: []], ~s(data-e-add="add_todo")},
         {"StepperIslands", "StepperLive", "Stepper", "Stepper.tsx", [qty: 1],
-         ~s(data-e-set_qty="set_qty")}
+         ~s(data-e-set_qty="set_qty")},
+        {"FeedIslands", "FeedLive", "Feed", "Feed.tsx", [streams: %{activity: []}],
+         ~s(phx-update="stream")},
+        {"FoldIslands", "FoldLive", "Fold", "Fold.tsx", [count: 3],
+         ~s(data-phx-portal="[id=&#39;fold&#39;]")}
       ] do
     test "the #{component} example compiles, renders and type-checks" do
       islands = unquote(islands)
@@ -73,7 +77,9 @@ defmodule Gizzard.ReadmeTest do
         ])
 
       live = Module.concat(namespace, unquote(page))
-      assert render_component(&live.render/1, unquote(assigns)) =~ unquote(attribute)
+
+      assert render_component(&live.render/1, unquote(Macro.escape(assigns))) =~
+               unquote(attribute)
 
       [{_path, generated}] =
         TypeScript.files(Module.concat(namespace, islands).__gizzard__())

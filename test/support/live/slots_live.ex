@@ -12,6 +12,7 @@ defmodule Gizzard.TestApp.SlotsLive do
 
   alias Gizzard.TestApp.Ops
   alias Gizzard.TestApp.SlotCounter
+  alias Phoenix.LiveView.JS
 
   @settable ~w(text body head title count hook label footer)a
 
@@ -80,7 +81,11 @@ defmodule Gizzard.TestApp.SlotsLive do
       data-got={@got}
     >
     </div>
-    <div id="ops"></div>
+    <div id="ops">
+      <button :for={{id, set} <- buttons()} id={id} type="button" phx-click={set_assigns(set)}>
+        {id}
+      </button>
+    </div>
     <button id="push-slotted" type="button" phx-click="push" phx-value-to="slotted">push slotted</button>
     <button id="push-ported" type="button" phx-click="push" phx-value-to="ported">push ported</button>
     <form :if={@locked} id="form" phx-change="change">
@@ -94,6 +99,16 @@ defmodule Gizzard.TestApp.SlotsLive do
     </.portal>
     """
   end
+
+  defp buttons do
+    [
+      {"set-text", %{text: "changed", body: "body 1", hook: 1}},
+      {"take-footer", %{footer: false}},
+      {"give-footer", %{footer: true}}
+    ]
+  end
+
+  defp set_assigns(set), do: JS.push("ops", value: %{ops: [%{op: "set", set: set}]})
 
   defp cards(assigns) do
     ~H"""
