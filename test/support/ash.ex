@@ -27,18 +27,46 @@ defmodule Gizzard.TestApp.PurchaseAddress do
   end
 end
 
+# A list inside a row of a list.
+defmodule Gizzard.TestApp.PurchasePart do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  actions do
+    defaults [:read, :destroy, create: [:label], update: [:label]]
+  end
+
+  attributes do
+    uuid_primary_key :id, public?: true
+    attribute :label, :string, public?: true, allow_nil?: false
+  end
+end
+
 defmodule Gizzard.TestApp.PurchaseLine do
   @moduledoc false
   use Ash.Resource, data_layer: :embedded
 
   actions do
-    defaults [:read, :destroy, create: [:name, :qty, :internal], update: [:name, :qty]]
+    defaults [:read, :destroy]
+
+    create :create do
+      primary? true
+      accept [:name, :qty, :parts, :internal]
+      argument :pin, :string, sensitive?: true
+    end
+
+    update :update do
+      primary? true
+      accept [:name, :qty, :parts]
+      argument :pin, :string, sensitive?: true
+    end
   end
 
   attributes do
     uuid_primary_key :id, public?: true
     attribute :name, :string, public?: true, allow_nil?: false
     attribute :qty, :integer, public?: true, constraints: [min: 1]
+    attribute :parts, {:array, Gizzard.TestApp.PurchasePart}, public?: true, default: []
     attribute :internal, :string
   end
 end
@@ -189,6 +217,13 @@ defmodule Gizzard.TestApp.Note do
       create: [:text, :person_id, :tag, :mood, :attachment, :position],
       update: [:text]
     ]
+
+    # For a single nested form of a relationship.
+    update :rewrite_person do
+      argument :person, :map
+      change manage_relationship(:person, type: :direct_control)
+      require_atomic? false
+    end
   end
 
   attributes do
@@ -316,13 +351,32 @@ defmodule Gizzard.TestApp.Person do
     authorizers: [Ash.Policy.Authorizer]
 
   actions do
-    defaults create: [:name, :salary, :address, :internal_note], update: [:name]
+    defaults [:destroy, create: [:name, :salary, :address, :internal_note], update: [:name]]
 
-    # For a nested form of a relationship, which a form test leaves unloaded.
+    # For nested forms of a relationship, which a form test leaves unloaded. The argument of the second has
+    # another name than the relationship, and the third only ever adds.
     update :rewrite_notes do
       argument :notes, {:array, :map}
       change manage_relationship(:notes, type: :direct_control)
       require_atomic? false
+    end
+
+    update :rewrite_entries do
+      argument :entries, {:array, :map}
+      change manage_relationship(:entries, :notes, type: :direct_control)
+      require_atomic? false
+    end
+
+    update :add_notes do
+      argument :notes, {:array, :map}
+      change manage_relationship(:notes, type: :create)
+      require_atomic? false
+    end
+
+    create :create_with_notes do
+      accept [:name]
+      argument :notes, {:array, :map}
+      change manage_relationship(:notes, type: :direct_control)
     end
 
     read :read do

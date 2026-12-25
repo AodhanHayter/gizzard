@@ -5,6 +5,7 @@ defmodule Gizzard.FormTest do
 
   alias Gizzard.EncodeError
   alias Gizzard.TestApp.Checkout
+  alias Gizzard.TestApp.Note
   alias Gizzard.TestApp.Person
   alias Gizzard.TestApp.Purchase
   alias Gizzard.Wire
@@ -92,9 +93,12 @@ defmodule Gizzard.FormTest do
     end
 
     test "has the hidden inputs that the source needs, and no other" do
-      node = encode(changed(%{}))
+      form = changed(%{})
+      node = encode(form)
 
-      assert node["hidden"] == [["f[id]", "7"]]
+      # The record's own id stays on the server, as `<.form>` leaves it there.
+      assert form.hidden == [id: 7]
+      assert node["hidden"] == []
       assert node["forms"]["address"]["hidden"] == [["f[address][id]", "9"]]
 
       assert hd(rows(node))["hidden"] == [
@@ -193,6 +197,22 @@ defmodule Gizzard.FormTest do
       assert values(node["forms"]["address"]) == %{"city" => ""}
     end
 
+    test "an application's own hidden fields are not sent" do
+      form = changed(%{})
+      form = %{form | hidden: form.hidden ++ [token: "SECRET", _persistent_id: "3"]}
+
+      assert encode(form)["hidden"] == [["f[_persistent_id]", "3"]]
+    end
+
+    test "says of a write-only field only whether the form still has what was typed" do
+      held = fn params -> field(encode(changed(params)), "password")["held"] end
+
+      refute held.(%{})
+      refute held.(%{"password" => ""})
+      assert held.(%{"password" => "SECRET"})
+      refute JSON.encode!(encode(changed(%{"password" => "SECRET"}))) =~ "SECRET"
+    end
+
     test "an association that was not preloaded raises, and says what to preload" do
       data = %{checkout() | lines: %Ecto.Association.NotLoaded{__field__: :lines}}
       form = data |> Ecto.Changeset.change() |> Phoenix.Component.to_form(as: "f")
@@ -207,6 +227,15 @@ defmodule Gizzard.FormTest do
 
              `lines` is not loaded, and encoding never loads data. Add preload: [:lines] to the query that returns it.
              """
+    end
+
+    test "a single association that was not preloaded raises the same" do
+      data = %{checkout() | address: %Ecto.Association.NotLoaded{__field__: :address}}
+      form = data |> Ecto.Changeset.change() |> Phoenix.Component.to_form(as: "f")
+
+      assert_raise EncodeError, ~r/Add preload: \[:address\]/, fn ->
+        encode(form, %{address: %{city: :string}})
+      end
     end
 
     test "an association declared as a control raises the same" do
@@ -229,11 +258,14 @@ defmodule Gizzard.FormTest do
         "express" => "true",
         "tags" => ["", "x"],
         "address" => %{"city" => "Oslo"},
-        "lines" => %{"0" => %{"name" => "a", "qty" => 1}},
+        "lines" => %{"0" => %{"name" => "a", "qty" => 1}, "1" => %{"name" => "b"}},
         "other" => "SECRET"
       }
 
       node = encode(map_form(params))
+
+      # A row whose params lack a field.
+      assert values(Enum.at(rows(node), 1)) == %{"name" => "b", "qty" => ""}
 
       assert field(node, "email")["value"] == "a@b"
       assert field(node, "express")["value"]
@@ -242,6 +274,13 @@ defmodule Gizzard.FormTest do
       assert values(hd(rows(node))) == %{"name" => "a", "qty" => "1"}
       assert node["hidden"] == []
       refute JSON.encode!(node) =~ "SECRET"
+    end
+
+    test "an application's own hidden fields are not sent" do
+      form = map_form(%{"email" => "a@b"})
+      form = %{form | hidden: [token: "SECRET", _persistent_id: "3"]}
+
+      assert encode(form, %{email: :string})["hidden"] == [["f[_persistent_id]", "3"]]
     end
 
     test "shows the errors that the form was given, for used fields" do
@@ -289,13 +328,21 @@ defmodule Gizzard.FormTest do
       assert field(node, "express")["value"] == false
       assert values(node["forms"]["address"]) == %{"city" => "Oslo"}
       assert names(node) == ["a", "b"]
-      assert ["f[id]", record.id] in node["hidden"]
-      assert ["f[_form_type]", "update"] in node["hidden"]
+      # The record's own id stays on the server.
+      assert node["hidden"] == [["f[_form_type]", "update"]]
+      refute JSON.encode!(node) =~ record.id
 
       [first | _] = rows(node)
       assert ["f[lines][0][id]", hd(record.lines).id] in first["hidden"]
       assert ["f[lines][0][_persistent_id]", "0"] in first["hidden"]
       refute JSON.encode!(node) =~ "SECRET"
+    end
+
+    test "an application's own hidden fields are not sent" do
+      form = purchase() |> update_form() |> Phoenix.Component.to_form()
+      form = %{form | hidden: form.hidden ++ [token: "SECRET"]}
+
+      assert encode(form)["hidden"] == [["f[_form_type]", "update"]]
     end
 
     test "names AshPhoenix's params for rows" do
@@ -342,7 +389,9 @@ defmodule Gizzard.FormTest do
         |> encode()
 
       assert field(node, "password")["value"] == ""
+      assert field(node, "password")["held"]
       refute JSON.encode!(node) =~ "SECRET"
+      refute field(encode(purchase() |> update_form() |> ash(%{})), "password")["held"]
     end
 
     test "nests the member of a union, with its hidden type" do
@@ -386,16 +435,183 @@ defmodule Gizzard.FormTest do
              """
     end
 
-    # A limit of AshPhoenix, which `<.inputs_for>` shares: its source gives no forms, and no sign of why.
-    test "a relationship that was not loaded has no rows" do
+    @notes %{notes: {:list, %{text: :string}}}
+
+    defp person_with_notes do
       person = Ash.create!(Person, %{name: "Ann"}, authorize?: false)
+      for text <- ~w(one two), do: Ash.create!(Note, %{text: text, person_id: person.id})
+      person
+    end
+
+    defp relationship_form(record, action) do
+      record
+      |> AshPhoenix.Form.for_update(action, forms: [auto?: true], authorize?: false)
+      |> Phoenix.Component.to_form()
+    end
+
+    defp note_texts(person) do
+      person = Ash.load!(person, :notes, authorize?: false)
+      Enum.sort(Enum.map(person.notes, & &1.text))
+    end
+
+    test "a relationship that was not loaded raises, before a submit can delete what it did not show" do
+      person = person_with_notes()
+      form = relationship_form(person, :rewrite_notes)
+      error = assert_raise EncodeError, fn -> encode(form, @notes) end
+
+      assert Exception.message(error) == """
+             gizzard GZ301: cannot send prop `form`.
+
+               at:  form.notes
+               got: a field that is not loaded
+
+             `notes` is not loaded, and encoding never loads data. Add load: [:notes] to the read that returns it.
+             """
+
+      # What it is for: the form has no row, so a submit of one new row leaves only that one.
+      deleted = person_with_notes()
+      unread = relationship_form(deleted, :rewrite_notes)
+      params = %{"notes" => %{"0" => %{"text" => "three"}}}
+      assert {:ok, _person} = AshPhoenix.Form.submit(unread.source, params: params)
+      assert note_texts(deleted) == ["three"]
+
+      # Loaded, the form has both rows, and a submit of them with a third keeps them.
+      form = person |> Ash.load!(:notes, authorize?: false) |> relationship_form(:rewrite_notes)
+      sent = rows(encode(form, @notes), "notes")
+      assert sent |> Enum.map(&field(&1, "text")["value"]) |> Enum.sort() == ~w(one two)
+
+      kept =
+        for {row, index} <- Enum.with_index(sent), into: %{} do
+          [_name, id] =
+            Enum.find(row["hidden"], fn [name, _] -> String.ends_with?(name, "[id]") end)
+
+          {"#{index}", %{"id" => id, "_form_type" => "update"}}
+        end
+
+      params = %{"notes" => Map.put(kept, "2", %{"text" => "three"})}
+      assert {:ok, _person} = AshPhoenix.Form.submit(form.source, params: params)
+      assert note_texts(person) == ~w(one three two)
+    end
+
+    test "names the relationship to load when the argument has another name, and a single one" do
+      form = relationship_form(person_with_notes(), :rewrite_entries)
+
+      error =
+        assert_raise EncodeError, fn -> encode(form, %{entries: {:list, %{text: :string}}}) end
+
+      assert Exception.message(error) =~ "at:  form.entries\n"
+      assert Exception.message(error) =~ "Add load: [:notes]"
+
+      form = %{text: "hi"} |> then(&Ash.create!(Note, &1)) |> relationship_form(:rewrite_person)
+
+      assert_raise EncodeError, ~r/Add load: \[:person\]/, fn ->
+        encode(form, %{person: %{name: :string}})
+      end
+    end
+
+    test "a relationship that is loaded and empty, only added to, or of a new record has no rows" do
+      person = Ash.create!(Person, %{name: "Ann"}, authorize?: false)
+      loaded = Ash.load!(person, :notes, authorize?: false)
+      assert rows(encode(relationship_form(loaded, :rewrite_notes), @notes), "notes") == []
+
+      # AshPhoenix never shows existing rows here, loaded or not, and a submit leaves them alone.
+      assert rows(encode(relationship_form(person, :add_notes), @notes), "notes") == []
 
       form =
-        person
-        |> AshPhoenix.Form.for_update(:rewrite_notes, forms: [auto?: true], authorize?: false)
+        Person
+        |> AshPhoenix.Form.for_create(:create_with_notes, forms: [auto?: true], authorize?: false)
         |> Phoenix.Component.to_form()
 
-      assert rows(encode(form, %{notes: {:list, %{text: :string}}}), "notes") == []
+      assert rows(encode(form, @notes), "notes") == []
+    end
+
+    # AshPhoenix raises by itself, when the application builds the form.
+    test "an embedded resource that was not selected raises" do
+      id = purchase().id
+
+      assert_raise AshPhoenix.Form.NoDataLoaded, fn ->
+        Purchase
+        |> Ash.Query.select([:email])
+        |> Ash.read!()
+        |> Enum.find(&(&1.id == id))
+        |> update_form()
+      end
+    end
+  end
+
+  # What the browser compares to tell whether a form or a row is still for the same record.
+  describe "the key of a form" do
+    @lines %{lines: {:list, %{name: :string}}, address: %{city: :string}}
+
+    defp key_form(checkout),
+      do: checkout |> Checkout.changeset(%{}) |> Phoenix.Component.to_form(as: "f")
+
+    defp keys(form) do
+      node = encode(form, @lines)
+      {node["key"], node["forms"]["address"]["key"], Enum.map(rows(node), & &1["key"])}
+    end
+
+    test "is the same for the same record, whatever its fields say, and in every process" do
+      {root, address, lines} = keys(key_form(checkout()))
+      changed = changed(%{"email" => "x@y", "note" => "new", "password" => "pw"})
+
+      assert {root, address, lines} == keys(changed)
+      assert {root, address, lines} == Task.await(Task.async(fn -> keys(changed) end))
+      assert length(Enum.uniq([root, address | lines])) == 5
+    end
+
+    test "changes with the record, also when it is saved for the first time" do
+      {root, address, [line | _] = lines} = keys(key_form(checkout()))
+      other = keys(key_form(%{checkout() | id: 8}))
+      assert MapSet.disjoint?(MapSet.new([root, address | lines]), MapSet.new(flat(other)))
+
+      new = keys(key_form(%{checkout() | id: nil}))
+      assert MapSet.disjoint?(MapSet.new([root, address | lines]), MapSet.new(flat(new)))
+
+      # The first row is another one now, and the others are where they were.
+      in_front = %Checkout.Line{id: 50, name: "new", position: 0}
+      record = checkout()
+
+      assert {^root, ^address, [front, ^line | _]} =
+               keys(key_form(%{record | lines: [in_front | record.lines]}))
+
+      refute front in lines
+    end
+
+    defp flat({root, address, lines}), do: [root, address | lines]
+
+    test "of a row without a primary key is its place" do
+      form = &map_form(%{"lines" => &1})
+      {_, _, [first]} = keys(form.(%{"0" => %{"name" => "a"}}))
+      {_, _, [new, moved]} = keys(form.(%{"0" => %{"name" => "b"}, "1" => %{"name" => "a"}}))
+
+      assert new == first
+      refute moved == first
+    end
+
+    test "of a map is its id, which to_form/2 takes" do
+      key = &encode(map_form(%{}, id: &1))["key"]
+      assert key.("user-1") == key.("user-1")
+      refute key.("user-1") == key.("user-2")
+    end
+
+    # A digest without a secret would tell a small integer key to whoever tries the integers.
+    test "takes the endpoint's secret, so that it does not tell the primary key" do
+      with_secret = fn secret ->
+        fn ->
+          Plug.CSRFProtection.load_state(secret, nil)
+          keys(key_form(checkout()))
+        end
+        |> Task.async()
+        |> Task.await()
+      end
+
+      assert with_secret.(String.duplicate("a", 64)) == with_secret.(String.duplicate("a", 64))
+
+      assert MapSet.disjoint?(
+               MapSet.new(flat(with_secret.(String.duplicate("a", 64)))),
+               MapSet.new(flat(with_secret.(String.duplicate("b", 64))))
+             )
     end
   end
 

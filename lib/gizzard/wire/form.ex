@@ -2,7 +2,9 @@ defmodule Gizzard.Wire.Form do
   @moduledoc false
   # A `%Phoenix.HTML.Form{}` as a `{:form, shape}` prop: one walk that the shape drives, over the public
   # `Phoenix.HTML.FormData` protocol. So a map, an Ecto changeset and an `AshPhoenix.Form` are read the same way,
-  # only declared fields are read, and `form.data`, `form.source` and `form.options` are never looked into.
+  # and only declared fields are read. `form.data`, `form.source` and `form.options` are looked into for two things
+  # alone, and no value of theirs is sent or printed: which struct the data is, and whether a relationship of an
+  # AshPhoenix form was loaded.
 
   alias Gizzard.EncodeError
   alias Gizzard.Fields
@@ -11,7 +13,7 @@ defmodule Gizzard.Wire.Form do
   @leaves [:string, :boolean, :integer, :float, :atom] ++
             [Date, Time, DateTime, NaiveDateTime, Decimal, URI]
 
-  # The hidden inputs that a form source needs, beside the primary keys that Ecto and AshPhoenix add.
+  # The hidden inputs that a form source needs, beside the primary keys of nested forms.
   @structural [:_persistent_id, :_form_type, :_touched, :_index, :_union_type]
 
   # Phoenix's name for the marker that keeps a row's identity across a reorder.
@@ -54,17 +56,20 @@ defmodule Gizzard.Wire.Form do
   @doc "The plain form of `form` for its declared shape. `at` is the path, innermost segment first."
   @spec encode(Phoenix.HTML.Form.t(), map, Wire.path()) :: map
   def encode(%Phoenix.HTML.Form{} = form, shape, at) do
-    {node, valid?} = node(form, shape, at)
+    # The record that the form is for keeps its primary key on the server, as with `<.form>`.
+    {node, valid?} = node(form, shape, at, @structural, form.id)
     Map.put(node, "valid", valid?)
   end
 
-  # One form, and whether it and every nested form under it is without errors.
-  defp node(form, shape, at) do
+  # One form, and whether it and every nested form under it is without errors. `hidden` names the hidden fields
+  # that are sent, and `owner` says what the form is in.
+  defp node(form, shape, at, hidden, owner) do
     start =
       {%{
          "id" => form.id || "",
+         "key" => key(form, owner),
          "name" => form.name || "",
-         "hidden" => hidden(form, at),
+         "hidden" => hidden(form, hidden, at),
          "fields" => %{},
          "forms" => %{},
          "lists" => %{}
@@ -78,12 +83,12 @@ defmodule Gizzard.Wire.Form do
 
   # One field of the shape into the node of its form, and whether what it nests is without errors.
   defp add(node, {:one, shape}, form, {name, _type}, at) do
-    {child, valid?} = one(form, name, shape, at)
+    {child, valid?} = one(form, name, shape, at, [node["key"], name])
     {put_in(node, ["forms", Atom.to_string(name)], child), valid?}
   end
 
   defp add(node, {:many, shape}, form, {name, _type}, at) do
-    {list, valid?} = many(form, name, shape, at)
+    {list, valid?} = many(form, name, shape, at, [node["key"], name])
     node = put_in(node, ["lists", Atom.to_string(name)], list)
 
     # Without a drop param, Ecto takes a list with no rows as not sent, and keeps what the data had.
@@ -110,8 +115,13 @@ defmodule Gizzard.Wire.Form do
       "errors" => errors
     }
 
-    if write_only?, do: Map.put(node, "writeOnly", true), else: node
+    # Whether the form still has what the user typed, which is all that is said of it.
+    if write_only?,
+      do: Map.merge(node, %{"writeOnly" => true, "held" => param(form, name) not in [nil, ""]}),
+      else: node
   end
+
+  defp param(form, name), do: (form.params || %{})[Atom.to_string(name)]
 
   defp unwrap({wrapper, type}) when wrapper in [:nullable, :write_only], do: unwrap(type)
   defp unwrap({:list, type}), do: {elem(unwrap(type), 0), true}
@@ -221,10 +231,47 @@ defmodule Gizzard.Wire.Form do
     end)
   end
 
-  defp hidden(form, at) do
-    # Ecto and AshPhoenix put primary keys here. A map's hidden fields are the application's own.
+  # The record that a form is for, so that the browser can tell when the form becomes one for another: a digest of
+  # its struct and primary key. Without a primary key it is the form's place. A digest of a small integer alone
+  # would tell it to whoever tries them all, so it takes a secret.
+  defp key(form, owner) do
+    ids = for name <- primary_key(form), id = form.hidden[name], do: {name, id}
+    record = {owner, module(form), if(ids == [], do: form.id, else: ids)}
+    text = "gizzard form" <> :erlang.term_to_binary(record, [:deterministic])
+
+    :hmac
+    |> :crypto.mac(:sha256, secret(), text)
+    |> binary_part(0, 9)
+    |> Base.url_encode64()
+  end
+
+  defp module(%{data: %module{}}), do: module
+  defp module(_form), do: nil
+
+  # Ecto and AshPhoenix put it in a hidden field, beside what an application may have added.
+  defp primary_key(form) do
+    module = module(form)
+
+    if module != nil and Code.ensure_loaded?(module) and
+         function_exported?(module, :__schema__, 1),
+       do: module.__schema__(:primary_key),
+       else: []
+  end
+
+  # The endpoint's secret, so that the server render, the join and a rejoin to another machine agree. LiveView and
+  # `protect_from_forgery` give it to `Plug.CSRFProtection`, which keeps it here. Without them, a secret of this
+  # VM's: a rejoin elsewhere then drops what was typed and not sent.
+  defp secret do
+    case Process.get(:plug_csrf_token_per_host) do
+      %{secret_key_base: secret} when is_binary(secret) -> secret
+      _ -> Gizzard.Application.secret()
+    end
+  end
+
+  # An application can add hidden fields of its own, which are not sent.
+  defp hidden(form, names, at) do
     for {key, value} <- form.hidden,
-        key in @structural or form.impl != Phoenix.HTML.FormData.Map,
+        key in names,
         item <- List.wrap(value),
         item not in [nil, false] do
       name = Phoenix.HTML.Form.input_name(form, key)
@@ -233,21 +280,22 @@ defmodule Gizzard.Wire.Form do
     end
   end
 
-  defp one(form, name, shape, at) do
+  defp one(form, name, shape, at, owner) do
     case nested(form, name, %{}, at) do
       [] -> {nil, errors_of(form, name) == []}
-      [child] -> node(child, shape, at)
+      [child] -> node(child, shape, at, @structural ++ primary_key(child), owner)
     end
   end
 
-  defp many(form, name, shape, at) do
+  defp many(form, name, shape, at, owner) do
     {rows, valid?} =
       form
       |> nested(name, [], at)
       |> persistent(form, name)
       |> Enum.with_index()
       |> Enum.map_reduce(errors_of(form, name) == [], fn {row, index}, valid? ->
-        {node, row_valid?} = node(row, shape, [index | at])
+        names = @structural ++ primary_key(row)
+        {node, row_valid?} = node(row, shape, [index | at], names, owner)
         {node, valid? and row_valid?}
       end)
 
@@ -273,8 +321,35 @@ defmodule Gizzard.Wire.Form do
   defp errors_of(form, name), do: for({^name, error} <- form.errors, do: error)
 
   defp nested(form, name, default, at) do
-    options = if form.impl == Phoenix.HTML.FormData.Map, do: [default: default], else: []
-    form.impl.to_form(form.source, form, name, options)
+    forms = forms(form, name, default, at)
+    relationship = if forms == [] and ash?(form), do: not_loaded(form, name)
+    if relationship, do: fail!(at, missing: {:load, relationship}), else: forms
+  end
+
+  # The relationship that a nested form of AshPhoenix shows, if it was not loaded. AshPhoenix gives no forms for it
+  # and does not say why, and a submit of that empty list can delete every record that it did not show. Only the
+  # sign of what is not loaded is looked for in the data. A nested form without `:data` is one that only adds.
+  defp not_loaded(form, name) do
+    config = form.source.form_keys[name] || []
+
+    field =
+      case config[:managed_relationship] do
+        {_source, relationship, _opts} -> relationship
+        _ -> name
+      end
+
+    shows? = Keyword.has_key?(config, :data) and param(form, name) == nil
+    if shows? and match?(%{^field => %{__struct__: Ash.NotLoaded}}, form.data), do: field
+  end
+
+  defp forms(form, name, default, at) do
+    if form.impl == Phoenix.HTML.FormData.Map do
+      # A row that came from params has no data, and reading a field that its params lack would raise.
+      for row <- form.impl.to_form(form.source, form, name, default: default),
+          do: %{row | data: row.data || %{}}
+    else
+      form.impl.to_form(form.source, form, name, [])
+    end
   rescue
     exception ->
       case unloaded(form, name) do

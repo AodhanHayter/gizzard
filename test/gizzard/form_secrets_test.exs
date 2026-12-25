@@ -76,7 +76,21 @@ defmodule Gizzard.FormSecretsTest do
         changeset
       end
 
-    Phoenix.Component.to_form(%{changeset | action: :validate}, as: "f")
+    %{changeset | action: :validate} |> Phoenix.Component.to_form(as: "f") |> with_hidden()
+  end
+
+  # An application can add hidden fields of its own to a form.
+  defp with_hidden(form), do: %{form | hidden: form.hidden ++ [token: "SECRET-hidden"]}
+
+  defp map_form(shape) do
+    params = %{
+      "email" => text(shape, :email),
+      "note" => text(shape, :note),
+      "lines" => %{"0" => %{"name" => text(shape, :lines), "internal" => "SECRET-line"}},
+      "unknown" => "SECRET-param"
+    }
+
+    params |> Phoenix.Component.to_form(as: "f") |> with_hidden()
   end
 
   defp ash_form(shape) do
@@ -123,6 +137,11 @@ defmodule Gizzard.FormSecretsTest do
     )
     |> AshPhoenix.Form.validate(%{"email" => if(shape[:email], do: "nope", else: record.email)})
     |> Phoenix.Component.to_form()
+    |> with_hidden()
+  end
+
+  test "no undeclared value of a map is sent" do
+    check(&map_form/1)
   end
 
   test "no undeclared value of an Ecto changeset is sent" do
@@ -162,7 +181,7 @@ defmodule Gizzard.FormSecretsTest do
 
     islands = Module.concat(namespace, Islands)
 
-    for build <- [&ecto_form/1, &ash_form/1] do
+    for build <- [&map_form/1, &ecto_form/1, &ash_form/1] do
       form = build.(%{email: :string, lines: :declared})
 
       html =

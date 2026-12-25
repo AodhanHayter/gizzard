@@ -41,6 +41,8 @@ export interface LiveFormField {
   /** Sent only for a field that the user has used. */
   readonly errors: ReadonlyArray<string>;
   readonly writeOnly?: boolean;
+  /** Of a write-only field: whether the server's form still has what the user typed. */
+  readonly held?: boolean;
 }
 
 /** A hidden input that the form's source needs: its name and value. */
@@ -49,6 +51,8 @@ export type HiddenInput = ReadonlyArray<string>;
 /** One form, or one nested in it, as the server sends it. */
 export interface LiveFormNode {
   readonly id: string;
+  /** Which record the form is for: a digest, which changes when the form becomes one for another record. */
+  readonly key: string;
   readonly name: string;
   readonly hidden: ReadonlyArray<HiddenInput>;
   readonly fields: { readonly [name: string]: LiveFormField | undefined };
