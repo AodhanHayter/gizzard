@@ -545,5 +545,18 @@ From a clean checkout, that command:
 | `npm run fmt` | Format every TypeScript and JavaScript file |
 | `npx playwright test hydrate` | One browser spec. Run `npm run build` and `npm run build:test-app` first |
 
+## Run the tests against LiveView's `main` branch
+
+```sh
+GIZZARD_LIVE_VIEW=main devenv shell -- mix test.all
+```
+
+`GIZZARD_LIVE_VIEW=main` works with every command above. It takes LiveView, both its Elixir code and its JavaScript
+client, from the `main` branch on GitHub. The dependencies, the build, the lock file and the bundles of that run are
+under `tmp/live_view_main/`, so your normal setup does not change. The lock file there keeps the commit of the first
+run. To take a newer one, run `GIZZARD_LIVE_VIEW=main devenv shell -- mix deps.update phoenix_live_view`.
+
+## Repeat a property test
+
 The property test in `test/browser/probe.spec.ts` picks a new seed on each run. A failure prints it. To run the
 same sequence again, set `GIZZARD_SEED` to that number.

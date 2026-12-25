@@ -122,7 +122,6 @@ defmodule Gizzard.TestApp.SSRRenderer do
   use GenServer
 
   @runner Path.expand("ssr_runner.ts", __DIR__)
-  @bundle Path.expand("../../tmp/test_app/server/server.mjs", __DIR__)
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -148,7 +147,7 @@ defmodule Gizzard.TestApp.SSRRenderer do
     Port.open({:spawn_executable, System.find_executable("node")}, [
       :binary,
       line: 16_000_000,
-      args: [@runner, @bundle]
+      args: [@runner, Gizzard.TestApp.bundle("server/server.mjs")]
     ])
   end
 end

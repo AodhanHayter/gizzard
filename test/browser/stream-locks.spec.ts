@@ -2,8 +2,11 @@
 // keeps its rows. After the acknowledgement it equals the native stream in every case.
 //
 // LiveView 1.2 has a defect of its own here: for some operations its native stream ends up different from what the
-// server intends, and the island mirrors it. phoenix_live_view pull request #4558, for 1.3, fixes it. The cases
-// that show it assert that the native stream is wrong, so that they fail once LiveView is fixed.
+// server intends, and the island mirrors it. phoenix_live_view pull request #4558 fixes it in 1.3. The cases that
+// show it assert that the native stream is wrong on 1.2, so that they fail if a release of 1.2 fixes it, and that
+// it is right on any later version.
+import type { Page } from "@playwright/test";
+
 import { expect, open, test } from "./fixtures";
 import { expectSame, holdFormEvents, rejoin, rows, send } from "./stream-page";
 import type { Op } from "./stream-page";
@@ -15,7 +18,7 @@ const reset = (ids: Array<number>): Op => ({ op: "reset", ids });
 interface Case {
   /** One render per entry, all while the form is locked. */
   renders: Array<Array<Op>>;
-  /** LiveView's native stream ends up wrong. */
+  /** LiveView 1.2's native stream ends up wrong. */
   defect?: true;
 }
 
@@ -34,6 +37,9 @@ const cases: Record<string, Case> = {
   "an insert, then a delete": { renders: [[insert(4)], [remove(4)]], defect: true },
   "an insert, then a reset": { renders: [[insert(4)], [reset([7, 8])]], defect: true },
 };
+
+const hasDefect = async (page: Page) =>
+  (await page.evaluate(() => window.liveSocket.version())).startsWith("1.2.");
 
 for (const [name, { renders, defect }] of Object.entries(cases)) {
   test(`${name}, under a lock: the island equals the native stream`, async ({ page }) => {
@@ -58,10 +64,10 @@ for (const [name, { renders, defect }] of Object.entries(cases)) {
       })
       .toBe("as the native stream");
     const { native, server } = await rows(page);
-    if (defect) {
+    if (defect && (await hasDefect(page))) {
       expect(
         native,
-        "LiveView fixed the locked-stream defect (phoenix_live_view#4558): delete this exception",
+        "LiveView 1.2 fixed the locked-stream defect (phoenix_live_view#4558): delete this exception",
       ).not.toEqual(server);
     } else {
       expect(native).toEqual(server);

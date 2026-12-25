@@ -1,16 +1,40 @@
 defmodule Gizzard.MixProject do
   use Mix.Project
 
+  # `GIZZARD_LIVE_VIEW=main` runs everything against the `main` branch of LiveView, with dependencies, a build and
+  # a lock file of its own, all under `tmp/`.
+  @live_view_main System.get_env("GIZZARD_LIVE_VIEW") == "main"
+
   def project do
-    [
-      app: :gizzard,
-      version: "0.1.0",
-      elixir: "~> 1.20",
-      elixirc_paths: elixirc_paths(Mix.env()),
-      start_permanent: Mix.env() == :prod,
-      aliases: aliases(),
-      deps: deps()
-    ]
+    paths() ++
+      [
+        app: :gizzard,
+        version: "0.1.0",
+        elixir: "~> 1.20",
+        elixirc_paths: elixirc_paths(Mix.env()),
+        start_permanent: Mix.env() == :prod,
+        aliases: aliases(),
+        deps: deps()
+      ]
+  end
+
+  if @live_view_main do
+    defp paths do
+      [
+        lockfile: "tmp/live_view_main/mix.lock",
+        deps_path: "tmp/live_view_main/deps",
+        build_path: "tmp/live_view_main/_build"
+      ]
+    end
+
+    # Overrides, because the requirement of `ash_phoenix` does not match a development version.
+    defp live_view do
+      {:phoenix_live_view,
+       github: "phoenixframework/phoenix_live_view", branch: "main", override: true}
+    end
+  else
+    defp paths, do: []
+    defp live_view, do: {:phoenix_live_view, "~> 1.2"}
   end
 
   def cli do
@@ -29,7 +53,7 @@ defmodule Gizzard.MixProject do
   defp deps do
     [
       {:phoenix, "~> 1.8"},
-      {:phoenix_live_view, "~> 1.2"},
+      live_view(),
       {:lazy_html, "~> 0.1"},
       {:decimal, "~> 2.0 or ~> 3.0", optional: true},
       {:ecto, "~> 3.15", optional: true},

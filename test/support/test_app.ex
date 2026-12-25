@@ -4,6 +4,17 @@ defmodule Gizzard.TestApp do
 
   @port 4747
 
+  # The bundles that `npm run build:test-app` writes. `GIZZARD_LIVE_VIEW=main` has its own: see mix.exs.
+  @bundles Path.expand(
+             if(System.get_env("GIZZARD_LIVE_VIEW") == "main",
+               do: "../../tmp/live_view_main/test_app",
+               else: "../../tmp/test_app"
+             ),
+             __DIR__
+           )
+
+  def bundle(path), do: Path.join(@bundles, path)
+
   def start(opts) do
     Application.put_env(:gizzard, Gizzard.TestApp.Endpoint,
       adapter: Bandit.PhoenixAdapter,
@@ -105,9 +116,9 @@ defmodule Gizzard.TestApp.Endpoint do
 
   socket "/live", Phoenix.LiveView.Socket, websocket: [connect_info: [session: @session_options]]
 
-  plug Plug.Static, at: "/assets", from: Path.expand("../../tmp/test_app/client", __DIR__)
+  plug Plug.Static, at: "/assets", from: Gizzard.TestApp.bundle("client")
   # The development build of the same application, for what only it prints: `?dev=1`.
-  plug Plug.Static, at: "/assets-dev", from: Path.expand("../../tmp/test_app/client_dev", __DIR__)
+  plug Plug.Static, at: "/assets-dev", from: Gizzard.TestApp.bundle("client_dev")
   plug Plug.Session, @session_options
   plug Gizzard.TestApp.Router
 end

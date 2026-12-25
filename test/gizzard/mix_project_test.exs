@@ -7,7 +7,14 @@ defmodule Gizzard.MixProjectTest do
   @moduletag timeout: 600_000
 
   @root File.cwd!()
-  @fixture Path.join(@root, "tmp/fixture_app")
+  # `GIZZARD_LIVE_VIEW=main` has dependencies of its own (see mix.exs), so its projects are kept apart too.
+  @tmp Path.join(
+         @root,
+         if(System.get_env("GIZZARD_LIVE_VIEW") == "main", do: "tmp/live_view_main", else: "tmp")
+       )
+  @deps_path Mix.Project.deps_path()
+  @lockfile Path.join(@root, Mix.Project.config()[:lockfile])
+  @fixture Path.join(@tmp, "fixture_app")
   @generated Path.join(@fixture, "assets/solid/gizzard.gen.ts")
 
   @mix_exs """
@@ -21,8 +28,8 @@ defmodule Gizzard.MixProjectTest do
         elixir: "~> 1.20",
         elixirc_paths: elixirc_paths(Mix.env()),
         compilers: compilers(System.get_env("GIZZARD_FIRST")),
-        deps_path: "../../deps",
-        deps: [{:gizzard, path: "../.."}, {:decimal, "~> 3.0"}]
+        deps_path: #{inspect(@deps_path)},
+        deps: [{:gizzard, path: #{inspect(@root)}}, {:decimal, "~> 3.0"}]
       ]
     end
 
@@ -38,7 +45,7 @@ defmodule Gizzard.MixProjectTest do
   """
 
   # An umbrella whose only application is the project above. It shares the build, so it adds no time.
-  @umbrella Path.join(@root, "tmp/fixture_umbrella")
+  @umbrella Path.join(@tmp, "fixture_umbrella")
   @umbrella_exs """
   defmodule FixtureUmbrella.MixProject do
     use Mix.Project
@@ -48,7 +55,7 @@ defmodule Gizzard.MixProjectTest do
         apps_path: "..",
         apps: [:fixture_app],
         lockfile: "../fixture_app/mix.lock",
-        deps_path: "../../deps",
+        deps_path: #{inspect(@deps_path)},
         build_path: "../fixture_app/_build",
         deps: []
       ]
@@ -78,7 +85,7 @@ defmodule Gizzard.MixProjectTest do
     files = %{
       "mix.exs" => @mix_exs,
       "../fixture_umbrella/mix.exs" => @umbrella_exs,
-      "mix.lock" => File.read!(Path.join(@root, "mix.lock")),
+      "mix.lock" => File.read!(@lockfile),
       "config/config.exs" => "import Config\nconfig :phoenix, :json_library, JSON\n",
       "assets/solid/Cart.tsx" => "",
       "test/test_helper.exs" => "ExUnit.start()\n",
@@ -257,7 +264,7 @@ defmodule Gizzard.MixProjectTest do
         env: [
           {"MIX_ENV", "prod"},
           {"MIX_BUILD_PATH", nil},
-          {"MIX_BUILD_ROOT", Path.join(@root, "tmp/no_optional_deps")}
+          {"MIX_BUILD_ROOT", Path.join(@tmp, "no_optional_deps")}
         ],
         stderr_to_stdout: true
       )
