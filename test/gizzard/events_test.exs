@@ -382,6 +382,16 @@ defmodule Gizzard.EventsTest do
                  "Give one of them another name."
     end
 
+    test "GZ109: a function that has the name of a generated one" do
+      declaration =
+        "def push_cart(socket, _id, _name, _payload), do: socket\n  push :x, %{}\n  solid :cart"
+
+      assert stopped(declaration) == """
+             lib/islands.ex:6: gizzard GZ109: solid :cart defines push_cart/4, which is already defined in
+             NS.Islands. Give your function another name.\
+             """
+    end
+
     test "GZ110: an option that event does not take" do
       assert stopped("event :x, %{}, replies: %{}\n  solid :cart") == """
              lib/islands.ex:4: gizzard GZ110: event :x has an option :replies. It takes reply: and required:, as in

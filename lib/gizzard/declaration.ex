@@ -192,6 +192,7 @@ defmodule Gizzard.Declaration do
       {:ok, opts} ->
         check_island!(env, name, slots)
         island = %{island(env, name, attrs, opts) | events: events, pushes: pushes}
+        check_functions!(env, island)
         Module.put_attribute(env.module, :gizzard_islands, island)
         island
 
@@ -223,6 +224,25 @@ defmodule Gizzard.Declaration do
       solid #{inspect(name)}: #{name}/1 is already defined in #{inspect(env.module)}.
       Give the island another name.
       """)
+    end
+  end
+
+  # A function of the same name would take the generated clauses among its own, and could answer before them.
+  defp check_functions!(env, island) do
+    generated =
+      [push: {4, island.pushes}, reply: {3, Enum.filter(island.events, & &1.reply)}]
+      |> Enum.filter(fn {_kind, {_arity, declared}} -> declared != [] end)
+      |> Enum.map(fn {kind, {arity, _declared}} -> {:"#{kind}_#{island.name}", arity} end)
+
+    case Enum.find(generated, &Module.defines?(env.module, &1)) do
+      nil ->
+        :ok
+
+      {function, arity} ->
+        error!(env, env.line, "GZ109", """
+        solid #{inspect(island.name)} defines #{function}/#{arity}, which is already defined in
+        #{inspect(env.module)}. Give your function another name.
+        """)
     end
   end
 

@@ -11,7 +11,7 @@ defmodule Gizzard.TestApp.PanelsLive do
   alias Phoenix.LiveView.JS
 
   def mount(params, _session, socket) do
-    socket = assign(socket, a: 1, b: 1, a_event: "set_a", got: "", shown: true)
+    socket = assign(socket, a: 1, b: 1, a_event: "set_a", b_event: "set_b", got: "", shown: true)
 
     if params["greet"] && connected?(socket),
       do: {:ok, push_panel(socket, "a", :highlight, %{note: "mounted"})},
@@ -22,6 +22,11 @@ defmodule Gizzard.TestApp.PanelsLive do
     socket
     |> assign([{String.to_existing_atom(panel), qty}])
     |> reply_panel(:set_qty, %{qty: qty})
+  end
+
+  # The reply to this one comes with the diff that removes the island that sent it.
+  def handle_event("drop_b", %{"qty" => qty}, socket) do
+    socket |> assign(shown: false) |> reply_panel(:set_qty, %{qty: qty})
   end
 
   # Only an event that missed its `phx-target` comes here.
@@ -39,7 +44,8 @@ defmodule Gizzard.TestApp.PanelsLive do
   # Gives `a`'s event the name of `b`'s.
   def handle_event("rewire", _params, socket), do: {:noreply, assign(socket, a_event: "set_b")}
 
-  def handle_event("remove", _params, socket), do: {:noreply, assign(socket, shown: false)}
+  def handle_event("rewire-b", _params, socket),
+    do: {:noreply, assign(socket, b_event: "drop_b")}
 
   def handle_event("crash", _params, _socket), do: raise("crash on purpose")
 
@@ -51,7 +57,7 @@ defmodule Gizzard.TestApp.PanelsLive do
     <button id="push-a" phx-click="push" phx-value-to="a">push a</button>
     <button id="push-b" phx-click="push" phx-value-to="b">push b</button>
     <button id="rewire" phx-click="rewire">rewire</button>
-    <button id="remove" phx-click="remove">remove b</button>
+    <button id="rewire-b" phx-click="rewire-b">b removes itself</button>
     <button id="crash" phx-click="crash">crash</button>
     <.panel
       id="a"
@@ -59,7 +65,7 @@ defmodule Gizzard.TestApp.PanelsLive do
       on_set_qty={@a_event}
       toggle={JS.add_class("flagged", to: "#flag")}
     />
-    <.panel :if={@shown} id="b" qty={@b} on_set_qty="set_b" on_note="noted" />
+    <.panel :if={@shown} id="b" qty={@b} on_set_qty={@b_event} on_note="noted" />
     <.live_component module={PanelComponent} id="component" />
     """
   end

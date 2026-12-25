@@ -50,6 +50,31 @@ test("a push reaches the one island with that id", async ({ page }) => {
   await expect(panel(page, "inner").notes).toHaveCount(0);
 });
 
+test("a push no longer reaches what was cleaned up", async ({ page }) => {
+  await open(page, "/panels");
+  await page.click("#push-a");
+  await expect(panel(page, "a").notes).toHaveText(["for a"]);
+  expect(await page.evaluate(() => window.heard)).toEqual(["for a"]);
+
+  await panel(page, "a").press("mute");
+  await page.click("#push-a");
+
+  await expect(panel(page, "a").notes).toHaveText(["for a", "for a"]);
+  expect(await page.evaluate(() => window.heard)).toEqual(["for a"]);
+});
+
+test("an event whose reply removes its island still resolves", async ({ page }) => {
+  await open(page, "/panels");
+  await page.click("#rewire-b");
+  await expect(panel(page, "b").host).toHaveAttribute("data-e-set_qty", "drop_b");
+
+  await panel(page, "b").press("more");
+
+  await expect(panel(page, "b").host).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.replied)).toBe(2);
+  expect(await page.evaluate(() => window.refused)).toBeUndefined();
+});
+
 test("an island in a LiveComponent with phx-target speaks to the component", async ({ page }) => {
   await open(page, "/panels");
   const inner = panel(page, "inner");
@@ -217,6 +242,9 @@ test("connected() follows the connection, and generation() counts the server's n
   });
   await expect(a.status).toHaveText("online 1");
   await expect(page.locator("#pid")).not.toHaveText(first ?? "");
+  // The island still hears its pushes, once each.
+  await page.click("#push-a");
+  await expect(a.notes).toHaveText(["for a"]);
 
   const second = await page.locator("#pid").textContent();
   await page.click("#crash");

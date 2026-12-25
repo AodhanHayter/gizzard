@@ -2,7 +2,7 @@
 // every member of `useLive()` but the navigation, and the state of its LiveView.
 import { useLive, useServerEvent } from "gizzard";
 import type { Json } from "gizzard";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import type { PanelProps, PanelPushes } from "./gizzard.gen";
 
@@ -10,13 +10,26 @@ declare global {
   interface Window {
     /** What a panel's last call was refused with, for a panel that may be gone. */
     refused?: string;
+    /** The last quantity a panel was replied, for a panel that may be gone. */
+    replied?: number;
+    /** The pushes that a panel's removable listener took. */
+    heard?: Array<string>;
   }
+}
+
+// Listens for as long as it is rendered.
+function Listener() {
+  useServerEvent<PanelPushes>("highlight", ({ note }) => {
+    window.heard = [...(window.heard ?? []), note];
+  });
+  return null;
 }
 
 export default function Panel(props: PanelProps) {
   const live = useLive();
   const [said, setSaid] = createSignal("");
   const [notes, setNotes] = createSignal<ReadonlyArray<string>>([]);
+  const [listening, setListening] = createSignal(true);
 
   useServerEvent<PanelPushes>("highlight", ({ note }) => {
     setNotes((all) => [...all, note]);
@@ -33,6 +46,7 @@ export default function Panel(props: PanelProps) {
   const more = () =>
     void say(async () => {
       const { qty } = await props.on_set_qty({ qty: props.qty + 1 });
+      window.replied = qty;
       return `replied ${qty}`;
     });
   const ping = (push: () => Promise<Json>) => void say(async () => JSON.stringify(await push()));
@@ -49,6 +63,12 @@ export default function Panel(props: PanelProps) {
       </ul>
       <button type="button" class="more" onClick={more}>
         more
+      </button>
+      <Show when={listening()}>
+        <Listener />
+      </Show>
+      <button type="button" class="mute" onClick={() => setListening(false)}>
+        mute
       </button>
       <button type="button" class="toggle" onClick={() => props.toggle?.()}>
         toggle
