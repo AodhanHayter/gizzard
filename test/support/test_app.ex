@@ -107,6 +107,8 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr/panels", PanelsLive
     live "/ssr/streams", StreamsLive
     live "/ssr/slots", SlotsLive
+    live "/ssr/nested", NestedLive
+    live "/ssr/deferred", DeferredLive
   end
 end
 

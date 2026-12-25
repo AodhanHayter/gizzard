@@ -16,6 +16,13 @@ export interface IslandTree {
 }
 
 /**
+ * The Solid render id of the island whose host has this DOM id. Solid makes each hydration key, and each key of
+ * the async data it serializes, from the render id and a counter in base 36. Without the `~`, the island `item-1`
+ * would make the key `item-10`, which belongs to the island `item-10`.
+ */
+export const renderIdOf = (domId: string): string => `${domId}~`;
+
+/**
  * The owner tree of one island. The server and the browser both build it here, so that their hydration keys
  * match. The boundaries keep one island's error, or its async work, from reaching the others.
  */

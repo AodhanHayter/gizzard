@@ -1,36 +1,8 @@
 // Streams and slots on a server-rendered page: the server's nodes survive hydration and the join, and what was
 // done before the join stays. The HTML comes from the test SSR plug.
-import type { Page } from "@playwright/test";
-
 import { expect, open, test } from "./fixtures";
+import { connect, keep } from "./server-nodes";
 import { expectSame, send } from "./stream-page";
-
-// Takes the elements that `selector` matches before any module script runs, and says which are still there.
-async function keep(page: Page, selector: string) {
-  await page.addInitScript((matching) => {
-    document.addEventListener("readystatechange", () => {
-      if (document.readyState === "interactive") {
-        window.serverNodes = new Map([["kept", Array.from(document.querySelectorAll(matching))]]);
-      }
-    });
-  }, selector);
-
-  return () =>
-    page.evaluate((matching) => {
-      const server = window.serverNodes?.get("kept") ?? [];
-      const now = Array.from(document.querySelectorAll(matching));
-      return {
-        server: server.length,
-        same: now.length === server.length && now.every((node, index) => node === server[index]),
-      };
-    }, selector);
-}
-
-async function connect(page: Page) {
-  await page.evaluate(() => window.connect?.());
-  await expect(page.locator("[data-phx-main].phx-connected")).toBeVisible();
-  await expect(page.locator("solid-island:not([gz-ready])")).toHaveCount(0);
-}
 
 test("the server's rows survive hydration and the join, with what was done to them", async ({
   page,

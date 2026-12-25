@@ -5,9 +5,9 @@ defmodule Gizzard.TestApp.SSRPlug do
   # outside real elements, and no template inside a template. It is ported from the server-rendering spike, so
   # that the browser suite can run the hydration path of the runtime.
   #
-  # It renders the islands that are not in a template, with the rows of their streams, and fills the `<gz-slot>`
-  # elements of the result with the content of the slots' templates. An island inside a slot stays for the
-  # browser to render.
+  # It renders the islands, with the rows of their streams, and fills the `<gz-slot>` elements of the result with
+  # the content of the slots' templates, in which it fills the islands the same way. The templates of a slot must
+  # not nest.
   #
   # `?csp=1` adds a Content-Security-Policy that blocks inline scripts, and so the hydration script.
 
@@ -40,41 +40,52 @@ defmodule Gizzard.TestApp.SSRPlug do
     body = IO.iodata_to_binary(conn.resp_body)
     document = LazyHTML.from_document(body)
 
-    hosts =
-      document
-      |> LazyHTML.query("solid-island")
-      |> LazyHTML.attributes()
-      |> Enum.map(&Map.new/1)
+    # What is in a template is not found by a query of the document, so each is parsed on its own.
+    inner =
+      for [_, content] <- Regex.scan(~r/<template [^>]*>(.*?)<\/template>/s, body),
+          input <- inputs(LazyHTML.from_fragment(content)),
+          do: input
 
     %{"script" => script, "islands" => islands} =
-      SSRRenderer.render(
-        for attributes <- hosts do
-          %{
-            id: attributes["id"],
-            name: attributes["data-name"],
-            attributes: attributes,
-            rows: rows(document, attributes)
-          }
-        end
-      )
-
-    # Templates are taken out while the hosts are filled: what is in one is not on the page yet.
-    templates = @template |> Regex.scan(body) |> Enum.map(&hd/1)
-
-    [head | chunks] =
-      @template |> Regex.split(body) |> Enum.join("<template/>") |> String.split("<solid-island")
-
-    true = length(chunks) == length(hosts)
+      SSRRenderer.render(inputs(document) ++ inner)
 
     # The hydration script goes inside the first filled host, before its root.
-    {filled, _script} =
-      Enum.map_reduce(Enum.zip(chunks, hosts), script, fn {chunk, attributes}, script ->
-        case islands[attributes["id"]] do
-          %{"ok" => true, "html" => html} ->
-            [before, rest] = :binary.split(chunk, @root)
-            html = fill_slots(html, body, attributes)
+    %{conn | resp_body: fill_hosts(body, body, islands, script)}
+    |> delete_resp_header("content-length")
+  end
 
-            {["<solid-island ssr", before, script, "<div data-root>", html, "</div>", rest], ""}
+  defp inputs(document) do
+    for attributes <- document |> LazyHTML.query("solid-island") |> LazyHTML.attributes() do
+      attributes = Map.new(attributes)
+
+      %{
+        id: attributes["id"],
+        name: attributes["data-name"],
+        attributes: attributes,
+        rows: rows(document, attributes)
+      }
+    end
+  end
+
+  defp fill_hosts(html, body, islands, script) do
+    # Templates are taken out while the hosts are filled: what is in one is not on the page yet.
+    templates = @template |> Regex.scan(html) |> Enum.map(&hd/1)
+
+    [head | chunks] =
+      @template |> Regex.split(html) |> Enum.join("<template/>") |> String.split("<solid-island")
+
+    {filled, _script} =
+      Enum.map_reduce(chunks, script, fn chunk, script ->
+        [_, id] = Regex.run(~r/\A[^>]*?\sid="([^"]*)"/s, chunk)
+
+        case islands[id] do
+          %{"ok" => true, "html" => rendered} ->
+            [before, rest] = :binary.split(chunk, @root)
+            names = Regex.scan(~r/data-s-(\w+)/, before, capture: :all_but_first)
+            rendered = fill_slots(rendered, body, islands, id, List.flatten(names))
+
+            {["<solid-island ssr", before, script, "<div data-root>", rendered, "</div>", rest],
+             ""}
 
           %{"ok" => false} ->
             {["<solid-island", chunk], script}
@@ -82,9 +93,7 @@ defmodule Gizzard.TestApp.SSRPlug do
       end)
 
     [first | parts] = [head, filled] |> IO.iodata_to_binary() |> String.split("<template/>")
-    restored = [first, Enum.zip_with(templates, parts, &[&1, &2])]
-
-    %{conn | resp_body: restored} |> delete_resp_header("content-length")
+    IO.iodata_to_binary([first, Enum.zip_with(templates, parts, &[&1, &2])])
   end
 
   defp rows(document, attributes) do
@@ -100,17 +109,14 @@ defmodule Gizzard.TestApp.SSRPlug do
   end
 
   # A slot's template holds the node that LiveView teleports into the host at the join.
-  defp fill_slots(html, body, attributes) do
-    Enum.reduce(attributes, html, fn
-      {"data-s-" <> name, _}, html ->
-        id = Gizzard.Island.part_id(attributes["id"], name)
-        template = ~r/<template id="#{Regex.escape(id)}"[^>]*>(.*?)<\/template>/s
-        [_, content] = Regex.run(template, body)
+  defp fill_slots(html, body, islands, host, names) do
+    Enum.reduce(names, html, fn name, html ->
+      id = Gizzard.Island.part_id(host, name)
+      template = ~r/<template id="#{Regex.escape(id)}"[^>]*>(.*?)<\/template>/s
+      [_, content] = Regex.run(template, body)
+      content = fill_hosts(content, body, islands, "")
 
-        String.replace(html, ~r/<gz-slot [^>]*data-slot="#{name}"[^>]*>/, &(&1 <> content))
-
-      _attribute, html ->
-        html
+      String.replace(html, ~r/<gz-slot [^>]*data-slot="#{name}"[^>]*>/, &(&1 <> content))
     end)
   end
 end

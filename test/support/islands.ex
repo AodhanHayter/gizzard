@@ -93,6 +93,16 @@ defmodule Gizzard.TestApp.Islands do
   slot :inner_block
   solid :dialog
 
+  # Reads data that it fetches itself.
+  attr :label, :string, required: true
+  attr :nested, :boolean, default: false
+  solid :fetched
+
+  # Renders a part that is a chunk of its own, through Solid's `lazy`, with the slot inside it.
+  attr :note, :string, required: true
+  slot :inner_block
+  solid :lazy_note
+
   # Rows with no field that identifies them.
   attr :items, {:list, %{name: :string, qty: :integer}}, required: true
   solid :keyless_rows, from: "Rows.tsx"

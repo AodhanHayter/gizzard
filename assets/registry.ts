@@ -50,13 +50,28 @@ export interface Islands {
   render: (batch: ReadonlyArray<RenderInput>) => Promise<RenderResult>;
 }
 
+const RETRY_MS = 500;
+
+// A browser asks for a failed module again, so a passing fault costs one short wait. Where it does not, as for a
+// failed import that the chunk makes itself in WebKit, the second attempt fails as the first did.
+async function importTwice<Module>(load: () => Promise<Module>): Promise<Module> {
+  try {
+    return await load();
+  } catch {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, RETRY_MS);
+    });
+    return load();
+  }
+}
+
 export async function loadIsland(registry: Registry, name: string): Promise<LoadedIsland> {
   const island = Object.hasOwn(registry, name) ? registry[name] : undefined;
   if (island === undefined) {
     throw new Error(unknownIsland(name));
   }
 
-  const imported = await island.load();
+  const imported = await importTwice(island.load);
   return {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these props are what the server's declaration sends, which the schema digest checks and TypeScript cannot
     component: imported.default as Component<Props>,

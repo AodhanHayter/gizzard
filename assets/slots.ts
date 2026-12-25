@@ -74,6 +74,14 @@ export class IslandSlot {
     if (node === undefined) {
       return;
     }
+    // The server put it in an element that the component has not claimed yet: hydration waits for the chunk of a
+    // `lazy` part.
+    if (
+      this.#element === undefined &&
+      this.#host.querySelector(":scope > [data-root]")?.contains(node)
+    ) {
+      return;
+    }
     const home = this.#element?.isConnected === true ? this.#element : this.#park();
     if (node.parentNode !== home) {
       home.append(node);

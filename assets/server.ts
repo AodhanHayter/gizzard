@@ -1,5 +1,6 @@
 // The server build of the `gizzard` package, which the `node` export condition selects.
-import { generateHydrationScript, renderToString } from "@solidjs/web";
+import { generateHydrationScript, renderToStream } from "@solidjs/web";
+import manifest from "virtual:solid-manifest";
 
 import type { IslandContext } from "./context.js";
 import { noCommands, noElement } from "./diagnostics.js";
@@ -9,7 +10,7 @@ import type { Json, Props } from "./json.js";
 import { loadIsland } from "./registry.js";
 import type { Islands, Registry, Rendered, RenderInput } from "./registry.js";
 import { createSlotElement } from "./slot-element.js";
-import { islandTree } from "./tree.js";
+import { islandTree, renderIdOf } from "./tree.js";
 
 export type { Commands, PushTarget } from "./host.js";
 export { useLive, useServerEvent } from "./context.js";
@@ -87,8 +88,10 @@ async function renderIsland(registry: Registry, input: RenderInput): Promise<Ren
           return "";
         },
       });
-    const html = renderToString(tree, {
-      renderId: id,
+    // Awaited, so that what an island reads under `<Loading>`, and its `lazy` components, are in the HTML.
+    const html = await renderToStream(tree, {
+      renderId: renderIdOf(id),
+      manifest,
       // The fallback is given a sanitised error. Only this is given the real one.
       onError: (cause: unknown) => {
         failure = cause;

@@ -12,7 +12,7 @@ import { describeHost, report } from "./report.js";
 import { RowMirror } from "./rows.js";
 import { IslandSlot } from "./slots.js";
 import { deliverQueued, subscribe } from "./server-events.js";
-import { islandTree } from "./tree.js";
+import { islandTree, renderIdOf } from "./tree.js";
 
 // Two lists, or two objects with the same key. Solid throws when the identity of the reconciled value changes.
 function canReconcile(current: PropValue | undefined, next: PropValue, key: string): boolean {
@@ -82,7 +82,7 @@ export class IslandRuntime {
     }
 
     const options = {
-      renderId: this.#host.id,
+      renderId: renderIdOf(this.#host.id),
       onError: (cause: unknown) => {
         report(failed(describeHost(this.#host)), cause);
       },

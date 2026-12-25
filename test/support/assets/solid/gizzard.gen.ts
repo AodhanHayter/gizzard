@@ -57,11 +57,23 @@ export interface FeedProps {
 }
 
 // prettier-ignore
+export interface FetchedProps {
+  readonly label: string;
+  readonly nested: boolean;
+}
+
+// prettier-ignore
 export interface KeylessRowsProps {
   readonly items: ReadonlyArray<{
     readonly name: string;
     readonly qty: number;
   }>;
+}
+
+// prettier-ignore
+export interface LazyNoteProps {
+  readonly note: string;
+  readonly children?: JSX.Element;
 }
 
 // prettier-ignore
@@ -237,10 +249,18 @@ export const { hooks, ready, render } = defineIslands({
     schema: "5B438C99",
     load: () => import("./Feed"),
   } satisfies Island<FeedProps>,
+  fetched: {
+    schema: "FB41C0A9",
+    load: () => import("./Fetched"),
+  } satisfies Island<FetchedProps>,
   keyless_rows: {
     schema: "94504F50",
     load: () => import("./Rows"),
   } satisfies Island<KeylessRowsProps>,
+  lazy_note: {
+    schema: "1C8BABBE",
+    load: () => import("./LazyNote"),
+  } satisfies Island<LazyNoteProps>,
   links: {
     schema: "8A72A13A",
     load: () => import("./Links"),
