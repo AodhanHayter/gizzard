@@ -18,7 +18,7 @@ defmodule Gizzard.TestApp.PurchaseAddress do
   use Ash.Resource, data_layer: :embedded
 
   actions do
-    defaults [:read, :destroy, create: [:city], update: [:city]]
+    defaults [:read, :destroy, create: [:city, :internal], update: [:city]]
   end
 
   attributes do
@@ -32,7 +32,7 @@ defmodule Gizzard.TestApp.PurchaseLine do
   use Ash.Resource, data_layer: :embedded
 
   actions do
-    defaults [:read, :destroy, create: [:name, :qty], update: [:name, :qty]]
+    defaults [:read, :destroy, create: [:name, :qty, :internal], update: [:name, :qty]]
   end
 
   attributes do
@@ -43,11 +43,41 @@ defmodule Gizzard.TestApp.PurchaseLine do
   end
 end
 
+# The members of a union, which AshPhoenix nests as a form with a hidden `_union_type`.
+defmodule Gizzard.TestApp.Card do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  actions do
+    defaults [:read, :destroy, create: [:kind, :message, :internal], update: [:message]]
+  end
+
+  attributes do
+    attribute :kind, :atom, public?: true, default: :card
+    attribute :message, :string, public?: true
+    attribute :internal, :string
+  end
+end
+
+defmodule Gizzard.TestApp.Voucher do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded
+
+  actions do
+    defaults [:read, :destroy, create: [:kind, :amount], update: [:amount]]
+  end
+
+  attributes do
+    attribute :kind, :atom, public?: true, default: :voucher
+    attribute :amount, :integer, public?: true
+  end
+end
+
 defmodule Gizzard.TestApp.Purchase do
   @moduledoc false
   use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
 
-  @fields [:email, :note, :count, :due, :express, :size, :country, :tags, :address, :lines]
+  @fields [:email, :note, :count, :due, :express, :size, :country, :tags, :address, :lines, :gift]
 
   ets do
     private? true
@@ -88,6 +118,15 @@ defmodule Gizzard.TestApp.Purchase do
     attribute :internal, :string
     attribute :address, Gizzard.TestApp.PurchaseAddress, public?: true
     attribute :lines, {:array, Gizzard.TestApp.PurchaseLine}, public?: true, default: []
+
+    attribute :gift, :union,
+      public?: true,
+      constraints: [
+        types: [
+          card: [type: Gizzard.TestApp.Card, tag: :kind, tag_value: :card],
+          voucher: [type: Gizzard.TestApp.Voucher, tag: :kind, tag_value: :voucher]
+        ]
+      ]
   end
 end
 
@@ -148,7 +187,12 @@ defmodule Gizzard.TestApp.Note do
   use Ash.Resource, domain: Gizzard.TestApp.Domain, data_layer: Ash.DataLayer.Ets
 
   actions do
-    defaults [:read, create: [:text, :person_id, :tag, :mood, :attachment, :position]]
+    defaults [
+      :read,
+      :destroy,
+      create: [:text, :person_id, :tag, :mood, :attachment, :position],
+      update: [:text]
+    ]
   end
 
   attributes do
@@ -277,6 +321,13 @@ defmodule Gizzard.TestApp.Person do
 
   actions do
     defaults create: [:name, :salary, :address, :internal_note], update: [:name]
+
+    # For a nested form of a relationship, which a form test leaves unloaded.
+    update :rewrite_notes do
+      argument :notes, {:array, :map}
+      change manage_relationship(:notes, type: :direct_control)
+      require_atomic? false
+    end
 
     read :read do
       primary? true

@@ -85,8 +85,25 @@ defmodule Gizzard.Island do
   @spec encode!(t, String.t(), atom, term) :: String.t()
   def encode!(%__MODULE__{} = island, id, name, value) do
     prop = Enum.find(island.props, &(&1.name == name))
-    named(island, id, prop.line, fn -> Wire.encode!(value, prop.type, [name]) end)
+    named(island, id, prop.line, fn -> encode_prop(value, prop, id, name) end)
   end
+
+  # A form's controls join the companion form by its DOM id, which only the host's id gives.
+  defp encode_prop(value, %{type: {:form, _} = type}, id, name) do
+    value
+    |> Wire.to_plain!(type, [name])
+    |> Map.put("ref", form_id(id))
+    |> JSON.encode!()
+  end
+
+  defp encode_prop(value, prop, _id, name), do: Wire.encode!(value, prop.type, [name])
+
+  @doc """
+  The DOM id of the `<form>` that is rendered beside the island whose host has the DOM id `id`, for its `:form`
+  and `:upload` props. No prop or slot name starts with `_`, so it is never the id of a part of an island.
+  """
+  @spec form_id(String.t()) :: String.t()
+  def form_id(id), do: part_id(id, "_form")
 
   @doc """
   What the stream holder of the prop `name` enumerates: the stream itself, or no rows for `nil` and `[]`.

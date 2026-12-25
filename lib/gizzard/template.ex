@@ -39,7 +39,6 @@ defmodule Gizzard.Template do
     with {what, phase} <- later(prop.type), do: {prop.name, prop.type, what, phase}
   end
 
-  defp later({:form, _}), do: {"forms", 6}
   defp later(:upload), do: {"uploads", 6}
 
   defp later({wrapper, type}) when wrapper in [:list, :map, :nullable, :page, :async],

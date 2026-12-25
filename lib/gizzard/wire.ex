@@ -60,6 +60,17 @@ defmodule Gizzard.Wire do
   defp plain(%{__struct__: Ash.CiString} = value, :string, at),
     do: text!(value, {Ash.CiString, :value, []}, at)
 
+  defp plain(%Phoenix.HTML.Form{} = form, {:form, shape}, at),
+    do: Gizzard.Wire.Form.encode(form, shape, at)
+
+  defp plain(value, {:form, _shape}, at) do
+    fail!(at,
+      expected: "a %Phoenix.HTML.Form{} struct",
+      got: describe(value),
+      hint: "Build it with to_form/2, as for <.form for={@form}>."
+    )
+  end
+
   defp plain(value, :boolean, _at) when is_boolean(value), do: value
   defp plain(value, :integer, at) when is_integer(value), do: integer!(value, at)
   defp plain(value, :float, _at) when is_float(value), do: value

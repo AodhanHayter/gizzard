@@ -209,6 +209,9 @@ defmodule Gizzard.TypeScript do
   defp print(:upload, _indent), do: "Upload"
   defp print(Phoenix.LiveView.JS, _indent), do: "() => void"
 
+  # What is submitted and never sent back is typed as what the control holds.
+  defp print({:write_only, type}, indent), do: print(type, indent)
+
   defp print({wrapper, type}, indent) when wrapper in [:nullable, :optional] do
     case print(type, indent) do
       "unknown" -> "unknown"

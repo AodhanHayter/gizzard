@@ -158,7 +158,7 @@ defmodule Gizzard.Declaration do
 
   # The first part of a type that only a whole prop can be.
   defp client_only(type) when type in [:upload, Phoenix.LiveView.JS], do: type
-  defp client_only({wrapper, _} = type) when wrapper in [:stream, :form], do: type
+  defp client_only({wrapper, _} = type) when wrapper in [:stream, :form, :write_only], do: type
   defp client_only({wrapper, type}) when wrapper in @wrappers, do: client_only(type)
 
   defp client_only(shape) when is_non_struct_map(shape),
@@ -339,6 +339,7 @@ defmodule Gizzard.Declaration do
 
   defp prop(env, island, %{name: name, type: type, opts: opts, line: line} = attr) do
     check_name!(env, island, name, line)
+    check_form!(env, attr)
     check_type!(env, line, "attr #{inspect(name)}", "attr #{inspect(name)},", type)
     check_commands!(env, attr)
     check_stream!(env, attr)
@@ -428,6 +429,64 @@ defmodule Gizzard.Declaration do
     end
   end
 
+  # A form is a whole prop with a shape of its own, and always there.
+  defp check_form!(env, %{name: name, type: {:form, shape}, opts: opts, line: line}) do
+    if opts[:required] != true do
+      error!(env, line, "GZ112", """
+      attr #{inspect(name)} is a form, which is never left out. Declare it with:
+
+          attr #{inspect(name)}, #{inspect({:form, shape})}, required: true
+      """)
+    end
+
+    check_fields!(env, name, line, shape, [])
+  end
+
+  defp check_form!(env, %{name: name, type: type, line: line}) do
+    if part = form_part(type) do
+      error!(env, line, "GZ112", """
+      attr #{inspect(name)} has type #{inspect(type)}, in which #{inspect(part)} cannot be. A form is a prop of
+      its own, and {:write_only, type} is a field of one. Write, for example:
+
+          attr #{inspect(name)}, {:form, %{password: {:write_only, :string}}}, required: true
+      """)
+    end
+  end
+
+  defp check_fields!(env, attr, line, shape, path) do
+    Enum.each(shape, fn {field, type} ->
+      path = path ++ [field]
+
+      case Gizzard.Wire.Form.field_kind(type) do
+        {kind, nested} when kind in [:one, :many] ->
+          check_fields!(env, attr, line, nested, path)
+
+        :invalid ->
+          error!(env, line, "GZ112", """
+          attr #{inspect(attr)}: the field #{Enum.join(path, ".")} of the form has type #{inspect(type)}.
+          A field of a form is one of:
+
+            :string, :boolean, :integer, :float, :atom, Date, Time, DateTime, NaiveDateTime,
+            Decimal, URI, a Gizzard.Type, or {:list, type} of one of these, for a control
+            {:write_only, type}, for a control whose value is submitted and never sent back
+            %{field: type}, for a nested form, and {:list, %{field: type}} for a list of them
+          """)
+
+        _leaf ->
+          :ok
+      end
+    end)
+  end
+
+  # The first part of a type that only a form, or a field of one, can be.
+  defp form_part({wrapper, _} = type) when wrapper in [:form, :write_only], do: type
+  defp form_part({wrapper, type}) when wrapper in @wrappers, do: form_part(type)
+
+  defp form_part(shape) when is_non_struct_map(shape),
+    do: shape |> Map.values() |> Enum.find_value(&form_part/1)
+
+  defp form_part(_type), do: nil
+
   # A JS command becomes a function, so it is a whole prop and not a value inside one.
   defp check_commands!(_env, %{type: Phoenix.LiveView.JS}), do: :ok
   defp check_commands!(_env, %{type: {:nullable, Phoenix.LiveView.JS}}), do: :ok
@@ -503,6 +562,7 @@ defmodule Gizzard.Declaration do
   defp problem(type, _seen) when type in @live_only, do: {:live_only, type}
   defp problem({:fun, _} = type, _seen), do: {:live_only, type}
   defp problem({:values, _type, _values}, _seen), do: nil
+  defp problem({:write_only, type}, seen), do: problem(type, seen)
 
   defp problem({wrapper, type}, seen) when wrapper in @wrappers or wrapper in [:form, :optional],
     do: problem(type, seen)
@@ -612,7 +672,7 @@ defmodule Gizzard.Declaration do
   defp unknown(type), do: wrong(type)
 
   defp wrong(type) when type in @plain, do: nil
-  defp wrong({wrapper, type}) when wrapper in @wrappers, do: wrong(type)
+  defp wrong({wrapper, type}) when wrapper in @wrappers or wrapper == :write_only, do: wrong(type)
   defp wrong({:form, shape}) when is_non_struct_map(shape), do: wrong(shape)
   defp wrong({:form, other}), do: {other, "A form takes a shape: {:form, %{email: :string}}"}
 

@@ -42,6 +42,9 @@ defmodule Gizzard.Type do
     * `{Module, [:field, relation: [:field]]}` takes a struct of `Module` and sends those fields. Their types
       come from the Ecto schema or the Ash resource.
     * `Module` is an Ash resource, sent as its public attributes, or a `Gizzard.Type`.
+    * `{:form, shape}` takes a `%Phoenix.HTML.Form{}`. Its shape names the fields that controls hold, the nested
+      forms (`%{field: type}`) and the lists of them (`{:list, %{field: type}}`). A field typed
+      `{:write_only, type}` is submitted and never sent back to the browser.
     * `{:values, type, values}`, `{:union, members}` and `{:optional, type}` are what `values:`, an Ecto or
       Ash enum, an Ash union and a nullable field of an Ash typed map (which may be absent) become. They are
       not written in a declaration.
@@ -60,6 +63,7 @@ defmodule Gizzard.Type do
           | {:async, t}
           | {:stream, t}
           | {:form, %{optional(atom) => t}}
+          | {:write_only, t}
           | %{optional(atom) => t}
           | {module, Gizzard.Fields.selection()}
           | module

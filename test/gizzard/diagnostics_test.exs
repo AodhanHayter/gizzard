@@ -195,6 +195,44 @@ defmodule Gizzard.DiagnosticsTest do
              """
     end
 
+    test "GZ112: a form that is not required" do
+      assert declare("attr :form, {:form, %{email: :string}}\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ112: attr :form is a form, which is never left out. Declare it with:
+
+                 attr :form, {:form, %{email: :string}}, required: true
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+    end
+
+    test "GZ112: a field of a form that no control holds" do
+      body =
+        "attr :form, {:form, %{lines: {:list, %{meta: :map}}}}, required: true\n  solid :cart"
+
+      assert declare(body) == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ112: attr :form: the field lines.meta of the form has type :map.
+             A field of a form is one of:
+
+               :string, :boolean, :integer, :float, :atom, Date, Time, DateTime, NaiveDateTime,
+               Decimal, URI, a Gizzard.Type, or {:list, type} of one of these, for a control
+               {:write_only, type}, for a control whose value is submitted and never sent back
+               %{field: type}, for a nested form, and {:list, %{field: type}} for a list of them
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+    end
+
+    test "GZ112: a write-only value outside a form" do
+      assert declare("attr :password, {:write_only, :string}\n  solid :cart") == """
+             == Compilation error in file lib/islands.ex ==
+             ** (CompileError) lib/islands.ex:4: gizzard GZ112: attr :password has type {:write_only, :string}, in which {:write_only, :string} cannot be. A form is a prop of
+             its own, and {:write_only, type} is a field of one. Write, for example:
+
+                 attr :password, {:form, %{password: {:write_only, :string}}}, required: true
+                 lib/islands.ex:4: NS.Islands (module)\
+             """
+    end
+
     test "GZ102: a key: that is not an atom" do
       assert declare(~s|attr :items, {:list, %{id: :string}}, key: "id"\n  solid :cart|) == """
              == Compilation error in file lib/islands.ex ==
