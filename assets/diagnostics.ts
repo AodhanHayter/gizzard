@@ -86,6 +86,9 @@ export const slotTwice = (host: string, prop: string): string =>
 export const streamedAlone = (host: string, container: string): string =>
   `gizzard GZ417: ${host} is a direct child of the stream container #${container}, but its slots and streams are rendered beside it, so LiveView counts and removes them apart from it. Put one element around each island, and give that element the DOM id of the row.`;
 
+export const unknownField = (path: string, known: ReadonlyArray<string>): string =>
+  `gizzard GZ418: "${path}" is not a field or a list of the form's declared shape. There are: ${known.join(", ")}. Declare it in the shape of the :form attribute, or correct the path.`;
+
 export const noCommands =
   "gizzard GZ409: useLive().js() is not available during server rendering. Call it in an effect or an event handler.";
 

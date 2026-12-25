@@ -68,6 +68,43 @@ defmodule Gizzard.TscTest do
     end
   end
 
+  test "createForm takes the declared paths, and types what each control holds", %{
+    generated: generated
+  } do
+    component = fn body ->
+      """
+      import { createForm } from "gizzard";
+      import type { EverythingProps } from "../gizzard.gen";
+
+      export default function Everything(props: EverythingProps) {
+        const form = createForm(() => props.form);
+        #{body}
+        return <p />;
+      }
+      """
+    end
+
+    correct = """
+    const flag: boolean = form.field("express").value();
+      const tags: ReadonlyArray<string> = form.field("tags").value();
+      const city: string = form.field("address.city").value();
+      const names = form.list("lines").rows().map((row) => row.field("name").value());
+      console.log(flag, tags, city, names);
+    """
+
+    assert {"", 0} = check(generated, component.(correct))
+
+    for {body, path} <- [
+          {~s|form.field("emial");|, "emial"},
+          {~s|form.list("email");|, "email"},
+          {~s|form.list("lines").rows()[0]?.field("nmae");|, "nmae"}
+        ] do
+      assert {output, status} = check(generated, component.(body))
+      assert status != 0
+      assert output =~ "Argument of type '\"#{path}\"' is not assignable"
+    end
+  end
+
   test "a prop of another type fails, naming the prop", %{generated: generated} do
     wrong = """
     export default function Everything(props: { readonly whole: string }) {

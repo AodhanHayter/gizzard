@@ -2,21 +2,26 @@ defmodule Gizzard.TestApp.CheckoutLive do
   @moduledoc false
   # The page of the forms suite, with an Ecto changeset (`?source=ecto`) or an AshPhoenix form (`?source=ash`).
   # Both start with the same two lines and hold secrets in fields that the island does not declare. Everything
-  # about the server that a test asserts is in `#server`, as JSON.
+  # about the server that a test asserts is in `#server`, as JSON. With `?key=`, a rejoin reads the same record, as
+  # an application reads it from its database. A save of an email that ends in `+reset` stores another one, so
+  # that a test can see the server's new form replace what was typed.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
 
   alias Gizzard.TestApp.Checkout
   alias Gizzard.TestApp.Purchase
+  alias Gizzard.TestApp.Seed
 
   def mount(params, _session, socket) do
     source = params["source"] || "ecto"
-    record = new_record(source)
+    key = params["key"] && "checkout-#{source}-#{params["key"]}"
+    record = stored(key) || store(key, new_record(source))
 
     socket =
       socket
       |> assign(
+        key: key,
         source: source,
         record: record,
         form: new_form(source, record),
@@ -46,6 +51,7 @@ defmodule Gizzard.TestApp.CheckoutLive do
 
     case save(socket.assigns, params["f"] || %{}) do
       {:ok, record} ->
+        record = store(socket.assigns.key, normalised(socket.assigns.source, record))
         uploaded = Enum.flat_map([:photos, :docs], &consume(socket, &1))
         saved = Map.put(summary(socket.assigns.source, record, params["f"]), "files", uploaded)
 
@@ -74,6 +80,24 @@ defmodule Gizzard.TestApp.CheckoutLive do
   # The target of the last change, and what arrived, without the secret that the user typed.
   defp seen(params) do
     %{"target" => params["_target"], "f" => Map.delete(params["f"] || %{}, "password")}
+  end
+
+  defp stored(nil), do: nil
+  defp stored(key), do: Seed.ids(key, nil)
+
+  defp store(nil, record), do: record
+
+  defp store(key, record) do
+    Seed.put(key, record)
+    record
+  end
+
+  defp normalised(source, record) do
+    cond do
+      not String.ends_with?(record.email, "+reset") -> record
+      source == "ecto" -> %{record | email: "reset@b.c"}
+      true -> Ash.update!(record, %{email: "reset@b.c"})
+    end
   end
 
   defp new_record("ecto") do

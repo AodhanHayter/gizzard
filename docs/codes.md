@@ -35,6 +35,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ415` | browser | `Link` was given a URL that LiveView's `<.link>` refuses, such as a `javascript:` one, or a `mailto:` one for `navigate` or `patch`. The link is shown without a destination |
 | `GZ416` | browser | A component placed one slot in two places. Only one of them shows it |
 | `GZ417` | browser | An island with a slot or a stream is a direct child of a native stream container. Put one element around it |
+| `GZ418` | browser, server render | A component asked `createForm` for a field or a list that the form's shape does not declare |
 | `GZ501` | test | `Gizzard.Test.island/2` found no such island |
 | `GZ502` | test | `Gizzard.Test.island/2` found more than one |
 | `GZ503` | `Gizzard.Info.islands/1` | The application could not be loaded |

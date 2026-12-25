@@ -79,10 +79,6 @@ defmodule Gizzard.TestApp.Purchase do
 
   @fields [:email, :note, :count, :due, :express, :size, :country, :tags, :address, :lines, :gift]
 
-  ets do
-    private? true
-  end
-
   actions do
     defaults [:read]
 

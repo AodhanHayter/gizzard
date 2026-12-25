@@ -1,0 +1,134 @@
+// The DOM side of a form's controls: what each holds, and writing to it. The server's values are written here and
+// not through attributes, so that a control whose text the browser cannot parse keeps it, and a control that
+// already holds its value is not touched.
+import type { HiddenInput, InputValue } from "./types.js";
+
+export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+/** The attribute that says which field of the form a control holds. */
+export const FIELD = "data-gz-field";
+
+const TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+
+// By tag name, so that it also holds for an element of another window's document.
+export const isControl = (target: EventTarget | null): target is Control =>
+  target !== null && "nodeName" in target && TAGS.has(String(target.nodeName));
+
+const isInput = (control: Control): control is HTMLInputElement => control.nodeName === "INPUT";
+const isSelect = (control: Control): control is HTMLSelectElement => control.nodeName === "SELECT";
+
+export function controlsIn(root: Element, field?: string): Array<Control> {
+  const marked = field === undefined ? `[${FIELD}]` : `[${FIELD}="${CSS.escape(field)}"]`;
+  return Array.from(root.querySelectorAll<Control>(`:is(input, select, textarea)${marked}`));
+}
+
+// The inputs that LiveView does not patch while they are focused, and the selects.
+const TEXTUAL = new Set([
+  "color",
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "password",
+  "range",
+  "search",
+  "select-multiple",
+  "select-one",
+  "tel",
+  "text",
+  "textarea",
+  "time",
+  "url",
+  "week",
+]);
+
+/** The control that the user is typing into, or choosing in. */
+export function focusedControl(): Control | undefined {
+  const element = document.activeElement;
+  return isControl(element) && TEXTUAL.has(element.type) ? element : undefined;
+}
+
+/** What the controls of one field hold, read from the one that changed. */
+export function readControl(control: Control, root: Element): InputValue {
+  if (isSelect(control) && control.multiple) {
+    return Array.from(control.selectedOptions, (option) => option.value);
+  }
+  if (control.type !== "checkbox" || !isInput(control)) {
+    return control.value;
+  }
+  if (!control.name.endsWith("[]")) {
+    return control.checked;
+  }
+  return controlsIn(root, control.getAttribute(FIELD) ?? "")
+    .filter((box) => isInput(box) && box.checked)
+    .map((box) => box.value);
+}
+
+export function writeControl(control: Control, value: InputValue): void {
+  if (isSelect(control) && control.multiple) {
+    const chosen = new Set(Array.isArray(value) ? value : [String(value)]);
+    for (const option of control.options) {
+      option.selected = chosen.has(option.value);
+    }
+    return;
+  }
+  if (isInput(control)) {
+    if (control.type === "checkbox") {
+      control.checked = Array.isArray(value)
+        ? value.includes(control.value)
+        : value === true || value === control.value;
+      return;
+    }
+    if (control.type === "radio") {
+      control.checked = String(value) === control.value;
+      return;
+    }
+    // Text that is not a number yet reads as "", and writing to the input would erase it.
+    if (control.type === "file" || control.validity.badInput) {
+      return;
+    }
+  }
+  const text = String(value);
+  if (control.value !== text) {
+    control.value = text;
+  }
+}
+
+/** Whether the user changed a control from what the server rendered, before the island took it over. */
+export function changedSinceRender(control: Control): boolean {
+  if (isSelect(control)) {
+    const options = Array.from(control.options);
+    return (
+      options.some((option) => option.defaultSelected) &&
+      options.some((option) => option.selected !== option.defaultSelected)
+    );
+  }
+  if (isInput(control) && /^(?:checkbox|radio)$/u.test(control.type)) {
+    return control.checked !== control.defaultChecked;
+  }
+  return control.value !== control.defaultValue;
+}
+
+export function hiddenInput([name = "", value = ""]: HiddenInput, form: string): HTMLInputElement {
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = name;
+  input.value = value;
+  input.setAttribute("form", form);
+  return input;
+}
+
+// A control with nothing chosen sends no param, and the server would keep what it had. A hidden input of the
+// same name, before the control in the document, sends "nothing" in its place.
+export function fallbacks(root: Element, form: string): Array<HTMLInputElement> {
+  const values = new Map<string, string>();
+  for (const control of controlsIn(root)) {
+    if (control.type === "radio" || control.type === "select-multiple") {
+      values.set(control.name, "");
+    } else if (control.type === "checkbox") {
+      values.set(control.name, control.name.endsWith("[]") ? "" : "false");
+    }
+  }
+  return Array.from(values, (entry) => hiddenInput(entry, form));
+}
