@@ -34,6 +34,7 @@ defmodule Gizzard.TestApp.Router do
 
   pipeline :browser do
     plug :accepts, ["html"]
+    plug :fetch_query_params
     plug :fetch_session
     plug :put_root_layout, html: {Gizzard.TestApp.Layouts, :root}
     plug :protect_from_forgery
@@ -59,6 +60,7 @@ defmodule Gizzard.TestApp.Router do
     live "/todos", TodosLive
     live "/nav", NavLive
     live "/nav/other", NavOtherLive
+    live "/links", LinksLive
     live "/leave", LeaveLive
     live "/async", AsyncLive
     live "/keyless", KeylessLive
@@ -81,6 +83,7 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr/stale", StaleLive
     live "/ssr/ash", AshLive
     live "/ssr/nav", NavLive
+    live "/ssr/links", LinksLive
     live "/ssr/panels", PanelsLive
   end
 end

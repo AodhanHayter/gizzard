@@ -278,6 +278,8 @@ import { Link, useLive } from "gizzard";
 ```
 
 - `<Link navigate="/orders">` and `<Link patch="/orders?page=2">` are live navigation, as `<.link>`.
+  A URL that `<.link>` refuses, such as a `javascript:` one, leaves a link that leads nowhere, and an error with
+  the code `GZ415` in the console.
 - `useLive()` gives `connected()`, `generation()` (it changes when a new process on the server answers),
   `pushEvent`, `pushEventTo`, `js()`, `navigate` and `patch`.
 - A JS command is a prop: `attr :close, Phoenix.LiveView.JS` arrives as a function, and

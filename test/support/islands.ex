@@ -72,6 +72,9 @@ defmodule Gizzard.TestApp.Islands do
   attr :tab, :string, required: true
   solid :nav_bar
 
+  attr :links, {:list, %{id: :string, kind: :string, to: :string}}, required: true
+  solid :links
+
   attr :items, {:async, {:list, :string}}, required: true
   solid :async_list
 

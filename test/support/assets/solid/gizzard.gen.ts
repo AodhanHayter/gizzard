@@ -42,6 +42,15 @@ export interface KeylessRowsProps {
 }
 
 // prettier-ignore
+export interface LinksProps {
+  readonly links: ReadonlyArray<{
+    readonly id: string;
+    readonly kind: string;
+    readonly to: string;
+  }>;
+}
+
+// prettier-ignore
 export interface NavBarProps {
   readonly tab: string;
 }
@@ -197,6 +206,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "94504F50",
     load: () => import("./Rows"),
   } satisfies Island<KeylessRowsProps>,
+  links: {
+    schema: "8A72A13A",
+    load: () => import("./Links"),
+  } satisfies Island<LinksProps>,
   nav_bar: {
     schema: "6CBCF07",
     load: () => import("./NavBar"),

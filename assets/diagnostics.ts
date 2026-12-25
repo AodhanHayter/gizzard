@@ -59,6 +59,9 @@ export const notWired = (host: string, name: string): string =>
 export const jsNotReady = (host: string): string =>
   `gizzard GZ414: useLive().js() was called before LiveView mounted ${host}. Call it from an event handler, once useLive().connected() is true.`;
 
+export const refusedLink = (host: string, kind: string, scheme: string): string =>
+  `gizzard GZ415: ${host} gave <Link ${kind}> a URL that starts with ${JSON.stringify(scheme)}, which <.link ${kind}> refuses too, so the link leads nowhere. Give it a path or an https: URL.`;
+
 export const noCommands =
   "gizzard GZ409: useLive().js() is not available during server rendering. Call it in an effect or an event handler.";
 

@@ -32,6 +32,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ412` | browser | A target matched no element or more than one, so there is no single reply |
 | `GZ413` | browser | An event was not pushed: its island was removed, or the call did not pass `on_<name>` |
 | `GZ414` | browser | `useLive().js()` was called before LiveView mounted the island |
+| `GZ415` | browser | `Link` was given a URL that LiveView's `<.link>` refuses, such as a `javascript:` one, or a `mailto:` one for `navigate` or `patch`. The link is shown without a destination |
 | `GZ501` | test | `Gizzard.Test.island/2` found no such island |
 | `GZ502` | test | `Gizzard.Test.island/2` found more than one |
 | `GZ503` | `Gizzard.Info.islands/1` | The application could not be loaded |

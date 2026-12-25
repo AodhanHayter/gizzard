@@ -17,6 +17,7 @@ import {
   notJson,
   notWired,
   pushFailed,
+  refusedLink,
   removedIsland,
   serverOnly,
   staleBundle,
@@ -68,7 +69,7 @@ test("the client's diagnostics", () => {
   );
 });
 
-test("the diagnostics of events", () => {
+test("the diagnostics of events and links", () => {
   const host = '<.cart id="cart">';
   expect(notInLiveView(host, "remove_item")).toBe(
     'gizzard GZ410: <.cart id="cart"> is not inside a LiveView, so "remove_item" cannot be pushed. Render it from a LiveView, or from a sticky one in the layout.',
@@ -87,5 +88,8 @@ test("the diagnostics of events", () => {
   );
   expect(jsNotReady(host)).toBe(
     'gizzard GZ414: useLive().js() was called before LiveView mounted <.cart id="cart">. Call it from an event handler, once useLive().connected() is true.',
+  );
+  expect(refusedLink(host, "navigate", "mailto:")).toBe(
+    'gizzard GZ415: <.cart id="cart"> gave <Link navigate> a URL that starts with "mailto:", which <.link navigate> refuses too, so the link leads nowhere. Give it a path or an https: URL.',
   );
 });
