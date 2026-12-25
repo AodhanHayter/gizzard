@@ -81,7 +81,10 @@ if Code.ensure_loaded?(Ash) do
     # `Ash.Resource.Info.aggregate_type/2` leaves out the constraints of the field that is read.
     defp aggregate_type(resource, aggregate) do
       {:ok, type, constraints} = Aggregate.aggregate_type(resource, aggregate)
-      type(type, constraints)
+
+      if aggregate.kind == :list,
+        do: type(type, [nil_items?: aggregate.include_nil?] ++ constraints),
+        else: type(type, constraints)
     end
 
     # A related record can be filtered out by a policy, so a single one can always be missing.
@@ -106,8 +109,10 @@ if Code.ensure_loaded?(Ash) do
     defp nullable(type, true), do: {:nullable, type}
     defp nullable(type, false), do: type
 
-    defp type({:array, type}, constraints),
-      do: {:list, type(type, Keyword.get(constraints, :items, []))}
+    defp type({:array, type}, constraints) do
+      item = type(type, Keyword.get(constraints, :items, []))
+      {:list, nullable(item, Keyword.get(constraints, :nil_items?, false))}
+    end
 
     defp type(type, constraints) do
       type = Ash.Type.get_type(type)

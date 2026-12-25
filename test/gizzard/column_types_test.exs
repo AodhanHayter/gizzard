@@ -116,6 +116,26 @@ defmodule Gizzard.ColumnTypesTest do
            }
   end
 
+  test "an array with nil_items?: true, and a list aggregate with include_nil?: true, may hold null" do
+    type = {Ticket, [:labels, :all_moods]}
+
+    ticket = Ash.create!(Ticket, %{labels: ["a", nil]}, authorize?: false)
+    Ash.create!(Comment, %{ticket_id: ticket.id}, authorize?: false)
+    ticket = Ash.load!(ticket, [:all_moods], authorize?: false)
+
+    assert Wire.to_plain!(ticket, type, [:ticket]) == %{
+             "labels" => ["a", nil],
+             "all_moods" => [nil]
+           }
+
+    assert TypeScript.type(type) == """
+           {
+             readonly labels: ReadonlyArray<string | null> | null;
+             readonly all_moods: ReadonlyArray<"happy" | "sad" | null>;
+           }\
+           """
+  end
+
   test "a custom aggregate has the type it declares" do
     assert TypeScript.type({Ticket, [:texts]}) =~ "readonly texts: string | null;"
 
