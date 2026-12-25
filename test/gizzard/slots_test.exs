@@ -26,12 +26,21 @@ defmodule Gizzard.SlotsTest do
 
     for slot <- ~w(inner_block header footer)a do
       target = Gizzard.Island.portal_target("card", slot)
-      assert %{"data-phx-portal" => ^target} = attributes(page, "template#card-#{slot}")
+      assert %{"data-phx-portal" => ^target} = attributes(page, "template[id='gz:card:#{slot}']")
     end
 
     # As for any LiveView component: a call with a body gives the default slot, also when the body holds only
     # named slots.
     assert %{"data-s-inner_block" => ""} = attributes(page, "solid-island#other")
+  end
+
+  test "no element that an island adds has the id of another island" do
+    # LiveViewTest raises on a page with a duplicate id.
+    {:ok, view, _html} = live(build_conn(), "/slot-places?ids=1")
+
+    assert %{"lines" => [%{"text" => "Line 1"}]} = props(island(view, "feed"))
+    assert slot_html(island(view, "card-footer"), :footer) =~ "namesake text 0"
+    assert slot_html(island(view, "card"), :footer) =~ ~s(<p id="card-text">text 0</p>)
   end
 
   test "a slot that the call does not give has no portal and no mark" do
@@ -70,6 +79,16 @@ defmodule Gizzard.SlotsTest do
 
     assert slot_html(island(view, "card"), :inner_block) == ~s(<em id="body">body 1</em>)
     assert slot_html(island(view, "card"), :footer) =~ ~s(<p id="text">new</p>)
+  end
+
+  test "slot_html/2 reads a slot on a page with debug_heex_annotations" do
+    # What LiveView 1.2.18 renders when it was compiled with that setting.
+    caller = "<!-- @caller lib/phoenix_component.ex:3628 (phoenix_live_view) -->"
+    html = build_conn() |> get("/slots") |> html_response(200)
+    annotated = String.replace(html, ~s(<div id="_lv_portal_wrap_), &(caller <> &1))
+    assert annotated != html
+
+    assert slot_html(island(annotated, "card"), :header) == ~s(<p id="head">head 0</p>)
   end
 
   test "an event in a slot is clicked through the view" do
@@ -194,7 +213,7 @@ defmodule Gizzard.SlotsTest do
     target = Gizzard.Island.portal_target("a'b\\c", :footer)
 
     assert target =~ "[id='a\\'b\\\\c']"
-    assert target =~ "[id='_lv_portal_wrap_a\\'b\\\\c-footer']"
+    assert target =~ "[id='_lv_portal_wrap_gz:a\\'b\\\\c:footer']"
   end
 
   test "the dead render holds the slot's content in a template" do

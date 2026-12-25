@@ -1,5 +1,5 @@
 import type { HookContext } from "./host.js";
-import { hostState, inLiveView, settleWaiting } from "./host.js";
+import { hostOfPart, hostState, inLiveView, settleWaiting } from "./host.js";
 import { isPush } from "./json.js";
 import { receive } from "./server-events.js";
 
@@ -16,11 +16,8 @@ export interface RowsHook {
   updated: (this: HookContext) => void;
 }
 
-// The container of the stream `lines` of the island `feed` has the id `feed-lines`.
 function syncIsland(this: HookContext): void {
-  const { el } = this;
-  const stream = el.dataset["rows"] ?? "";
-  const host = document.getElementById(el.id.slice(0, -stream.length - 1));
+  const host = hostOfPart(this.el, this.el.dataset["rows"] ?? "");
   if (host !== null) {
     hostState(host).runtime?.sync();
   }

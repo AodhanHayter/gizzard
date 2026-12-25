@@ -90,7 +90,7 @@ defmodule Gizzard.StreamsTest do
     assert [{"div", attributes, [_, _, _]}] =
              html
              |> LazyHTML.from_document()
-             |> LazyHTML.query("#feed-lines")
+             |> LazyHTML.query("[id='gz:feed:lines']")
              |> LazyHTML.to_tree()
 
     assert %{
@@ -100,8 +100,8 @@ defmodule Gizzard.StreamsTest do
              "hidden" => ""
            } = Map.new(attributes)
 
-    assert html =~ ~s(data-r-lines="feed-lines")
-    assert :binary.match(html, "id=\"feed-lines\"") < :binary.match(html, "<solid-island")
+    assert html =~ ~s(data-r-lines="gz:feed:lines")
+    assert :binary.match(html, "id=\"gz:feed:lines\"") < :binary.match(html, "<solid-island")
   end
 
   defp refused(query) do

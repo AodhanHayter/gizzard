@@ -7,6 +7,7 @@ import type { JSX } from "@solidjs/web";
 import { onCleanup } from "solid-js";
 
 import { slotTwice } from "./diagnostics.js";
+import { partId } from "./host.js";
 import { describeHost } from "./report.js";
 import { createSlotElement } from "./slot-element.js";
 
@@ -41,7 +42,7 @@ export class IslandSlot {
     this.#host = host;
     this.#prop = prop;
     this.#name = name;
-    this.#portal = `${host.id}-${name}`;
+    this.#portal = partId(host, name);
     this.#observer.observe(host, { childList: true });
   }
 

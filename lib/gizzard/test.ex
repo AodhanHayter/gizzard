@@ -44,7 +44,8 @@ defmodule Gizzard.Test do
   The island on the page whose DOM id is `id_or_name`, or else the only island of that name.
 
   `page` is a `Phoenix.LiveViewTest` view or element, or HTML, such as a `html_response/2`. Raises
-  `ArgumentError`, which lists the islands on the page, if there is none or more than one.
+  `ArgumentError`, which lists the islands on the page, if there is none or more than one. The slots and streams of
+  an island are rendered beside it, so an element must be one around the island, and not the island itself.
   """
   @spec island(View.t() | Element.t() | String.t(), atom | String.t()) :: Island.t()
   def island(page, id_or_name) do
@@ -274,12 +275,10 @@ defmodule Gizzard.Test do
   # A portal's template holds one wrapper around what the slot renders.
   defp slots(document, attributes) do
     for {"data-s-" <> name, _} <- attributes, into: %{} do
-      [{"template", _, nodes}] =
-        document
-        |> LazyHTML.query("template[id=#{inspect("#{attributes["id"]}-#{name}")}]")
-        |> LazyHTML.to_tree()
-
-      [{_wrapper, _, children}] = Enum.filter(nodes, &is_tuple/1)
+      id = Gizzard.Island.part_id(attributes["id"], name)
+      [{_, _, nodes}] = document |> part!(attributes, "slot", name, id) |> LazyHTML.to_tree()
+      # `debug_heex_annotations` puts comments around the wrapper.
+      [children] = for {_tag, _attributes, children} <- nodes, do: children
       {name, children |> LazyHTML.from_tree() |> LazyHTML.to_html() |> String.trim()}
     end
   end
@@ -288,7 +287,8 @@ defmodule Gizzard.Test do
     for {"data-r-" <> name, holder} <- attributes, into: %{} do
       rows =
         document
-        |> LazyHTML.query("[id=#{inspect(holder)}] > [data-row]")
+        |> part!(attributes, "stream", name, holder)
+        |> LazyHTML.query("[data-row]")
         |> LazyHTML.attributes()
         |> Enum.map(fn row ->
           row = Map.new(row)
@@ -297,6 +297,24 @@ defmodule Gizzard.Test do
 
       {name, rows}
     end
+  end
+
+  # LiveView renders these beside the host, so the HTML of the host alone does not have them.
+  defp part!(document, attributes, kind, name, id) do
+    part = LazyHTML.query(document, "[id=#{inspect(id)}]")
+
+    if Enum.empty?(part) do
+      host = inspect(attributes["id"])
+      tag = if kind == "slot", do: "template", else: "div"
+
+      raise ArgumentError,
+            "gizzard GZ506: <.#{attributes["data-name"]} id=#{host}> has the #{kind} :#{name}, whose " <>
+              "<#{tag} id=#{inspect(id)}> is not in what island/2 was given. LiveView renders it beside " <>
+              "the island and not inside. Read the island from the view, island(view, #{host}), or from " <>
+              "an element around the island."
+    end
+
+    part
   end
 
   defp describe([]), do: "The page has no islands."

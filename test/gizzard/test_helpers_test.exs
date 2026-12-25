@@ -34,6 +34,27 @@ defmodule Gizzard.TestHelpersTest do
     assert props(island(html, "late")) == %{"label" => "late", "count" => 1}
   end
 
+  test "an element that does not hold an island's slots or streams is refused, one that does is read" do
+    {:ok, view, _html} = live(build_conn(), "/slots?lock=1")
+
+    assert message(fn -> view |> element("#other") |> island("other") end) == """
+           gizzard GZ506: <.card id="other"> has the slot :footer, whose <template id="gz:other:footer"> is not in what \
+           island/2 was given. LiveView renders it beside the island and not inside. Read the island from the \
+           view, island(view, "other"), or from an element around the island.\
+           """
+
+    card = view |> element("#form") |> island("card")
+    assert slot_html(card, :header) == ~s(<p id="head">head 0</p>)
+
+    {:ok, view, _html} = live(build_conn(), "/streams?form=1")
+
+    assert message(fn -> view |> element("#feed") |> island("feed") end) =~
+             ~s(GZ506: <.feed id="feed"> has the stream :lines, whose <div id="gz:feed:lines"> is not in)
+
+    feed = view |> element("#form") |> island("feed")
+    assert [%{"text" => "Line 1"} | _] = props(feed)["lines"]
+  end
+
   test "a missing island lists what is on the page" do
     {:ok, view, _html} = live(build_conn(), "/toggle")
 

@@ -103,7 +103,8 @@ defmodule Gizzard.TestApp.SSRPlug do
   defp fill_slots(html, body, attributes) do
     Enum.reduce(attributes, html, fn
       {"data-s-" <> name, _}, html ->
-        template = ~r/<template id="#{attributes["id"]}-#{name}"[^>]*>(.*?)<\/template>/s
+        id = Gizzard.Island.part_id(attributes["id"], name)
+        template = ~r/<template id="#{Regex.escape(id)}"[^>]*>(.*?)<\/template>/s
         [_, content] = Regex.run(template, body)
 
         String.replace(html, ~r/<gz-slot [^>]*data-slot="#{name}"[^>]*>/, &(&1 <> content))

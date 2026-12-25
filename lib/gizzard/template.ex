@@ -59,7 +59,7 @@ defmodule Gizzard.Template do
 
     rows =
       Enum.map_join(streams, fn %{name: name} ->
-        ~s(  data-r-#{name}={"\#{@id}-#{name}"}\n)
+        "  data-r-#{name}={#{part_id(name)}}\n"
       end)
 
     props =
@@ -99,7 +99,7 @@ defmodule Gizzard.Template do
   end
 
   defp portal(name) do
-    ~s|<.portal :if={@#{name} != []} id={"\#{@id}-#{name}"} target={Gizzard.Island.portal_target(@id, #{inspect(name)})}>| <>
+    "<.portal :if={@#{name} != []} id={#{part_id(name)}} target={Gizzard.Island.portal_target(@id, #{inspect(name)})}>" <>
       "{render_slot(@#{name})}</.portal>\n"
   end
 
@@ -108,9 +108,11 @@ defmodule Gizzard.Template do
     stream = "Gizzard.Island.stream!(#{data}, @id, #{inspect(name)}, assigns[#{inspect(name)}])"
     row = "Gizzard.Island.encode_row!(#{data}, @id, #{inspect(name)}, row)"
 
-    ~s(<div id={"\#{@id}-#{name}"} data-rows="#{name}" phx-update="stream" phx-hook="GizzardRows" hidden>) <>
+    ~s(<div id={#{part_id(name)}} data-rows="#{name}" phx-update="stream" phx-hook="GizzardRows" hidden>) <>
       "<i :for={{dom_id, row} <- #{stream}} id={dom_id} data-row={#{row}}></i></div>\n"
   end
+
+  defp part_id(name), do: "Gizzard.Island.part_id(@id, #{inspect(name)})"
 
   # A JS command becomes a function in the browser; every other prop is data.
   defp kind(%{type: Phoenix.LiveView.JS}), do: "j"

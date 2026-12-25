@@ -51,6 +51,13 @@ defmodule Gizzard.Island do
         }
 
   @doc """
+  The DOM id of what the island with the DOM id `id` renders beside its host: the container of the stream `name`, or
+  the template of the slot `name`. Ids that start with `gz:` are Gizzard's, so it is never the id of another island.
+  """
+  @spec part_id(String.t(), atom | String.t()) :: String.t()
+  def part_id(id, name), do: "gz:#{id}:#{name}"
+
+  @doc """
   The selector of the element that LiveView teleports the slot `name` into, for the host whose DOM id is `id`.
 
   LiveView moves a slot's node to its target on every patch, and throws when there is no target, which stops the
@@ -67,7 +74,7 @@ defmodule Gizzard.Island do
   def portal_target(id, name) do
     host = by_id(id)
     # The id that `<.portal>` gives the node that it teleports.
-    node = by_id("_lv_portal_wrap_#{id}-#{name}")
+    node = by_id("_lv_portal_wrap_#{part_id(id, name)}")
 
     ":has(>#{node}),html:not(:has(#{node})) #{host},body:not(:has(#{node},#{host}))"
   end

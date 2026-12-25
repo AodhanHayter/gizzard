@@ -52,6 +52,13 @@ export interface HostState {
   listeners: Map<string, Set<(payload: Json) => void>>;
 }
 
+/** The DOM id of the template of the slot `name` of a host. `Gizzard.Island.part_id/2` makes the same one. */
+export const partId = (host: Element, name: string): string => `gz:${host.id}:${name}`;
+
+/** The host whose stream `name` has this container. */
+export const hostOfPart = (container: Element, name: string): HTMLElement | null =>
+  document.getElementById(container.id.slice("gz:".length, -`:${name}`.length));
+
 const states = new WeakMap<Element, HostState>();
 
 export function hostState(host: Element): HostState {

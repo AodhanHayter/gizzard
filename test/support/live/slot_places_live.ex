@@ -5,6 +5,7 @@ defmodule Gizzard.TestApp.SlotPlacesLive do
   #
   #   ?slow=1     the connected mount takes a while, so that the page that led here is on screen for as long
   #   ?nested=1   the same islands also in a nested LiveView
+  #   ?ids=1      islands whose ids read like a slot of `card` and the stream of `feed`
   #
   # An op sets assigns, as on `/slots`, or crashes the LiveView. `reveal` shows everything that is late, in one
   # render that also changes the island after the form and pushes to another.
@@ -21,10 +22,12 @@ defmodule Gizzard.TestApp.SlotPlacesLive do
     if connected?(socket) and params["slow"], do: Process.sleep(800)
 
     {:ok,
-     assign(socket,
+     socket
+     |> assign(
        topic: if(connected?(socket), do: Ops.subscribe(nil)),
        page: params["slow"] || "first",
        nested: params["nested"] == "1",
+       ids: params["ids"] == "1",
        renders: 0,
        text: "text 0",
        title: "title 0",
@@ -32,7 +35,8 @@ defmodule Gizzard.TestApp.SlotPlacesLive do
        qty: 1,
        clicked: 0,
        late: false
-     )}
+     )
+     |> stream(:lines, [%{id: "1", text: "Line 1"}])}
   end
 
   # The first change takes long enough for a second to be on its way when the reply comes.
@@ -91,6 +95,13 @@ defmodule Gizzard.TestApp.SlotPlacesLive do
     <.counter id="bystander" label="bystander" count={@count} />
     <div :if={@late} id="late-bystander" phx-hook="Count"></div>
     <.places prefix="" text={@text} title={@title} count={@count} clicked={@clicked} />
+    <.card :if={@ids} id="card-footer" title="namesake">
+      <:footer>
+        <p id="namesake-text">namesake {@text}</p>
+      </:footer>
+    </.card>
+    <.counter :if={@ids} id="feed-lines" label="namesake" count={@count} />
+    <.feed :if={@ids} lines={@streams.lines} />
     {if @nested, do: live_render(@socket, SlotPlacesNestedLive, id: "nested-live")}
     """
   end

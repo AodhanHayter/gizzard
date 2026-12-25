@@ -84,6 +84,23 @@ for (const [how, leave] of [
   });
 }
 
+test("islands whose ids read like another island's slot and stream take nothing from it", async ({
+  page,
+}) => {
+  await open(page, "/slot-places?ids=1");
+  await expect(page.locator("#feed li span")).toHaveText(["Line 1"]);
+  await expect(page.locator("#feed-lines .count")).toHaveText("0");
+  const namesake = page.locator("#card-footer article #namesake-text");
+  await expect(namesake).toHaveText("namesake text 0");
+  await expectPlaced(page, "", "text 0");
+
+  await set(page, { text: "text 1", count: 3 });
+
+  await expect(page.locator("#feed-lines .count")).toHaveText("3");
+  await expect(namesake).toHaveText("namesake text 1");
+  await expectPlaced(page, "", "text 1");
+});
+
 // What the render that shows the late island also does elsewhere on the page, while the form is still locked.
 async function expectRestOfPage(page: Page) {
   await expect(page.locator("#bystander .count")).toHaveText("1");
