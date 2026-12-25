@@ -42,6 +42,7 @@ an embedded attribute leaves `original_value` nil.
 | 6.1 | Types come from public introspection functions, not `Ash.Info.Manifest` | Cheap lookups with no generation step, which the digest needs on each render |
 | 6.1 | With field policies, every field but a primary key is nullable. A single relationship is always nullable, and so is an aggregate other than `count`, `exists` and `list` that has no default | A policy can forbid a field or filter the related record out |
 | 6.1 | A nullable field of an Ash typed map that is absent is sent as `null` | Ash leaves unset keys out of the map |
+| 6.1 | A calculation with `field?: false` is read from `record.calculations`, only when it is public and named | It has no key in the struct. Ash documents that its value is always stored there and that it can be loaded normally |
 | 7.2 | A running island whose digest differs stops applying updates, and resumes if the server sends its digest again | New values must not reach a component built for other declarations |
 | 9.3 | A code starts each message. `CompileError` has no code field; the Mix compiler's diagnostics carry `details.code` | `mix gizzard.doctor --format json` is phase 7 |
 | 9.4, 9.6 | `Info` lists attributes only. `island/2` matches a DOM id first, then a name. No `emit/3`, `slot_html/2` or rows | Events, slots and streams are later phases |
@@ -81,7 +82,7 @@ imports Ash's formatter rules and exports `solid` without parentheses.
 - `{:async, t}` in a browser, and the TypeScript types of streams, forms, uploads and JS against real values:
   nothing renders them yet, so their shapes are provisional.
 - Recompilation after a change of an Ecto schema or an Ash resource. It is tested with a plain struct.
-- Umbrella projects and releases.
+- Releases, and umbrella projects apart from `mix gizzard.types`.
 - Safari itself and mobile browsers. The WebKit run uses Playwright's build.
 
 ## Open risks for phase 3
@@ -99,3 +100,44 @@ imports Ash's formatter rules and exports `solid` without parentheses.
   it.
 - **A file left behind.** Deleting the last island leaves its `gizzard.gen.ts`, since nothing then says where it
   was.
+
+## Review fixes
+
+An independent review of the branch found 11 defects by reading. A test written before each fix failed for the
+reason that the review gives, so all 11 reproduced. The tests are under `test/gizzard/`.
+
+| Finding | Reproduced | Fix | Guarded by |
+|---|---|---|---|
+| 1. A public calculation with `field?: false`, or a struct older than a field, raised a `KeyError` that prints the record | Yes | A missing key raises `EncodeError`, and such a calculation is read from `record.calculations` | `encode_error_secrets_test.exs`: "a struct built before its module gained the field" and the random test. `encode_struct_test.exs`: "an Ash calculation with field?: false" |
+| 2. An `Ash.Type.Enum` with string values could not be sent | Yes | A value in the list is sent as the plain value it is | `column_types_test.exs`: "an Ash enum whose values are strings" |
+| 3. A `has_many` that can be forbidden was typed as never null | Yes | It is nullable with `allow_forbidden_field?` | `column_types_test.exs`: "a has_many whose read may be forbidden" |
+| 4. A custom type given the wrong struct printed it in the stacktrace | Yes | Whatever `encode/1` raises becomes an `EncodeError` with the exception's name and lines, without its message or arguments | `encode_error_secrets_test.exs`: "a custom type given a struct it has no clause for" |
+| 5. Aggregates lost the constraints of their field | Yes | `Ash.Query.Aggregate.aggregate_type/2` returns them | `column_types_test.exs`: "an aggregate has the constraints of the field that it reads" |
+| 6. An array with `nil_items?: true` raised on nil | Yes | Its items are nullable | `column_types_test.exs`: "an array with nil_items?: true" |
+| 7. The hint for nil could not be followed in a list of fields | Yes | It suggests a shape, built from the path | `encode_struct_test.exs`: "the shape it suggests sends the value" |
+| 8. The setup text removed LiveView's compiler | Yes | Both texts start with `[:phoenix_live_view]` | `readme_test.exs`: "the setup keeps LiveView's compiler" |
+| 9. An island in `test/support` made the file stale in one environment for good | Yes | `GZ201` names the island and where its component belongs, and the docs say so | `mix_project_test.exs`: "an island under test/ needs an assets/solid/ of its own" |
+| 10. `mix gizzard.types` crashed at the root of an umbrella | Yes | `@recursive true` | `mix_project_test.exs`: "at the root of an umbrella" |
+| 11. Phoenix's Dockerfile compiles before it copies `assets` | Yes | The README and the compiler's documentation give the order, and `GZ201` says that the file does not exist | `mix_project_test.exs`: "without the assets directory". `readme_test.exs`: "the README's Dockerfile" |
+
+`EncodeError` also stopped printing strings, which the review had accepted. The table of deviations says why, under
+section 1.7. `wire_test.exs` guards it: "a string or a binary is described and never quoted".
+
+The search for more of findings 1 and 4 found these, which the same change closes:
+
+- `URI.to_string/1` raises an `ArgumentError` that prints the whole URI, its `userinfo` included, when the URI has
+  a host and a relative path. A date, a decimal or an `Ash.CiString` with malformed contents, and an improper
+  list, put the value in the stacktrace.
+- The counts and cursors of a page, and `ok?` of an async result, were sent without a check of their type.
+
+Two more were found beside findings 5 and 6, and are fixed. A public `custom` aggregate crashed the compilation,
+and a `list` aggregate with `include_nil?: true` raised on nil.
+
+What remains:
+
+- **Map keys are printed.** The path to a value names the keys that lead to it, as section 9.3 asks. A map keyed
+  by something secret would print that key.
+- **Exits and throws** out of a custom `encode/1` pass through unchanged. An exit from `GenServer.call/2` holds the
+  message that was sent.
+- **`Ash.Query.Aggregate.aggregate_type/2`** is not documented by Ash. The documented
+  `Ash.Resource.Info.aggregate_type/2` leaves the constraints out.
