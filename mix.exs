@@ -15,7 +15,9 @@ defmodule Gizzard.MixProject do
         start_permanent: Mix.env() == :prod,
         aliases: aliases(),
         deps: deps(),
-        docs: docs()
+        docs: docs(),
+        description: "SolidJS 2 islands in Phoenix LiveView",
+        package: package()
       ]
   end
 
@@ -87,6 +89,16 @@ defmodule Gizzard.MixProject do
     ]
   end
 
+  # `priv/static/` is built by `npm run build`, which the `hex.build` and `hex.publish` aliases run first.
+  defp package do
+    [
+      licenses: ["MIT"],
+      links: %{},
+      files: ~w(lib priv/static mix.exs package.json .formatter.exs README.md CHANGELOG.md LICENSE
+                usage-rules.md usage-rules)
+    ]
+  end
+
   @guides ~w(getting-started declaring-islands events-and-pushes streams slots forms-and-uploads server-rendering
              ash testing deployment troubleshooting)
 
@@ -94,7 +106,8 @@ defmodule Gizzard.MixProject do
     [
       main: "readme",
       extras:
-        ["README.md"] ++ Enum.map(@guides, &"guides/#{&1}.md") ++ ["docs/codes.md", "LICENSE"],
+        ["README.md"] ++
+          Enum.map(@guides, &"guides/#{&1}.md") ++ ["docs/codes.md", "CHANGELOG.md", "LICENSE"],
       groups_for_extras: [Guides: ~r{guides/}],
       groups_for_modules: [
         "Declaring islands": [Gizzard, Gizzard.Type, Gizzard.Info, ~r/^Gizzard\.Island/],
@@ -124,7 +137,12 @@ defmodule Gizzard.MixProject do
       "cmd npx playwright test -c examples/demo/playwright.config.ts"
     ]
 
+    # A package without the built JavaScript installs and then does nothing.
+    package = ["cmd npm ci", "cmd npm run build"]
+
     [
+      "hex.build": package ++ ["hex.build"],
+      "hex.publish": package ++ ["hex.publish"],
       # The npm packages and the bundles come first: the Elixir tests type-check generated files with `tsc`, and
       # render islands with the test application's server bundle.
       "test.all":

@@ -5,7 +5,8 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed. Events are typed and checked at compile time, a
 form stays a LiveView form, a stream stays a LiveView stream, and pages can be rendered on the server.
 
-> **Pre-release.** Gizzard is not on Hex yet, and its API can change.
+> **Pre-release.** Gizzard is not on Hex yet, and its API can change. To use a checkout of it, run `npm ci` and
+> `npm run build` there, and install it with `mix igniter.install gizzard@path:../gizzard`.
 
 ## Install
 
@@ -106,6 +107,8 @@ and 4749 must be free, and for the example 4760 and 5176. Run these inside `deve
 `GIZZARD_LIVE_VIEW=main devenv shell -- mix test.all` runs everything against LiveView's `main` branch, with
 dependencies and builds of its own under `tmp/live_view_main/`. A failed property test of
 `test/browser/probe.spec.ts` prints its seed: set `GIZZARD_SEED` to it to run the same sequence again.
+
+`RELEASING.md` has the steps of a release. Nothing has been published.
 
 The design is in `docs/design/core.md`, and the notes of each phase beside it say what differs from it and what no
 test covers.
