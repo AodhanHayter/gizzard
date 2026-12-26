@@ -1,0 +1,265 @@
+defmodule Gizzard.InstallApp do
+  @moduledoc false
+  # A generated Phoenix application, for the tests that install Gizzard into one (`mix test.install`). It is made under
+  # the system's temporary directory: inside this repository, Node would find a package that the application lacks in
+  # the repository's `node_modules`, and the test would pass where an application fails.
+
+  import ExUnit.Assertions, only: [flunk: 1]
+
+  @repository Path.expand("../..", __DIR__)
+  @archives Path.join(@repository, "tmp/mix_archives")
+  @browser Path.join(@repository, "test/install/browser.mjs")
+
+  # What the research and the guides were checked against. A newer generator may write other files.
+  @phx_new "1.8.19"
+  @igniter_new "0.5.35"
+
+  # Unset in every command, so that this run's own settings do not reach the application.
+  @unset ~w(MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW)
+
+  @doc "Generates a new application, without its dependencies, and returns its directory."
+  def new!(name, arguments \\ []) do
+    archives!()
+
+    parent = Path.join(System.tmp_dir!(), "gizzard_#{name}_#{System.os_time(:millisecond)}")
+    File.mkdir_p!(parent)
+    # macOS links the temporary directory, and Vite compares real paths.
+    {parent, 0} = System.cmd("pwd", ["-P"], cd: parent)
+    parent = String.trim(parent)
+
+    mix!(parent, ["phx.new", "my_app", "--no-version-check", "--no-install"] ++ arguments)
+    Path.join(parent, "my_app")
+  end
+
+  defp archives! do
+    unless File.exists?(Path.join(@archives, "phx_new-#{@phx_new}")) do
+      File.mkdir_p!(@archives)
+      mix!(@archives, ["local.hex", "--force", "--if-missing"])
+      mix!(@archives, ["archive.install", "hex", "phx_new", @phx_new, "--force"])
+    end
+
+    unless File.exists?(Path.join(@archives, "igniter_new-#{@igniter_new}")) do
+      mix!(@archives, ["archive.install", "hex", "igniter_new", @igniter_new, "--force"])
+    end
+  end
+
+  @doc """
+  Puts Gizzard's package in `vendor/gizzard`, as a Hex dependency is in `deps/`: without the repository around it.
+  `npm run build` must have written `priv/static/`.
+  """
+  def vendor!(app) do
+    package = Path.join(app, "vendor/gizzard")
+    File.mkdir_p!(Path.join(package, "priv"))
+
+    for path <- ["lib", "priv/static", "mix.exs", "package.json", ".formatter.exs"] do
+      File.cp_r!(Path.join(@repository, path), Path.join(package, path))
+    end
+  end
+
+  @doc "Runs `mix` in `directory`. Fails with the output if it does, and returns the output."
+  def mix!(directory, arguments, env \\ []), do: cmd!("mix", arguments, directory, env)
+
+  @doc "Runs a program in `directory`. Fails with the output if it does, and returns the output."
+  def cmd!(program, arguments, directory, env \\ []) do
+    case System.cmd(program, arguments, cd: directory, env: env(env), stderr_to_stdout: true) do
+      {output, 0} ->
+        output
+
+      {output, status} ->
+        flunk("#{program} #{Enum.join(arguments, " ")} exited with #{status}:\n#{output}")
+    end
+  end
+
+  defp env(env) do
+    Map.to_list(
+      Map.merge(
+        Map.new(@unset, &{&1, nil}),
+        Map.new([{"MIX_ARCHIVES", @archives} | env])
+      )
+    )
+  end
+
+  def read!(app, path), do: File.read!(Path.join(app, path))
+
+  def write!(app, path, content) do
+    path = Path.join(app, path)
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, content)
+  end
+
+  @doc "Replaces `anchor`, which the file must hold exactly once."
+  def replace!(app, path, anchor, replacement) do
+    content = read!(app, path)
+
+    case String.split(content, anchor) do
+      [before, rest] -> write!(app, path, before <> replacement <> rest)
+      parts -> flunk("#{path} holds #{inspect(anchor)} #{length(parts) - 1} times:\n#{content}")
+    end
+  end
+
+  @doc "Every file of the application that its owner would commit, with its content."
+  def snapshot(app) do
+    ignored = ["_build", "deps", "node_modules", "priv/static", "priv/ssr", ".git"]
+
+    for path <- Path.wildcard(Path.join(app, "**"), match_dot: true),
+        File.regular?(path),
+        relative = Path.relative_to(path, app),
+        not Enum.any?(ignored, &String.contains?("/#{relative}/", "/#{&1}/")),
+        into: %{},
+        do: {relative, File.read!(path)}
+  end
+
+  @doc """
+  Starts a server and waits until each of `ports` answers. Returns what `stop!/1` takes. It is also stopped when the
+  test ends, however it ends.
+  """
+  def serve!(program, arguments, directory, ports, env \\ []) do
+    Enum.each(ports, &free!/1)
+
+    server =
+      Port.open({:spawn_executable, program}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: arguments,
+        cd: directory,
+        env: Enum.map(env(env), &port_env/1)
+      ])
+
+    {:os_pid, os_pid} = Port.info(server, :os_pid)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      System.cmd("kill", [to_string(os_pid)], stderr_to_stdout: true)
+    end)
+
+    listening!(server, ports, 600)
+    %{port: server, os_pid: os_pid, ports: ports}
+  end
+
+  defp port_env({name, nil}), do: {String.to_charlist(name), false}
+  defp port_env({name, value}), do: {String.to_charlist(name), String.to_charlist(value)}
+
+  def stop!(%{port: server, os_pid: os_pid, ports: ports}) do
+    System.cmd("kill", [to_string(os_pid)])
+
+    receive do
+      {^server, {:exit_status, _}} -> :ok
+    after
+      30_000 -> flunk("the server did not stop")
+    end
+
+    Enum.each(ports, &free!(&1, 100))
+    output(server)
+  end
+
+  @doc "What a server has printed so far."
+  def output(%{port: server}), do: output(server)
+
+  def output(server) do
+    server
+    |> drain()
+    |> String.split("\n")
+    # There is no database, which no test here needs. The repository says so without end.
+    |> Enum.reject(&(&1 =~ "Postgrex.Protocol"))
+    |> Enum.join("\n")
+  end
+
+  defp drain(server) do
+    receive do
+      {^server, {:data, data}} -> data <> drain(server)
+    after
+      0 -> ""
+    end
+  end
+
+  # Vite listens on whichever address `localhost` is first, which on macOS is `::1` alone.
+  defp open?(port) do
+    Enum.any?([{{127, 0, 0, 1}, []}, {{0, 0, 0, 0, 0, 0, 0, 1}, [:inet6]}], fn {address, options} ->
+      case :gen_tcp.connect(address, port, options, 200) do
+        {:ok, socket} ->
+          :gen_tcp.close(socket)
+          true
+
+        {:error, _} ->
+          false
+      end
+    end)
+  end
+
+  defp free!(port, tries \\ 0) do
+    cond do
+      not open?(port) ->
+        :ok
+
+      tries == 0 ->
+        flunk("port #{port} is in use. `mix test.install` needs ports 4000, 4750 and 5173.")
+
+      true ->
+        Process.sleep(100)
+        free!(port, tries - 1)
+    end
+  end
+
+  defp listening!(_server, [], _tries), do: :ok
+
+  defp listening!(server, [port | rest] = ports, tries) do
+    if open?(port) do
+      listening!(server, rest, tries)
+    else
+      receive do
+        {^server, {:exit_status, status}} ->
+          flunk("the server exited with #{status}:\n#{output(server)}")
+      after
+        100 ->
+          if tries == 0, do: flunk("nothing listens on #{port}:\n#{output(server)}")
+          listening!(server, ports, tries - 1)
+      end
+    end
+  end
+
+  @doc "Opens `url` in Chromium with `test/install/browser.mjs`. `spec` is described there."
+  def browser!(url, spec), do: cmd!("node", [@browser, url, JSON.encode!(spec)], @repository)
+
+  @doc "Starts the development server, opens `path` in a browser, stops the server and returns what it printed."
+  def dev!(app, path, spec) do
+    server = serve!(System.find_executable("mix"), ["phx.server"], app, [4000, 5173])
+    browser!("http://localhost:4000#{path}", spec)
+    stop!(server)
+  end
+
+  @doc """
+  Builds a release as a Dockerfile would, in that order, starts it on port 4750 and opens `path` in a browser. Returns
+  what the release printed.
+  """
+  def release!(app, path, spec) do
+    build = [{"MIX_ENV", "prod"}]
+    mix!(app, ["deps.get", "--only", "prod"], build)
+    mix!(app, ["compile", "--warnings-as-errors"], build)
+
+    # Not `mix assets.deploy`: it runs `config/runtime.exs`, which `phoenix_vite` makes read the manifest that this
+    # builds. A Dockerfile has not copied that file yet.
+    cmd!("npm", ["exec", "--", "vite", "build"], Path.join(app, "assets"), [
+      {"MIX_BUILD_PATH", Path.join(app, "_build/prod")}
+    ])
+
+    mix!(app, ["release", "--overwrite"], build)
+
+    env = [
+      {"PHX_SERVER", "true"},
+      {"PHX_HOST", "localhost"},
+      {"PORT", "4750"},
+      {"DATABASE_URL", "ecto://postgres:postgres@localhost/my_app"},
+      {"SECRET_KEY_BASE", String.duplicate("s", 64)},
+      {"RELEASE_DISTRIBUTION", "none"}
+    ]
+
+    bin = Path.join(app, "_build/prod/rel/my_app/bin/my_app")
+    server = serve!(bin, ["start"], app, [4750], env)
+    # The pages name the origin that a TLS proxy would serve.
+    browser!("http://localhost:4750#{path}", Map.put(spec, :proxy, "https://localhost"))
+    stop!(server)
+  end
+
+  @doc "Type-checks the application's assets."
+  def tsc!(app), do: cmd!("npm", ["exec", "--", "tsc", "-p", "."], Path.join(app, "assets"))
+end

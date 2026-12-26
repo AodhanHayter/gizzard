@@ -38,7 +38,14 @@ defmodule Gizzard.MixProject do
   end
 
   def cli do
-    [preferred_envs: ["test.all": :test, "test.browser": :test, "test.server": :test]]
+    [
+      preferred_envs: [
+        "test.all": :test,
+        "test.browser": :test,
+        "test.install": :test,
+        "test.server": :test
+      ]
+    ]
   end
 
   def application do
@@ -83,6 +90,14 @@ defmodule Gizzard.MixProject do
         ["deps.get", "cmd npm ci", "cmd npm run build", "cmd npm run build:test-app", "test"] ++
           browser,
       "test.browser": ["cmd npm ci" | browser],
+      # Gizzard installed into generated applications: minutes, and the network.
+      "test.install": [
+        "deps.get",
+        "cmd npm ci",
+        "cmd npm run build",
+        "cmd npx playwright install chromium",
+        "test --only install"
+      ],
       "test.server": ["run test/support/server.exs"]
     ]
   end
