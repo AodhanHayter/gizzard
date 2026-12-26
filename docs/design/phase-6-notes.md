@@ -3,8 +3,8 @@
 Phase 6 built forms and uploads: `{:form, shape}` props, `createForm`, `:upload` props and `createUpload`, for
 Ecto changesets, plain maps and AshPhoenix forms.
 
-`devenv shell -- mix test.all` passed with 381 Elixir tests and, in each of Chromium, Firefox and WebKit, the
-browser suite, lint and format. `GIZZARD_LIVE_VIEW=main` passed against LiveView's `main` at `a2024fb5`
+After the review fixes, `devenv shell -- mix test.all` passed with 395 Elixir tests, 324 browser tests in each of
+Chromium, Firefox and WebKit, lint and format. `GIZZARD_LIVE_VIEW=main` passed against LiveView's `main` at `a2024fb5`
 (`1.3.0-dev`).
 
 ## The spikes
@@ -51,10 +51,10 @@ Two decisions follow from the spikes:
 | 7.5 | The companion form is a plain `<form id="gz:<id>:_form">`, not `<.form for={@form}>` | An island with uploads alone has no form, and `<id>-form` can be another island's id (phase 4, finding 8) |
 | 7.5 | The runtime writes values into the controls; `value` and `checked` are attributes only while the server renders | A controlled `value` attribute erases a number input's "1e", cannot select a multi-select's options, and would overwrite text typed before hydration |
 | 7.5 | Debounce is 300 ms for every control but a checkbox or radio, which send at once | A click that waits 300 ms feels broken; a select waits, because `input()` cannot tell it from a text input |
-| 7.5 | Besides the focused control and an unanswered change, a draft is kept until a change that holds it has been sent | Between a keystroke and the debounced send, a control that is not focused (a select set by code, text typed before the join) was overwritten by an older reply |
-| 7.5 | After a submit's reply, every draft is replaced, the focused control's too, except what was edited since | "The server's new form replaces the draft". LiveView focuses the control again after the reply |
+| 6.2, 7.5 | Each form and row has a `key`, and drafts and rows are kept by it: see "The draft rule" | DOM ids say only where a field is, and another record's form or row has the same ones |
+| 6.2 | `form.data` is looked into for two things, and no value of it is sent or printed: which struct it is, for the `key`, and whether a relationship of an AshPhoenix form is `%Ash.NotLoaded{}` | Two records of different schemas can have one id. An unloaded relationship showed an empty list, whose submit could delete every record |
 | 7.5 | A submit button is disabled and the text controls are read-only while a submit is unanswered | LiveView skips ignored elements when it locks a form, and with uploads it reads the form only after them |
-| 7.5 | A write-only draft is kept until a submit is answered with a valid form | The server has no value to replace it with |
+| 6.2 | A write-only field has `held`: whether the form's params still have a value for it | The server has no value to replace the draft with, so it says when there is none any more |
 | 7.5 | `dirty()` compares with the values first shown, or those after the last valid submit; `reset()` drops the drafts | The server owns the values; to empty a form it assigns a new one |
 | 7.5 | List operations queue and go one at a time, as hidden inputs that stay until the reply | Each is computed from the rows the last one left, and a submit or a recovery meanwhile asks for the same |
 
@@ -71,8 +71,8 @@ and `GZ112` and `GZ418` are new.
   param (Ecto) or `_touched` (AshPhoenix).
 - **7.5, external controls.** They can be outside the island too, in a `<Portal>`.
 - **6.2, Ash.** An unloaded relationship cannot be detected through `Phoenix.HTML.FormData`: AshPhoenix gives no
-  nested forms and `nil` as the value, so the list is empty. Ecto raises with the preload to add. What raises for
-  Ash is a nested form that the source has not configured, and a relationship declared as a control.
+  nested forms and `nil` as the value, so the list is empty. Ecto raises with the preload to add. So Gizzard looks
+  for `%Ash.NotLoaded{}` in `form.data`, and raises too. See "Review fixes", finding 7.
 - **6.2.** `AshPhoenix` accepts `[""]` for an array and drops it, so an empty multi-select can be sent.
 - **9.6.** `LiveViewTest` sees the companion form without the controls, so a test sends params with
   `render_change(view, event, params)`.
@@ -107,6 +107,15 @@ callback (`forms.spec.ts`, "a form works without a warning in development").
 | LiveView finds external controls by `form=` for changes, `_unused_` and recovery | `spike-forms.spec.ts` |
 | LiveView skips `phx-update="ignore"` when it disables a submitted form, so the runtime does it | `spike-forms.spec.ts`, "a submit marks the form"; `forms.spec.ts`, "the submit button is disabled" |
 | `data-phx-ref-loading` on the form, which numbers each push. It is private | `forms.spec.ts`, "a server value replaces the control's" and "a control in a dialog", both red when no push is seen |
+| LiveView makes a `new FormData(form)` each time it sends the form, so the browser's `formdata` event says what a push carried | The same two, and `form-drafts.spec.ts`, "a submit that an upload blocks" |
+| Its debounce also makes one, in a `submit` listener on the form itself, before LiveView's own listener on the window. That one is ignored | `form-drafts.spec.ts`, "a submit that an upload blocks" |
+| `phx-submit-loading` is taken away without a send when an upload blocks a submit, and by the patch after a crash | `form-drafts.spec.ts`, "a submit that an upload blocks" and the two about crashes |
+| `disconnected()` of a hook runs before the rejoin is applied, also when the LiveView crashes | `form-drafts.spec.ts`, "a change that crashes the LiveView, and its recovery too" |
+| LiveView recovers a form with what was clicked while the page was away, before `reconnected()` | `form-drafts.spec.ts`, "a row that is added while the page is away" |
+| `uploadTo` takes the companion form as its target | `form-places.spec.ts`, the upload tests |
+| `Plug.CSRFProtection` keeps the endpoint's secret in the process dictionary, under `:plug_csrf_token_per_host`. It is private. Without it, a secret of the VM's is used | `form_test.exs`, "takes the endpoint's secret" |
+| `__schema__(:primary_key)` of an Ash resource names its primary key, as an Ecto schema's does | `form_test.exs`, the hidden inputs of an AshPhoenix form's rows |
+| `form_keys` of an `AshPhoenix.Form` holds `:managed_relationship`, and `:data` only where existing records are shown | `form_test.exs`, "a relationship that was not loaded raises" and the two after it |
 | `phx-change-loading` and `phx-submit-loading` on the form while a push is unanswered (documented) | `forms.spec.ts`, "a late reply" |
 | LiveView sends the change that an `input` event from a hidden control starts, synchronously | `forms.spec.ts`, the list tests |
 | LiveView focuses the control again after a submit's reply | `forms.spec.ts`, "Enter submits" |
@@ -125,24 +134,113 @@ where a test reads JSON that its own page wrote: `test/browser/forms.spec.ts`, `
 
 ## Not covered by a test
 
-- A form or an upload inside a LiveComponent: `phx-target` on the companion form, and `add` with `uploadTo`.
-- A list inside a row of a list, in Elixir or in a browser. The code is the same walk and the same client.
 - A nested form of a union in a browser. `form_test.exs` covers its encoding.
 - A custom `Gizzard.Type` as a form field. Its TypeScript type, if an object, would be read as a nested form by
   `FieldPath`.
 - `datetime-local` and `time` controls, and `dirty()` after an invalid submit.
-- Two islands with forms on one page.
+- A group of checkboxes for one list field, of which some are disabled. The radio group's test covers the same code.
+- A change that is unanswered when the server assigns another record's form. The server then validates it against the
+  new record, as in any LiveView, and sends the text back as that record's params.
+- What is typed after a new row or a new record is saved, before its answer: it is dropped, as the rule says.
+- A composite primary key, and two nodes that agree on a `key`. The key is tested between processes with one secret.
 - External uploaders, writers and their errors; `too_many_files` for an auto upload.
 - A Solid `<Portal>` that closes while its debounced change waits.
 - Input composition (IME), Safari itself and mobile browsers. The WebKit run uses Playwright's build.
 - The cost of the body observer on a large page. It runs once per mutation batch and reads only the form's
   controls.
 
+## Review fixes
+
+An independent review of the branch found 11 defects. All of them reproduced in the test application, against an Ecto
+changeset and an AshPhoenix form, before any was fixed. The browser tests run in all three engines.
+
+### The draft rule
+
+A draft is what the user typed and the server has not replaced. **It belongs to the field of one record, not to a
+place on the page.** The server gives each form and row a `key`: a digest of its struct and primary key, of what it is
+nested in, and of the endpoint's secret. Without a primary key, its place stands in for one: the form's `id`, or the
+row's persistent id.
+
+| What happens | What becomes of the drafts |
+|---|---|
+| The server assigns another record's form | All are dropped, in the focused control and in write-only fields too |
+| A row keeps its place or persistent id, and its primary key changes | They stay with the record: they go where its row is now, or are dropped if it has none. The row's elements and the focus go with it |
+| A record or a row is saved for the first time | It gets another key, so what was not sent yet is dropped |
+| The server sends a form while nothing is unanswered | The form replaces them. Kept are: what was not sent, the focused control's, and a write-only value while the form's params have it (`held`) |
+| A change is answered without a form | Kept. The server has said nothing about them |
+| A submit is answered | As above, but the focused control's is replaced too. This also holds when the handler assigned no form, because a fresh form that is equal to the last one looks the same |
+| A submit is refused with a form | The form has what was typed, and `held` keeps the write-only values |
+| An upload blocks a submit | Kept. LiveView never sent it |
+| The LiveView crashes, or the connection is lost | Kept, and all count as not sent, because the process that had them is gone. LiveView's recovery sends them again |
+| `reset()` | All are dropped, sent or not |
+
+Each row has a test in `form-drafts.spec.ts` or `forms.spec.ts`, but for the first save, whose key is tested in
+`form_test.exs`.
+
+**The digest takes a secret** because a digest of a small integer tells it to whoever tries them all. The secret must
+be the same for the server render, the join and a rejoin to another machine, or typed text would be lost there.
+
+**When recovery meets another record.** If a rejoin shows another record, LiveView's own recovery has already sent the
+controls' text to it, as for any form. Write-only values are then dropped, but the other text comes back as the new
+record's params.
+
+### The findings
+
+| Finding | The fix | The test |
+|---|---|---|
+| 1. A disabled checkbox, radio group or multi-select was overwritten | A disabled control gets no hidden "nothing", and the hidden inputs follow `disabled`. In a group that is disabled in part, the fixed choice is sent in place of "nothing" | `form-controls.spec.ts`, "a disabled control is left as it is" and "the choice that is disabled in a radio group" |
+| 2. A password reached another record | The rule above | `form-drafts.spec.ts`, "a server that puts another record in the form" and "a rejoin keeps a write-only value" |
+| 3. A submit that no handler got counted as a success | A submit counts as answered only if LiveView sent it and the connection held | "a submit that an upload blocks", "a submit that crashes", "a change that crashes" and "a submit that is refused" |
+| 4. One row's text was saved to another row's record | The rule above. `<For>` also keeps a row's elements by record | "what was typed in a row stays with its record" and "a write-only value typed in a row" |
+| 5. The record's own primary key was sent | The root form has the structural hidden fields alone. The two tests that asserted the leak now refuse it | `form_test.exs`, "has the hidden inputs that the source needs" and "sends the declared fields, nested forms" |
+| 6. Quick list operations moved the wrong row | `move` finds the row by record when it is called, and moves it past as many rows as it was moved past on the page, less those that are gone. A place outside the list does nothing | "two quick clicks", "a quick move after a removal" and "a move to a place outside the list" |
+| 7. An unloaded Ash relationship could delete records | The encoder raises the "not loaded" error, which names the relationship, also when the argument has another name | `form_test.exs`, "a relationship that was not loaded raises", which also runs the destructive submit, and the two after it |
+| 8. Text that is no number could not be cleared | It stays only while the server's value is empty too and the user's text was not dropped | `form-controls.spec.ts`, "text that is no number" |
+| 9. A row added before the first join got stuck | Operations wait for the join | "a row that is added before the join" |
+| 10. A server-rendered multi-select showed nothing chosen | It gets the list | `form-controls.spec.ts`, "a server-rendered multi-select" |
+| 11. `GZ417` did not cover forms | It does | `slots.spec.ts`, "an island with a form that is itself a row" |
+| The lead's gap: nothing asserted that an application's own hidden field stays on the server | None was needed for a map. For Ecto and AshPhoenix it was sent, and is not any more | `form_test.exs`, "an application's own hidden fields are not sent" for each source; `form_secrets_test.exs`; `form-places.spec.ts`; the "SECRET" checks of `forms.spec.ts` |
+
+Finding 6 differs from what the review suggests. To resolve both places to rows would still put a row that is moved up
+twice back where it was, because the second click names the row that it has already passed.
+
+What finding 7 does not raise for: a nested form that only adds (`type: :create`), which AshPhoenix gives no `:data`,
+and a new record. An Ecto association that is not preloaded raised already, single or many, and so does AshPhoenix for
+an embedded attribute that was not selected. **It raises without need** when a `relationship_fetcher` of the
+application's own read the records and found none: load the relationship then.
+
+### What the added pages found
+
+- **A form and an upload in a LiveComponent, and three islands with forms on one page** (`form-places.spec.ts`): one
+  defect. `createUpload().add` of an island in a LiveView gave the files to nobody when a component in that LiveView
+  had an upload of the same name, and LiveView logged "duplicate live file inputs". It now names the island's own form.
+- **A list inside a row of a list** (`forms.spec.ts`): no defect.
+- **A form of plain params** (`form_secrets_test.exs`): one defect. A row whose params lacked a declared field raised
+  `BadMapError` when the page rendered. The field is now empty.
+
+### Failures planted in the fixes
+
+| Plant | What failed |
+|---|---|
+| The filter of the hidden fields is removed (the lead's plant) | The secrets tests of the three sources, "an application's own hidden fields", and six browser tests, each because `SECRET-hidden` was found |
+| The mutation observer does not watch `disabled` | The two tests of disabled controls |
+| `GZ417` does not look for a form | "an island with a form that is itself a row" |
+| A lost connection leaves the drafts as sent | "a change that crashes the LiveView, and its recovery too": `a@b.c` in place of what was typed |
+
+### Found, and not changed
+
+- **A field that was not selected or that is forbidden is empty in an AshPhoenix form**, as in `<.input>`: AshPhoenix
+  gives `nil` for `%Ash.NotLoaded{}`, and Gizzard sends a forbidden field as empty. A submit then writes the empty
+  value, if the action accepts it. The brief allows a look at relationships alone.
+- **A `mount` that makes up the id of a new record** gives it another one at each mount, so text that was typed before
+  the join is dropped. Make the id when the record is saved.
+
 ## Open risks for phase 7
 
 - **The installer** must add `config :gizzard, :translate_error`, pointing at `CoreComponents.translate_error/1`.
 - **The usage rules** should say: spread `input()` on every control; no `phx-disable-with` in an island; load what
-  the shape names (AshPhoenix is silent); a `has_many` needs a position to keep an order; keep error text from
+  the shape names; give an embedded resource a public primary key; a `has_many` needs a position to keep an order; answer a
+  submit by assigning a form; keep error text from
   moving the button under a click (a reply that removes a line between press and release loses the click, in any
   LiveView page).
 - **The generator** could write a form island from an Ecto schema or an Ash action.

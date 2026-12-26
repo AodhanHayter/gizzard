@@ -436,8 +436,8 @@ their DOM nodes while the component hides, shows or moves the slot's place.
 
 ## Put islands in a native stream
 
-The slots and streams of an island are rendered beside it, not inside. So when an island with a slot or a stream is
-a row of a native stream, put one element around it, and give that element the row's DOM id:
+The slots and streams of an island, and the `<form>` of one with a form or an upload, are rendered beside it, not
+inside. So when such an island is a row of a native stream, put one element around it, and give that element the row's DOM id:
 
 ```heex
 <div id="orders" phx-update="stream">
@@ -473,9 +473,19 @@ end
 ```
 
 The shape names every field that leaves the server: a scalar or a list of scalars for a control,
-`%{field: type}` for a nested form and `{:list, %{field: type}}` for a list of them. Nothing else of the form's
-data is sent, also not through a hidden input. An island has one `:form` attribute, and both kinds of attribute
-are `required: true`.
+`%{field: type}` for a nested form and `{:list, %{field: type}}` for a list of them. Beside the values of those
+fields and their errors, the island gets what it needs to send the form back:
+
+- the hidden fields that Phoenix, Ecto and AshPhoenix keep a form's structure in: `_persistent_id`, `_form_type`,
+  `_touched`, `_index` and `_union_type`
+- the primary key of each nested form and row, in a hidden input, so that the server finds the record again. **The
+  primary key of the form's own record is not sent**, as `<.form>` does not send it
+- for each form and row, a digest that changes when it is for another record. It is made with your endpoint's
+  secret, so it does not tell the key
+- for each write-only field, whether the server's form still has a value for it
+
+Nothing else of the form's data is sent, and no hidden field that your application adds to the form. An island has
+one `:form` attribute, and both kinds of attribute are `required: true`.
 
 The call passes `phx-change` and `phx-submit`, as for `<.form>`, and `phx-target` in a LiveComponent. The
 component reads the fields from `createForm`:
@@ -701,8 +711,14 @@ defmodule MyAppWeb.RsvpLive do
 end
 ```
 
-**Load the relationships that the shape names.** AshPhoenix gives no nested forms for one that was not loaded,
-and the island shows an empty list, as `<.inputs_for>` does.
+**Load the relationships that the shape names.** AshPhoenix gives no nested forms for one that was not loaded.
+`<.inputs_for>` then shows an empty list, and a submit through `manage_relationship(type: :direct_control)` deletes
+every record that the list did not show. Gizzard raises `Gizzard.EncodeError`, which names the relationship to load.
+
+**Give an embedded resource a public primary key** (`uuid_primary_key :id, public?: true`) when it has attributes
+that the shape does not name, or a write-only field. `Guest` above has none, which is enough for its one field.
+Without a key, AshPhoenix builds each row again from what was submitted, so an attribute that was not in the form
+becomes `nil`, and what the user is typing in a row stays with the row's place when the server puts another row there.
 
 ### What a form does
 
@@ -711,12 +727,23 @@ and the island shows an empty list, as `<.inputs_for>` does.
   {MyAppWeb.CoreComponents, :translate_error}`, and without it only interpolated.
 - **A value from the server replaces what the user typed, except in the focused control and while a newer
   change is unanswered.** So a slow reply never overwrites typing, and invalid text stays. After a submit the
-  server's form replaces every value. To empty or reset a form, assign a new one.
-- **Adding, removing and moving rows each take a round trip.** The server owns the rows, as with `inputs_for`.
+  server's form replaces every value. To empty or reset a form, assign a new one. A submit that an upload blocks, or
+  that crashes the LiveView, replaces nothing.
+- **What the user typed belongs to the record it was typed for**, which its struct and primary key tell. When you
+  assign the form of another record, such as after a `patch`, nothing that was typed for the first one is shown or
+  submitted for it. A row keeps its text and its place in the page when another row appears in front of it. A new
+  record becomes another one when it gets its key, so text that was not sent by then is dropped.
+- **A form of plain params has no record to tell.** When it becomes one for something else, give it another id:
+  `to_form(params, as: "search", id: "search-#{id}")`.
+- **Adding, removing and moving rows each take a round trip.** The server owns the rows, as with `inputs_for`. Clicks
+  that come before the answer are done one after another, each on the row that was clicked.
 - **`submit()` has no reply.** It is a native submit button, disabled while the submit is unanswered, when the
   text controls are read-only too. Your handler answers by assigning a form.
 - **A write-only field is submitted and never sent back**, so the server cannot fill it in. The control keeps
-  what the user typed until a submit succeeds.
+  what the user typed while your form still has it in its params. So it is kept when a submit is refused, and it is
+  emptied when you assign a new form after one that succeeded.
+- **A disabled control sends nothing and is left as it is**, as in any form. In a group of radios or checkboxes where
+  only some are disabled, a disabled one that is chosen stays chosen until the user chooses another radio.
 - **The params are untrusted input**, as with any LiveView form: cast them with a changeset or an Ash action,
   and check that this user may do it.
 - The browser's own validation applies: an empty `required` control or a malformed `type="email"` blocks a
