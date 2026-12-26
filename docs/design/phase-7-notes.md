@@ -6,7 +6,8 @@ licence is MIT.
 
 This file records the baseline and its surprises, the container check, the defects found in the library, where the
 code differs from [core.md](core.md), what the installer cannot do, what no test covers, what is left before a first
-release and what of phase 8 is unbuilt.
+release and what of phase 8 is unbuilt. An independent review before the merge found 18 defects. The last section,
+[Review fixes](#review-fixes), has each of them, and which application shapes the installer takes.
 
 ## The baseline, by hand
 
@@ -56,14 +57,16 @@ page in Chromium in development and from a `mix release`.
 ## The installer
 
 `mix gizzard.install` is [`Gizzard.Setup.Installer`](../../lib/gizzard/setup/installer.ex).
-[`test/install/installer_test.exs`](../../test/install/installer_test.exs) runs it with no prompts on three generated
-applications: a fresh one, one with an `app.js` of its own, and one with an asset build of its own.
+[`test/install/installer_test.exs`](../../test/install/installer_test.exs) runs it with no prompts on four generated
+applications: a fresh one, one with an `app.js` of its own, one with an asset build of its own, and one with a Vite
+setup of its own. [`test/gizzard/installer_shapes_test.exs`](../../test/gizzard/installer_shapes_test.exs) runs it in
+memory on many more, in the normal `mix test`.
 
 | What it met | What it does |
 |---|---|
 | The `igniter_new` archive adds Igniter for one command and removes it again. The application was then left with Gizzard modules compiled against it, and **did not compile** | The installer's modules compile with or without Igniter. Running it again takes the same `mix igniter.install` command |
 | A module body expands the macros of both branches of an `if`, so `use Igniter.Mix.Task` failed where Igniter was absent | Two whole modules, and `__mix_recompile__?/0` |
-| `phoenix_vite.install` cannot run twice, and replaces the asset build | It runs only where there is no Vite configuration, `assets/package.json` or `assets/build.js`. With one of the last two and no Vite, the installer stops and changes nothing (`GZ703`) |
+| `phoenix_vite.install` cannot run twice, and replaces the asset build | It runs only for the build that `mix phx.new` writes, which [`Gizzard.Setup.Build`](../../lib/gizzard/setup/build.ex) recognises by its configuration, watchers and aliases. For another build without Vite in `assets/`, the installer stops and writes nothing (`GZ703`) |
 | `phoenix_vite` replaces the root layout's tags only where they are as `mix phx.new` wrote them, and says nothing otherwise | The installer reads the layout afterwards and prints the tags to write (`GZ702`) |
 
 What it cannot do, and prints instead: any line of `app.js`, the Vite configuration or `app.css` whose anchor is not
@@ -84,7 +87,10 @@ On macOS (Apple M4 Max), Elixir 1.20.5, OTP 28, Node 24.22.3, on 2026-12-25:
 | `GIZZARD_LIVE_VIEW=main mix test.all` | The same counts, against LiveView `1.3.0-dev` at `a2024fb5`. The example application stays on LiveView 1.2 |
 | `mix test.install` | 18 tests, about 11 minutes |
 
-`mix test` excludes the install tests. `mix test.install` needs the network and ports 4000, 4750 and 5173.
+After the [review fixes](#review-fixes), on the same machine and against LiveView 1.2 only: `mix test.all` with 577
+Elixir tests and the same browser and example counts, and `mix test.install` with 19 tests in 13 minutes.
+
+`mix test` excludes the install tests. `mix test.install` needs the network and ports 4000, 4750, 5173 and 5200.
 
 ## What no test covers
 
@@ -92,14 +98,12 @@ On macOS (Apple M4 Max), Elixir 1.20.5, OTP 28, Node 24.22.3, on 2026-12-25:
   version resolution from Hex, and what `mix igniter.install gizzard` does there, were not run.
 - **A generated application with a database.** No Postgres ran. The application's own tests were run in a
   `--no-ecto` application only.
-- **Other shapes of application:** `--no-tailwind`, `--no-esbuild`, umbrellas, an app that already had
-  `phoenix_vite` before Gizzard, an `app.ts`, a Vite configuration under another name, a policy that was already
-  there, and Bun.
-- **Installer paths:** no router (`GZ704`), `phoenix_vite` missing (`GZ703`), a missing `:browser` pipeline or
-  `html_helpers/0`, an existing `HelloLive` or `Islands` module, and a `package.json` or `tsconfig.json` that is
-  left alone in a generated application. The JSON and text merges have unit tests in `test/gizzard/setup_test.exs`.
+- **Other shapes of application:** the list is in [Review fixes](#which-shapes-the-installer-takes).
+- **Installer paths:** `phoenix_vite` missing (`GZ703`), a missing `html_helpers/0`, an existing `HelloLive` or
+  `Islands` module, and a `package.json` or `tsconfig.json` that is left alone in a generated application. The JSON
+  and text merges have unit tests in `test/gizzard/setup_test.exs`.
 - **Doctor checks that nothing breaks on purpose:** old Elixir, LiveView or Node (`GZ801`, `GZ802`, `GZ804`), a
-  copied npm package (`GZ805`'s copy case), `--format` with a wrong value, and the doctor against a Node adapter that
+  copied npm package (`GZ805`'s copy case), the `skip` for an island that fails on sample values, `--format` with a wrong value, and the doctor against a Node adapter that
   crashes. It does not check `translate_error`, or that `_sort` and `_drop` names match `cast_assoc/3`.
 - **`GZ701`,** the message of `gizzard()` without its argument.
 - **The generator** with `map:` types in a generated application, and in an application with two islands modules.
@@ -116,6 +120,10 @@ On macOS (Apple M4 Max), Elixir 1.20.5, OTP 28, Node 24.22.3, on 2026-12-25:
 - **Versions to support:** Elixir 1.20, LiveView 1.2, Phoenix 1.8 (the installer was run with `phx_new` 1.8.19 only),
   Solid 2.0.6, Node 24. Decide whether to support older ones, and what to do when LiveView 1.3 is released.
 - **Unverified:** real Safari, mobile browsers, x86_64, Windows.
+- **Requirements that force upgrades:** `igniter ~> 0.9`, `ash ~> 3.42` and `ecto ~> 3.15` are stricter than the code
+  needs. Decide on them with [the oldest versions that work](#the-oldest-versions-that-work).
+- **Absolute paths** of the author's machine are left in `core.md`, in `arena/task.md` and in four files under
+  `docs/research/experiments/`. None is in the package.
 - **Upstream, to report:** Igniter 0.9.0's `get_deps!` raises before its own repair of an `only:` conflict;
   `phoenix_vite` 0.6.1's `runtime.exs` line makes `mix assets.deploy` fail on a clean checkout, and its layout makes
   tests fail until the assets are built. Nothing was reported.
@@ -167,6 +175,95 @@ Each was fixed test first, and each failed an installation into a real applicati
 | 9.1 | `phoenix_vite.install` runs only for `mix phx.new`'s asset build. `--bun` is not offered. The one flag is `--ssr` | It cannot run twice, and replaces a build |
 | 9.2 | A third status, `skip`, for a check that could not be made. It does not fail the command | With no Vite server, rendering through it proves nothing either way |
 | 9.2 | Vite writing the client manifest is not checked apart: `gizzard(solid)` sets it | One check for one fix |
-| 9.3 | The doctor's codes are `GZ801` to `GZ824`, and reuse `GZ101` and `GZ201`. `--format json` is one line, the last of standard output | Mix prints before it when it compiles a dependency |
+| 9.3 | The doctor's codes are `GZ801` to `GZ825`, and reuse `GZ101` and `GZ201`. `--format json` is one line, the last of standard output | Mix prints before it when it compiles a dependency |
 | 9.5 | Code goes into the committed documents with `mix guides`, and a test fails when one is stale. `mix docs` builds from them | The documents read the same on a code host and in ExDoc |
 | Brief, unit 4 | The generator takes scalars, `list:`, `map:` and `nullable:`. Streams, forms, uploads, events and pushes are written by hand. It uses no Igniter | The `igniter_new` archive removes Igniter after installing |
+
+## Review fixes
+
+An independent review of the finished phase found 3 blockers, 6 major and 9 minor defects. Every fix serves one rule:
+**the installer and the doctor never lie.** The installer changes a file completely, or adds nothing to it and prints
+the lines. It stops where something of the application's own would be lost. The doctor says `ok` for what it read or
+ran, `skip` with the reason where the text does not decide, and `FAIL` only where it is sure.
+
+Each defect was run on the code before the fix, with the tests below, and all 18 reproduced. "Shapes" is
+[`installer_shapes_test.exs`](../../test/gizzard/installer_shapes_test.exs), "doctor shapes" is
+[`doctor_shapes_test.exs`](../../test/gizzard/doctor_shapes_test.exs) and "project" is
+[`mix_project_test.exs`](../../test/gizzard/mix_project_test.exs), which runs the real tasks.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | An import over several lines got the new imports between its braces | Whole statements are read, and the lines go after the last one, or are printed | Shapes: "whose imports go after an import of several lines (1)" |
+| 2 | An application from Phoenix 1.7 lost its scripts, and nobody said so | Any layout that does not load Vite's files after the move is named, with the tags to write. The doctor reads the layout the same way (`GZ814`) | Shapes: "that Phoenix 1.7 generated". Doctor shapes: "GZ814" |
+| 3 | A custom asset build was replaced | `Gizzard.Setup.Build` compares each argument, watcher and alias with what the generator writes, and the installer stops with `GZ703` and names the first difference | Shapes: "builds its assets its own way is refused (3)" |
+| 4 | A router without `:browser` no longer compiled | The page has no route then, and the line is printed | Shapes: "without a :browser pipeline (4)" |
+| 5 | "Gizzard is installed" without its npm packages, and Vite raised in silence | `npm install` is queued when `package.json` changed or the package is missing, and for another package manager it is printed. A raised major version is said | Shapes: the three tests with "(5)" |
+| 6 | `--ssr` wrote port 5173 whatever Vite's port was | The port of the configuration is used. Where the text does not give it, the line is printed | Shapes: the three tests with "(6)" |
+| 7 | A missing variable in `runtime.exs` was "does not compile" | `GZ825`, a `skip`, or a `FAIL` where the file itself is wrong. The compiled code is still checked | Project: "tells a config/runtime.exs that raises". Doctor shapes: "GZ825" |
+| 8 | Production with the plug and no adapter passed | `GZ817` fails | Doctor shapes: "in production without an adapter fails GZ817 (8)". `test/install/doctor_test.exs` |
+| 9 | Working setups failed `GZ809`, `GZ810`, `GZ821` and `GZ822` | Names, `Object.assign` and other files are followed. Dockerfiles without `mix` are left out, and stages are followed. The rest is a `skip` | Doctor shapes: "on an entry file that works (9)" and "a Dockerfile (9)" |
+| 10 | `gizzard()` and `plugins` in shorthand passed as set up | The argument is needed, and only `plugins` of the exported object counts | Shapes: "with an empty `gizzard()`" and the three after it. Doctor shapes: "GZ807" |
+| 11 | `const { ready } = ...` was declared twice, and `{...options}` replaced the hooks | A name that is used at all is taken, and options with a spread are not edited | Shapes: "an app.js that Gizzard's lines do not fit" |
+| 12 | `app.ts` without Vite gave a message of Igniter's | `GZ703` | Shapes: "with app.ts" |
+| 13 | "Changed nothing" was not always true | "Added nothing to" a file, "stopped and wrote nothing", and what `mix igniter.install` had added before | Shapes: `assert_refused` in every refusal |
+| 14 | `GZ812` failed `:gizzard` before `:elixir` | The place is not checked | Project: "passes :gizzard listed before :elixir" |
+| 15 | The generator took `node` and `def` | `GZ901`, with another name | `generator_test.exs`: "refuses an island with a name that Elixir has" |
+| 16 | A failed `mix gizzard.types` ended in a `MatchError` | `GZ904` says which files were written | Project: "whose types cannot be written" |
+| 17 | `core.md` named `gizzard()` and `gizzard/css` | Corrected | None |
+| 18 | Four untrue or missing statements in the documents | Corrected. `docs/codes.md` is true since finding 8 is fixed | `guides_test.exs` also finds blocks behind `~~~`, `<pre>` and an indentation |
+
+### Found while fixing
+
+- An application generated with `--no-tailwind` has its stylesheets in `priv/static/`, which Vite's build empties, and
+  the layout asked Vite's manifest for a file that is not in it. It is refused.
+- Tailwind 3 of Phoenix 1.7 was replaced by Tailwind 4 with the old `app.css`. It is refused.
+- An application whose endpoint has no LiveView socket made `phoenix_vite.install` raise. It is refused, as is any
+  other application that makes it raise.
+- The doctor took any `ready.then(...)`, and an `await ready` inside another function, as proof that the connect
+  waits.
+- Without Gizzard's Vite plugin but with Solid's own, the installer would have applied Solid's twice.
+- `GZ803` to `GZ806`, `GZ808`, `GZ812`, `GZ818`, `GZ819` and `GZ820` failed setups that can work: npm workspaces,
+  Bun, an own `tsconfig.json` for `assets/solid/`, an application without colocated code, and a component that
+  refuses the doctor's sample values.
+
+### Which shapes the installer takes
+
+Most of these ran in memory only, where no package is installed and no page is opened. A fresh application, one with
+an `app.js` of its own and one with a Vite setup of its own were also built and opened in a browser.
+
+**An application with a Vite setup of its own is supported**, if the configuration and `package.json` are in
+`assets/`. It is kept, whoever wrote it. `mix igniter.install` adds `phoenix_vite` to `mix.exs` all the same, because
+Igniter reads `adds_deps` before it runs anything, and the installer says that it can be removed. A setup in the
+project's root is not supported: the plugin finds `solid/gizzard.gen.ts` under Vite's root. The installer stops, and
+the getting started guide has the steps by hand.
+
+| Shape | Outcome |
+|---|---|
+| `mix phx.new` 1.8.19, with every default, or without Ecto, mailer, gettext and dashboard | Installed |
+| Vite in `assets/`, by `phoenix_vite` or by hand, with `app.js` or `app.ts` | Installed, and kept |
+| The same with pnpm, Yarn or Bun | Installed, and the install of the packages is printed |
+| The same with a port from a variable, or TLS, and `--ssr` | Installed, and the lines for the port are printed |
+| Phoenix 1.7 with Tailwind 4, as rebuilt from the generator of 1.7.21 | Installed, and the layout's tags are printed |
+| No `:browser` pipeline | Installed, and the route and the plug are printed |
+| `app.js` or a Vite configuration without a place for a line | Installed, and the lines of that file are printed |
+| Tailwind 3; `--no-tailwind`; `app.ts` without Vite; other arguments, entries, profiles or variables of esbuild and Tailwind; another watcher; another step in an `assets.*` alias; the `bun` package; `package.json` or Vite in the project's root; `assets/package.json` or `assets/build.js` without Vite | Refused, `GZ703` |
+| `--no-esbuild`, `--no-assets`, no router, no endpoint of the router, no LiveView socket | Refused, `GZ704` |
+
+**Not tested:** umbrella applications (a child has its esbuild configuration outside, so it should be refused),
+several routers or endpoints, npm workspaces, Windows, an install from Hex, a
+`topbar.js` that was changed (`phoenix_vite` replaces it by the npm package), and an application that sends other
+files from `priv/static/` (`phoenix_vite` moves them to `assets/public/`, which the installer says).
+
+### The oldest versions that work
+
+From a scratch copy, compiled and tested on Elixir 1.20.5 and OTP 28, before these fixes. No requirement was changed.
+
+| Package | Asked for | Oldest that works | What sets it |
+|---|---|---|---|
+| `igniter` | `~> 0.9` | 0.6.16 | LiveView 1.2 asks for it. The functions that Gizzard calls are in 0.6.0 |
+| `ash` | `~> 3.42` | 3.30.1 | Before 3.27.0 a forbidden field of an embedded resource **reaches the browser**, and to 3.29.1 reading a list of them raises. From 3.33.10 nested form errors work with the newest `ash_phoenix` |
+| `ecto` | `~> 3.15` | 3.12.0 | The shape of a parameterized type. The newer Ash versions ask for 3.14 or 3.15 themselves |
+| `lazy_html` | `~> 0.1` | 0.1.1 | 0.1.0 drops the children of `<template>`. The versions before 0.1.13 have a known escaping hole |
+| `ash_phoenix`, tests | `~> 2.3` | 2.3.22 | An empty entry of a list in a form |
+| `phoenix_ecto`, tests | `~> 4.7` | 4.4.3 | `phoenix_html` 4 |
+| `usage_rules`, development | `~> 1.3` | 1.3.0 | `mix usage_rules.validate`. Read, not run |
