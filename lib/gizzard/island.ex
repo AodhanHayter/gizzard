@@ -3,7 +3,7 @@ defmodule Gizzard.Island do
   The declaration of one island, as `solid` builds it: its name, its component, its props with their types, its
   slots and what it says to the server and hears from it.
 
-  `Module.__gizzard__/0` returns the islands of a declaration module.
+  The `__gizzard__` function of a declaration module returns its islands.
   """
 
   alias Gizzard.EncodeError

@@ -4,6 +4,6 @@
     "deps/**",
     "priv/static/**",
     "tmp/**",
-    "tools/oxlint/anti-slop/**", ".agents/**"
+    "tools/oxlint/anti-slop/**", ".agents/**", "examples/*/assets/vendor/**"
   ]
 }

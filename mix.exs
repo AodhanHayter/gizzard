@@ -14,7 +14,8 @@ defmodule Gizzard.MixProject do
         elixirc_paths: elixirc_paths(Mix.env()),
         start_permanent: Mix.env() == :prod,
         aliases: aliases(),
-        deps: deps()
+        deps: deps(),
+        docs: docs()
       ]
   end
 
@@ -42,6 +43,8 @@ defmodule Gizzard.MixProject do
       preferred_envs: [
         "test.all": :test,
         "test.browser": :test,
+        "test.example": :test,
+        guides: :test,
         "test.install": :test,
         "test.server": :test
       ]
@@ -77,7 +80,26 @@ defmodule Gizzard.MixProject do
       # The SAT solver that Ash policies need.
       {:simple_sat, "~> 0.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:ex_doc, "~> 0.40", only: :dev, runtime: false}
+    ]
+  end
+
+  @guides ~w(getting-started declaring-islands events-and-pushes streams slots forms-and-uploads server-rendering
+             ash testing deployment troubleshooting)
+
+  defp docs do
+    [
+      main: "readme",
+      extras:
+        ["README.md"] ++ Enum.map(@guides, &"guides/#{&1}.md") ++ ["docs/codes.md", "LICENSE"],
+      groups_for_extras: [Guides: ~r{guides/}],
+      groups_for_modules: [
+        "Declaring islands": [Gizzard, Gizzard.Type, Gizzard.Info, ~r/^Gizzard\.Island/],
+        "Server rendering": [~r/^Gizzard\.SSR/],
+        Testing: [~r/^Gizzard\.Test/],
+        Errors: [Gizzard.EncodeError]
+      ]
     ]
   end
 
@@ -87,13 +109,29 @@ defmodule Gizzard.MixProject do
       "cmd npm run test:browser"
     ]
 
+    # The example application, with its own dependencies: compiled, type-checked, tested and driven in Chromium.
+    # `GIZZARD_LIVE_VIEW` is this repository's own, so it is emptied for it.
+    demo = "cmd --cd examples/demo env GIZZARD_LIVE_VIEW= "
+
+    example = [
+      demo <> "MIX_ENV=dev mix deps.get",
+      demo <> "MIX_ENV=dev mix compile --warnings-as-errors",
+      demo <> "MIX_ENV=dev mix assets.setup",
+      "cmd --cd examples/demo/assets npm exec -- tsc -p .",
+      demo <> "MIX_ENV=test mix test --warnings-as-errors",
+      "cmd npx playwright test -c examples/demo/playwright.config.ts"
+    ]
+
     [
       # The npm packages and the bundles come first: the Elixir tests type-check generated files with `tsc`, and
       # render islands with the test application's server bundle.
       "test.all":
         ["deps.get", "cmd npm ci", "cmd npm run build", "cmd npm run build:test-app", "test"] ++
-          browser,
+          browser ++ ["test.example", "cmd env MIX_ENV=dev mix docs --warnings-as-errors"],
       "test.browser": ["cmd npm ci" | browser],
+      guides: ["run --no-start -e Gizzard.Guides.write!()"],
+      "test.example":
+        ["cmd npm ci", "cmd npm run build", "cmd npx playwright install chromium"] ++ example,
       # Gizzard installed into generated applications: minutes, and the network.
       "test.install": [
         "deps.get",

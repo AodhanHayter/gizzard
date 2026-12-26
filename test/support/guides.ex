@@ -1,0 +1,125 @@
+defmodule Gizzard.Guides do
+  @moduledoc false
+  # The code of the guides, the README and the usage rules. A document holds no code of its own: between
+  #
+  #     <!-- code: examples/demo/lib/demo_web/islands.ex#cart -->
+  #     <!-- /code -->
+  #
+  # goes the region `cart` of that file, or the whole file without `#cart`. The example application is compiled,
+  # type-checked and driven in a browser, and the tests run, so a document cannot show code that does not work.
+  # `mix guides` writes the documents, and `test/gizzard/guides_test.exs` fails if one is not as written.
+  #
+  # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level.
+
+  @marker ~r/^<!-- code: (\S+?)(?:#([\w-]+))? -->\n.*?^<!-- \/code -->$/ms
+  @begins ~r/^\s*(?:#|\/\/|\{\/\*|<%!--)\s*region:\s*([\w-]+)/
+  @ends ~r/^\s*(?:#|\/\/|\{\/\*|<%!--)\s*endregion\b/
+
+  @languages %{
+    ".ex" => "elixir",
+    ".exs" => "elixir",
+    ".tsx" => "tsx",
+    ".ts" => "ts",
+    ".js" => "js",
+    ".mjs" => "js",
+    ".sh" => "sh",
+    ".heex" => "heex",
+    ".css" => "css",
+    ".json" => "json"
+  }
+
+  @doc "Every document whose code comes from elsewhere."
+  @spec documents() :: [Path.t()]
+  def documents do
+    ["README.md" | Path.wildcard("guides/*.md")] ++
+      Path.wildcard("usage-rules.md") ++ Path.wildcard("usage-rules/*.md")
+  end
+
+  @doc "Writes each document with its code as the files are now."
+  @spec write!() :: :ok
+  def write!, do: Enum.each(documents(), &File.write!(&1, render(File.read!(&1))))
+
+  @doc "The document with each marked place filled. Raises for a file or a region that is not there."
+  @spec render(String.t()) :: String.t()
+  def render(document) do
+    Regex.replace(@marker, document, fn _, path, region ->
+      name = if region == "", do: path, else: "#{path}##{region}"
+
+      "<!-- code: #{name} -->\n```#{language(path)}\n#{code(path, region)}```\n<!-- /code -->"
+    end)
+  end
+
+  @doc "The fenced blocks of a document that are not between markers."
+  @spec typed_blocks(String.t()) :: [String.t()]
+  def typed_blocks(document) do
+    document
+    |> String.replace(@marker, "")
+    |> String.split("\n")
+    |> Enum.filter(&String.starts_with?(String.trim_leading(&1), "```"))
+  end
+
+  defp language(path) do
+    cond do
+      Path.basename(path) == "Dockerfile" -> "dockerfile"
+      language = @languages[Path.extname(path)] -> language
+      true -> raise ArgumentError, "#{path}: no language for this kind of file"
+    end
+  end
+
+  defp code(path, region) do
+    lines = path |> File.read!() |> String.split("\n")
+
+    lines =
+      case region do
+        "" -> lines
+        _ -> region!(lines, path, region)
+      end
+
+    lines
+    |> Enum.reject(&(&1 =~ @begins or &1 =~ @ends))
+    |> trim_blank()
+    |> dedent()
+    |> Enum.map_join(&(&1 <> "\n"))
+  end
+
+  defp region!(lines, path, name) do
+    case Enum.drop_while(lines, &(not match?([_, ^name], Regex.run(@begins, &1)))) do
+      [_ | rest] -> upto_end(rest, path, name, 0, [])
+      [] -> raise ArgumentError, "#{path} has no region #{name}"
+    end
+  end
+
+  defp upto_end([], path, name, _depth, _taken),
+    do: raise(ArgumentError, "#{path}: region #{name} has no endregion")
+
+  defp upto_end([line | rest], path, name, depth, taken) do
+    cond do
+      line =~ @ends and depth == 0 -> Enum.reverse(taken)
+      line =~ @ends -> upto_end(rest, path, name, depth - 1, [line | taken])
+      line =~ @begins -> upto_end(rest, path, name, depth + 1, [line | taken])
+      true -> upto_end(rest, path, name, depth, [line | taken])
+    end
+  end
+
+  defp trim_blank(lines) do
+    lines
+    |> Enum.drop_while(&(String.trim(&1) == ""))
+    |> Enum.reverse()
+    |> Enum.drop_while(&(String.trim(&1) == ""))
+    |> Enum.reverse()
+  end
+
+  defp dedent(lines) do
+    indent =
+      lines
+      |> Enum.reject(&(String.trim(&1) == ""))
+      |> Enum.map(&(byte_size(&1) - byte_size(String.trim_leading(&1, " "))))
+      |> Enum.min(fn -> 0 end)
+
+    Enum.map(lines, fn line ->
+      if String.trim(line) == "",
+        do: "",
+        else: binary_part(line, indent, byte_size(line) - indent)
+    end)
+  end
+end

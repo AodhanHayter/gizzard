@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "skipLibCheck": true,
+    "preserveSymlinks": true,
+    "module": "preserve",
+    "moduleResolution": "bundler"
+  },
+  "include": ["js/**/*", "solid/**/*"]
+}

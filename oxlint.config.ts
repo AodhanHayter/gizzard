@@ -18,6 +18,8 @@ export default defineConfig({
     "priv/static/**",
     "tmp/**",
     "tools/oxlint/anti-slop/**",
+    // Third-party files that `mix phx.new` puts in an application.
+    "examples/*/assets/vendor/**",
     // Agent tooling, not library source.
     ".agents/**",
   ],

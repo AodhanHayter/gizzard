@@ -2,6 +2,7 @@
   "name": "gizzard",
   "version": "0.1.0",
   "description": "SolidJS 2 islands in Phoenix LiveView",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "exports": {

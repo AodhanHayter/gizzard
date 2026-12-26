@@ -1,0 +1,98 @@
+defmodule Gizzard.GuidesTest do
+  # The documents' code is what the example application and the tests hold. `mix guides` writes them.
+  use ExUnit.Case, async: true
+
+  alias Gizzard.Doctor.Dockerfile
+  alias Gizzard.Guides
+
+  test "there are documents to check" do
+    documents = Guides.documents()
+
+    for guide <-
+          ~w(getting-started declaring-islands events-and-pushes streams slots forms-and-uploads
+                    server-rendering ash testing deployment troubleshooting) do
+      assert "guides/#{guide}.md" in documents
+    end
+  end
+
+  for document <- Guides.documents() do
+    test "#{document} is as its sources are, and types in no code of its own" do
+      content = File.read!(unquote(document))
+
+      assert Guides.render(content) == content,
+             "#{unquote(document)} is stale. Run mix guides, and commit it."
+
+      assert Guides.typed_blocks(content) == []
+    end
+  end
+
+  test "a missing file or region fails the build" do
+    for {source, reason} <- [
+          {"examples/demo/nowhere.ex#cart", ~r/no such file/},
+          {"examples/demo/lib/demo_web/islands.ex#nowhere", "has no region nowhere"}
+        ] do
+      assert_raise_matching(reason, fn ->
+        Guides.render("<!-- code: #{source} -->\n<!-- /code -->\n")
+      end)
+    end
+  end
+
+  defp assert_raise_matching(reason, fun) do
+    fun.()
+    flunk("nothing was raised")
+  rescue
+    error in [File.Error, ArgumentError] -> assert Exception.message(error) =~ reason
+  end
+
+  test "a region is taken without its markers and without its indentation" do
+    rendered =
+      Guides.render(
+        "<!-- code: examples/demo/lib/demo_web/islands.ex#hello -->\n<!-- /code -->\n"
+      )
+
+    assert rendered =~
+             "```elixir\n@doc \"A greeting with a button. Renders assets/solid/Hello.tsx.\""
+
+    refute rendered =~ "region"
+  end
+
+  test "typed code is found" do
+    assert Guides.typed_blocks("text\n```elixir\nx = 1\n```\n") == ["```elixir", "```"]
+  end
+
+  test "each mix task that the documents run exists" do
+    Mix.Task.load_all()
+
+    tasks =
+      "examples/demo/commands.sh"
+      |> File.read!()
+      |> then(
+        &Regex.scan(~r/^\s*(?:[A-Z_]+=\S+ )*mix ([a-z_.0-9]+)/m, &1, capture: :all_but_first)
+      )
+      |> Enum.map(&hd/1)
+      |> Enum.uniq()
+
+    # From Phoenix, the `igniter_new` archive and Mix.
+    elsewhere = ~w(archive.install igniter.install phx.gen.secret)
+
+    assert [_ | _] = tasks
+
+    for task <- tasks -- elsewhere do
+      assert Mix.Task.get(task), "commands.sh runs `mix #{task}`, which no dependency has"
+    end
+  end
+
+  test "the Dockerfile of the deployment guide passes the doctor's checks" do
+    checks = Dockerfile.checks(File.read!("examples/demo/Dockerfile"), true)
+
+    assert Enum.map(checks, & &1.status) == [:ok, :ok], inspect(checks)
+  end
+
+  test "the compiler's own documentation keeps LiveView's compiler" do
+    path = "lib/mix/tasks/compile.gizzard.ex"
+    [_, compilers] = Regex.run(~r/\[compilers: (.+), \.\.\.\]/, File.read!(path))
+
+    assert {[:phoenix_live_view | others], []} = Code.eval_string(compilers)
+    assert others == Mix.compilers() ++ [:gizzard]
+  end
+end

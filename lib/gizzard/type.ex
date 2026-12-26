@@ -35,6 +35,9 @@ defmodule Gizzard.Type do
 
   @type struct_scalar :: Date | Time | DateTime | NaiveDateTime | Decimal | URI
 
+  @typedoc "The fields of a struct that a type names, with those of its relationships."
+  @type selection :: [atom | {atom, selection}]
+
   @typedoc """
   A declared type.
 
@@ -65,7 +68,7 @@ defmodule Gizzard.Type do
           | {:form, %{optional(atom) => t}}
           | {:write_only, t}
           | %{optional(atom) => t}
-          | {module, Gizzard.Fields.selection()}
+          | {module, selection}
           | module
           | {:values, scalar, [term]}
           | {:union, %{optional(atom) => t}}

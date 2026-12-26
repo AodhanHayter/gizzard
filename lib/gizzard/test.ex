@@ -37,7 +37,7 @@ defmodule Gizzard.Test do
             id: String.t(),
             name: String.t(),
             attributes: %{String.t() => String.t()},
-            view: Phoenix.LiveViewTest.View.t() | nil,
+            view: struct() | nil,
             rows: %{String.t() => [map]},
             slots: %{String.t() => String.t()}
           }
@@ -50,7 +50,7 @@ defmodule Gizzard.Test do
   `ArgumentError`, which lists the islands on the page, if there is none or more than one. The slots and streams of
   an island are rendered beside it, so an element must be one around the island, and not the island itself.
   """
-  @spec island(View.t() | Element.t() | String.t(), atom | String.t()) :: Island.t()
+  @spec island(struct() | String.t(), atom | String.t()) :: Island.t()
   def island(page, id_or_name) do
     wanted = to_string(id_or_name)
     view = if is_struct(page, View), do: page
