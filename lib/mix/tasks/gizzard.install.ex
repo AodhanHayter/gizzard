@@ -1,0 +1,76 @@
+doc = """
+Installs Gizzard in a Phoenix application, with one island that shows it works.
+
+    $ mix igniter.install gizzard
+    $ mix igniter.install gizzard --ssr
+
+The `igniter.install` command comes with the `igniter_new` archive (`mix archive.install hex igniter_new`), or with
+Igniter as a dependency. The archive takes Igniter out of the project again when it is done, so to run the installer
+again, for example to add `--ssr`, run the same command again. In a project that depends on Igniter,
+`mix gizzard.install` does the same.
+
+An application with the assets that `mix phx.new` generates is moved to Vite by `mix phoenix_vite.install`, which
+this runs first. An application that already has a Vite configuration keeps it.
+
+It changes Elixir files through their syntax tree, and `package.json` and `tsconfig.json` as data. In `app.js`, the
+Vite configuration, `app.css` and `.gitignore` it adds lines only where it finds the text that they go beside.
+Where it does not, it leaves the whole file as it is and prints the lines and where they go. A second run changes
+nothing.
+
+## Options
+
+* `--ssr` - render islands on the server: `plug Gizzard.SSR` and an adapter for development and for production.
+  A release then needs Node at run time.
+"""
+
+# The whole module is chosen here: a module body expands the macros of both branches of an `if`, and `use` of a
+# module that is not there does not compile.
+if Code.ensure_loaded?(Igniter) do
+  defmodule Mix.Tasks.Gizzard.Install do
+    @shortdoc "Installs Gizzard in a Phoenix application"
+    @moduledoc doc
+
+    use Igniter.Mix.Task
+
+    alias Gizzard.Setup.Installer
+
+    # So that Mix compiles this again when Igniter comes or goes, which changes a path dependency's build.
+    @doc false
+    def __mix_recompile__?, do: not Code.ensure_loaded?(Igniter)
+
+    @impl Igniter.Mix.Task
+    def info(_argv, _composing_task) do
+      %Igniter.Mix.Task.Info{
+        group: :gizzard,
+        example: "mix igniter.install gizzard --ssr",
+        schema: [ssr: :boolean],
+        defaults: [ssr: false],
+        adds_deps: [{:phoenix_vite, "~> 0.6"}]
+      }
+    end
+
+    @impl Igniter.Mix.Task
+    def igniter(igniter) do
+      Installer.run(igniter, ssr: igniter.args.options[:ssr])
+    end
+  end
+else
+  defmodule Mix.Tasks.Gizzard.Install do
+    @shortdoc "Installs Gizzard in a Phoenix application"
+    @moduledoc doc
+
+    use Mix.Task
+
+    @doc false
+    def __mix_recompile__?, do: Code.ensure_loaded?(Igniter)
+
+    @impl Mix.Task
+    def run(_args) do
+      Mix.raise(
+        "gizzard GZ703: `mix gizzard.install` needs Igniter, which is not a dependency of this project. Expected " <>
+          "{:igniter, \"~> 0.9\", only: [:dev, :test]} in deps. Run `mix igniter.install gizzard` instead, which " <>
+          "brings Igniter with it, or add that line and run `mix deps.get`."
+      )
+    end
+  end
+end

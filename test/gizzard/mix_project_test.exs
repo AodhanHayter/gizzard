@@ -29,7 +29,8 @@ defmodule Gizzard.MixProjectTest do
         elixirc_paths: elixirc_paths(Mix.env()),
         compilers: compilers(System.get_env("GIZZARD_FIRST")),
         deps_path: #{inspect(@deps_path)},
-        deps: [{:gizzard, path: #{inspect(@root)}}, {:decimal, "~> 3.0"}]
+        # `lazy_html` as `mix phx.new` asks for it: the tests read pages with it.
+      deps: [{:gizzard, path: #{inspect(@root)}}, {:decimal, "~> 3.0"}, {:lazy_html, "~> 0.1"}]
       ]
     end
 

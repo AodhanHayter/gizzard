@@ -53,6 +53,13 @@ defmodule Gizzard.SSR do
   @impl Plug
   @spec init(keyword) :: atom | nil
   def init(opts) do
+    unless Code.ensure_loaded?(LazyHTML) do
+      raise ArgumentError,
+            "gizzard GZ612: plug Gizzard.SSR needs the lazy_html package, which this environment does not have. " <>
+              "Expected {:lazy_html, \"~> 0.1\"} in deps, without only:. `mix phx.new` writes it with only: " <>
+              ":test. Remove that, and run mix deps.get"
+    end
+
     case opts do
       [] ->
         nil

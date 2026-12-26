@@ -12,6 +12,9 @@ defmodule Gizzard.SSR.Page do
 
   alias Gizzard.Island
 
+  # Optional, and `Gizzard.SSR.init/1` says so where it is missing.
+  @compile {:no_warn_undefined, LazyHTML}
+
   defmodule Host do
     @moduledoc false
     # `at` is where the attribute `ssr` goes, `root` where the empty `<div data-root>` starts and `content` where

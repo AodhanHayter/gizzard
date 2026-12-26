@@ -544,6 +544,27 @@ defmodule Gizzard.SSRTest do
     on_exit(fn -> :telemetry.detach(__MODULE__) end)
   end
 
+  # `lazy_html` is optional, as in LiveView, because `mix phx.new` asks for it in tests only. A VM without it stands
+  # for that application's development and production.
+  test "GZ612: the plug says that it needs lazy_html" do
+    paths =
+      Mix.Project.build_path()
+      |> Path.join("lib/*/ebin")
+      |> Path.wildcard()
+      |> Enum.reject(&(&1 =~ "/lazy_html/"))
+      |> Enum.flat_map(&["-pa", &1])
+
+    {output, status} =
+      System.cmd("elixir", paths ++ ["-e", "Gizzard.SSR.init([])"], stderr_to_stdout: true)
+
+    assert status != 0
+
+    assert output =~
+             "gizzard GZ612: plug Gizzard.SSR needs the lazy_html package, which this environment does not have. " <>
+               "Expected {:lazy_html, \"~> 0.1\"} in deps, without only:. `mix phx.new` writes it with only: " <>
+               ":test. Remove that, and run mix deps.get"
+  end
+
   test "GZ607: the plug takes nonce: and nothing else" do
     assert Gizzard.SSR.init(nonce: :csp_nonce) == :csp_nonce
     assert Gizzard.SSR.init([]) == nil

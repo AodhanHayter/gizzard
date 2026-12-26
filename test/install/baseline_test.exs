@@ -40,7 +40,7 @@ defmodule Gizzard.Install.BaselineTest do
       "mix.exs",
       ~s|{:lazy_html, ">= 0.1.0", only: :test},|,
       ~s|{:lazy_html, ">= 0.1.0"},
-      {:gizzard, path: "vendor/gizzard"},
+      {:gizzard, path: "deps/gizzard"},
       {:phoenix_vite, "~> 0.6"},
       {:igniter, "~> 0.9", only: [:dev, :test]},|
     )
@@ -132,7 +132,7 @@ defmodule Gizzard.Install.BaselineTest do
       |> Map.update!(
         "dependencies",
         &Map.merge(&1, %{
-          "gizzard" => "file:../vendor/gizzard",
+          "gizzard" => "file:../deps/gizzard",
           "solid-js" => "^2.0.6",
           "@solidjs/web" => "^2.0.6"
         })

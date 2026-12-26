@@ -52,4 +52,8 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ609` | server render | The plug failed. The page was sent as it was |
 | `GZ610` | server render | The conn assign that `nonce:` names holds no nonce. Logged at most once a minute |
 | `GZ611` | application start | The adapter did not start, for example because of its options. Pages are sent without server rendering, and Gizzard tries again after a growing pause. Logged once, until it starts |
+| `GZ612` | router | `plug Gizzard.SSR` needs the `lazy_html` package, and the environment does not have it. `mix phx.new` asks for it in tests only |
 | `GZ701` | Vite configuration | `gizzard()` got no Solid plugin. Pass the default export of `@solidjs/vite-plugin`: `gizzard(solid)` |
+| `GZ702` | `mix gizzard.install`, warning | A file was left as it was. The message gives the lines to add and where |
+| `GZ703` | `mix gizzard.install` | The installer stopped and changed nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way |
+| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs, such as a router, a `:browser` pipeline or `html_helpers/0` |

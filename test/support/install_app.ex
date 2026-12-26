@@ -44,11 +44,11 @@ defmodule Gizzard.InstallApp do
   end
 
   @doc """
-  Puts Gizzard's package in `vendor/gizzard`, as a Hex dependency is in `deps/`: without the repository around it.
-  `npm run build` must have written `priv/static/`.
+  Puts Gizzard's package in `deps/gizzard`, where a Hex dependency is: without the repository around it. The
+  application names it with `path: "deps/gizzard"`. `npm run build` must have written `priv/static/`.
   """
   def vendor!(app) do
-    package = Path.join(app, "vendor/gizzard")
+    package = Path.join(app, "deps/gizzard")
     File.mkdir_p!(Path.join(package, "priv"))
 
     for path <- ["lib", "priv/static", "mix.exs", "package.json", ".formatter.exs"] do
@@ -61,13 +61,32 @@ defmodule Gizzard.InstallApp do
 
   @doc "Runs a program in `directory`. Fails with the output if it does, and returns the output."
   def cmd!(program, arguments, directory, env \\ []) do
-    case System.cmd(program, arguments, cd: directory, env: env(env), stderr_to_stdout: true) do
+    case run(directory, program, arguments, env) do
       {output, 0} ->
         output
 
       {output, status} ->
         flunk("#{program} #{Enum.join(arguments, " ")} exited with #{status}:\n#{output}")
     end
+  end
+
+  @doc "Runs a program in `directory` and returns its output and exit status."
+  def run(directory, program, arguments, env \\ []) do
+    {output, status} =
+      System.cmd(program, arguments, cd: directory, env: env(env), stderr_to_stdout: true)
+
+    {readable(output), status}
+  end
+
+  # Without colours, and only the last of the lines that a spinner writes over one another.
+  defp readable(output) do
+    output
+    |> String.replace(~r/\e\[[0-9;]*[A-Za-z]/, "")
+    |> String.split("\n")
+    |> Enum.map_join(
+      "\n",
+      &(&1 |> String.trim_trailing("\r") |> String.split("\r") |> List.last())
+    )
   end
 
   defp env(env) do

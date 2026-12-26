@@ -1,0 +1,298 @@
+defmodule Gizzard.Setup.Project do
+  @moduledoc false
+  # The installer's changes to Elixir files: the project, the configuration, the router, and the one island that
+  # shows the installation works. Compiled with or without Igniter, as `Gizzard.Setup.Installer` is.
+
+  alias Igniter.Code.Common
+  alias Igniter.Code.Function, as: Call
+  alias Igniter.Libs.Phoenix
+  alias Igniter.Project.Config
+  alias Igniter.Project.Deps
+  alias Igniter.Project.Formatter
+  alias Igniter.Project.MixProject
+  alias Igniter.Project.Module, as: ProjectModule
+
+  @compile {:no_warn_undefined,
+            [
+              Igniter,
+              Igniter.Code.Common,
+              Igniter.Code.Function,
+              Igniter.Libs.Phoenix,
+              Igniter.Project.Config,
+              Igniter.Project.Deps,
+              Igniter.Project.Formatter,
+              Igniter.Project.MixProject,
+              Igniter.Project.Module,
+              Rewrite.Source,
+              Sourceror,
+              Sourceror.Zipper
+            ]}
+
+  # Phoenix's default, and Gizzard's compiler after it.
+  @reloadable "[:phoenix_live_view, :gettext, :elixir, :app, :gizzard]"
+
+  @spec setup(term(), map()) :: term()
+  def setup(igniter, context) do
+    igniter
+    |> compilers()
+    |> reloadable_compilers(context)
+    |> translate_error(context)
+    |> Formatter.import_dep(:gizzard)
+    |> server_rendering(context)
+    |> example(context)
+  end
+
+  defp compilers(igniter) do
+    MixProject.update(igniter, :project, [:compilers], fn
+      nil ->
+        {:ok, {:code, code("[:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard]")}}
+
+      zipper ->
+        {:ok, with_gizzard(zipper)}
+    end)
+  end
+
+  # Appended to the expression as it is written, whatever it is.
+  defp with_gizzard(zipper) do
+    node = Sourceror.Zipper.node(zipper)
+
+    if names_gizzard?(node),
+      do: zipper,
+      else: Common.replace_code(zipper, code(Sourceror.to_string(node) <> " ++ [:gizzard]"))
+  end
+
+  defp names_gizzard?(node) do
+    {_, found?} =
+      Macro.prewalk(node, false, fn
+        :gizzard, _ -> {:gizzard, true}
+        node, found? -> {node, found?}
+      end)
+
+    found?
+  end
+
+  defp code(source), do: Sourceror.parse_string!(source)
+
+  # Without it a changed declaration does not rewrite gizzard.gen.ts while the server runs.
+  defp reloadable_compilers(igniter, %{endpoint: nil}), do: igniter
+
+  defp reloadable_compilers(igniter, context) do
+    Config.configure(
+      igniter,
+      "dev.exs",
+      context.app,
+      [context.endpoint, :reloadable_compilers],
+      {:code, code(@reloadable)},
+      updater: &{:ok, with_gizzard(&1)}
+    )
+  end
+
+  defp translate_error(igniter, context) do
+    components = Module.concat(context.web, CoreComponents)
+    {exists?, igniter} = ProjectModule.module_exists(igniter, components)
+
+    if exists? do
+      Config.configure_new(
+        igniter,
+        "config.exs",
+        :gizzard,
+        [:translate_error],
+        {:code, code("{#{inspect(components)}, :translate_error}")}
+      )
+    else
+      igniter
+    end
+  end
+
+  defp server_rendering(igniter, %{ssr: false}), do: igniter
+
+  defp server_rendering(igniter, context) do
+    igniter
+    |> Config.configure_new(
+      "dev.exs",
+      :gizzard,
+      [:ssr],
+      {:code, code(~s|{Gizzard.SSR.Vite, url: "http://localhost:5173"}|)}
+    )
+    |> Config.configure_new(
+      "prod.exs",
+      :gizzard,
+      [:ssr],
+      {:code,
+       code(~s|{Gizzard.SSR.Node, bundle: {#{inspect(context.app)}, "priv/ssr/server.mjs"}}|)}
+    )
+    |> lazy_html()
+    |> plug(context)
+  end
+
+  # The server renderer parses pages with it in every environment, and `mix phx.new` asks for it in tests only.
+  defp lazy_html(igniter) do
+    case Deps.get_dep(igniter, :lazy_html) do
+      {:ok, nil} -> Deps.add_dep(igniter, {:lazy_html, "~> 0.1"}, yes?: true)
+      {:ok, declaration} -> unrestricted(igniter, Code.string_to_quoted!(declaration))
+      _ -> igniter
+    end
+  end
+
+  # `{:lazy_html, requirement, options}` without `only:`.
+  defp unrestricted(igniter, {:{}, _, [:lazy_html, requirement, options]}) do
+    case Keyword.pop(options, :only) do
+      {nil, _} -> igniter
+      {_, []} -> Deps.add_dep(igniter, {:lazy_html, requirement}, yes?: true)
+      {_, options} -> Deps.add_dep(igniter, {:lazy_html, requirement, options}, yes?: true)
+    end
+  end
+
+  defp unrestricted(igniter, _), do: igniter
+
+  defp plug(igniter, context) do
+    {igniter, source} = module_source(igniter, context.router)
+
+    cond do
+      source =~ ~r/^\s*plug[\s(]+Gizzard\.SSR\b/m ->
+        igniter
+
+      source =~ ~r/^\s*pipeline[\s(]+:browser\b/m ->
+        Phoenix.append_to_pipeline(igniter, :browser, "plug Gizzard.SSR", router: context.router)
+
+      true ->
+        Igniter.add_warning(
+          igniter,
+          "gizzard GZ704: `mix gizzard.install` found no :browser pipeline in #{inspect(context.router)}, so no " <>
+            "page is rendered on the server yet. Add to the pipeline of your pages:\n\n    plug Gizzard.SSR"
+        )
+    end
+  end
+
+  defp module_source(igniter, module) do
+    {igniter, source, _zipper} = ProjectModule.find_module!(igniter, module)
+    {igniter, Rewrite.Source.get(source, :content)}
+  end
+
+  # Once, when the application has no islands module. An application that removed the example keeps it removed.
+  defp example(igniter, context) do
+    islands = Module.concat(context.web, Islands)
+    {exists?, igniter} = ProjectModule.module_exists(igniter, islands)
+
+    if exists? do
+      {igniter, source} = module_source(igniter, islands)
+
+      if source =~ ~r/^\s*use Gizzard\b/m,
+        do: import_islands(igniter, context, islands),
+        else: taken(igniter, islands)
+    else
+      igniter
+      |> create_islands(islands)
+      |> create_component()
+      |> create_page(context)
+      |> import_islands(context, islands)
+      |> Igniter.add_task("gizzard.types")
+    end
+  end
+
+  defp taken(igniter, islands) do
+    Igniter.add_warning(
+      igniter,
+      "gizzard GZ704: #{inspect(islands)} exists and does not `use Gizzard`, so `mix gizzard.install` added no " <>
+        "example island. Declare your islands in a module that does, and import it where you write HEEx."
+    )
+  end
+
+  defp create_islands(igniter, islands) do
+    ProjectModule.create_module(igniter, islands, """
+    @moduledoc \"\"\"
+    The islands of this application: SolidJS components in `assets/solid/`. Declare one here, or run
+    `mix gizzard.gen.island`.
+    \"\"\"
+    use Gizzard
+
+    @doc "A greeting with a button. Renders assets/solid/Hello.tsx."
+    attr :name, :string, required: true
+    solid :hello
+    """)
+  end
+
+  defp create_component(igniter) do
+    Igniter.create_new_file(
+      igniter,
+      "assets/solid/Hello.tsx",
+      """
+      import { createSignal } from "solid-js";
+
+      import type { HelloProps } from "./gizzard.gen";
+
+      export default function Hello(props: HelloProps) {
+        const [clicks, setClicks] = createSignal(0);
+        return (
+          <section>
+            <p>Hello, {props.name}!</p>
+            <button type="button" onClick={() => setClicks((value) => value + 1)}>
+              Clicked {clicks()} times
+            </button>
+          </section>
+        );
+      }
+      """,
+      on_exists: :skip
+    )
+  end
+
+  defp create_page(igniter, context) do
+    page = Module.concat(context.web, HelloLive)
+    {exists?, igniter} = ProjectModule.module_exists(igniter, page)
+
+    if exists? do
+      Igniter.add_warning(
+        igniter,
+        "gizzard GZ704: #{inspect(page)} exists, so `mix gizzard.install` added no page for the example island. " <>
+          "Put `<.hello name=\"you\" />` in a page of yours to see it."
+      )
+    else
+      igniter
+      |> Igniter.create_new_file("lib/#{Macro.underscore(context.web)}/live/hello_live.ex", """
+      defmodule #{inspect(page)} do
+        @moduledoc "A page with the example island of `mix gizzard.install`. Delete it when you have your own."
+        use #{inspect(context.web)}, :live_view
+
+        def mount(_params, _session, socket), do: {:ok, assign(socket, name: "Gizzard")}
+
+        def render(assigns) do
+          ~H\"\"\"
+          <.hello name={@name} />
+          \"\"\"
+        end
+      end
+      """)
+      |> Phoenix.append_to_scope("/", ~s|live "/gizzard", HelloLive|,
+        router: context.router,
+        arg2: context.web,
+        with_pipelines: [:browser]
+      )
+    end
+  end
+
+  defp import_islands(igniter, context, islands) do
+    {igniter, source} = module_source(igniter, context.web)
+    line = "import #{inspect(islands)}"
+
+    if source =~ ~r/^\s*import #{Regex.escape(inspect(islands))}\b/m do
+      igniter
+    else
+      ProjectModule.find_and_update_module!(igniter, context.web, &add_to_helpers(&1, line))
+    end
+  end
+
+  # Inside `quote` of `html_helpers/0`, which `mix phx.new` writes and every view uses.
+  defp add_to_helpers(zipper, line) do
+    with {:ok, zipper} <- Call.move_to_defp(zipper, :html_helpers, 0),
+         {:ok, zipper} <- Call.move_to_function_call(zipper, :quote, 1),
+         {:ok, zipper} <- Common.move_to_do_block(zipper) do
+      {:ok, Common.add_code(zipper, line)}
+    else
+      :error ->
+        {:warning,
+         "gizzard GZ704: `mix gizzard.install` found no html_helpers/0 in your web module. Add where you write " <>
+           "HEEx:\n\n    #{line}"}
+    end
+  end
+end

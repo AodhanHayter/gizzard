@@ -63,9 +63,13 @@ defmodule Gizzard.MixProject do
     [
       {:phoenix, "~> 1.8"},
       live_view(),
-      {:lazy_html, "~> 0.1"},
+      # For `Gizzard.SSR` and `Gizzard.Test`. Optional as in LiveView, because `mix phx.new` asks for it in tests
+      # only, and Mix refuses a second, unrestricted requirement.
+      {:lazy_html, "~> 0.1", optional: true},
       {:telemetry, "~> 1.0"},
       {:decimal, "~> 2.0 or ~> 3.0", optional: true},
+      # For `mix gizzard.install` only.
+      {:igniter, "~> 0.9", optional: true},
       {:ecto, "~> 3.15", optional: true},
       {:ash, "~> 3.42", optional: true},
       {:ash_phoenix, "~> 2.3", only: :test},

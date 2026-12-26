@@ -21,6 +21,9 @@ defmodule Gizzard.Test do
   alias Phoenix.LiveViewTest.Element
   alias Phoenix.LiveViewTest.View
 
+  # Optional, and `Phoenix.LiveViewTest` needs it, so a test environment has it.
+  @compile {:no_warn_undefined, LazyHTML}
+
   defmodule Island do
     @moduledoc """
     One island on a page: its DOM id, its name, the attributes of its host, the rows of its streams and the HTML
