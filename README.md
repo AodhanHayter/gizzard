@@ -70,6 +70,13 @@ And use it like any function component: `<.hello name={@name} />`.
 
 The example application in `examples/demo` uses every feature.
 
+## For agents
+
+`usage-rules.md`, with more in `usage-rules/`, says what an agent that knows React gets wrong in Solid 2, when not
+to use an island, and the security rules. The [`usage_rules`](https://hexdocs.pm/usage_rules) package puts them in an
+application's `AGENTS.md`. `mix gizzard.list --json` and `Gizzard.Info.islands/1` describe every island of an
+application, so that an agent can find an island's props and file without reading the source.
+
 ## Commands
 
 | Command | What it does |

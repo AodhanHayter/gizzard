@@ -32,6 +32,7 @@ def handle_event("set_qty", %{"id" => id, "qty" => qty}, socket)
   |> reply_cart(:set_qty, %{qty: qty})
 end
 
+
 def handle_event("restock", _params, socket) do
   case socket.assigns.items do
     [first | _] -> {:noreply, push_cart(socket, "cart", :highlight, %{id: first.id})}

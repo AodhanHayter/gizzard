@@ -81,7 +81,9 @@ defmodule Gizzard.MixProject do
       {:simple_sat, "~> 0.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:ex_doc, "~> 0.40", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.40", only: :dev, runtime: false},
+      # Validates the usage rules that applications' agents read.
+      {:usage_rules, "~> 1.3", only: :dev, runtime: false}
     ]
   end
 
@@ -127,7 +129,12 @@ defmodule Gizzard.MixProject do
       # render islands with the test application's server bundle.
       "test.all":
         ["deps.get", "cmd npm ci", "cmd npm run build", "cmd npm run build:test-app", "test"] ++
-          browser ++ ["test.example", "cmd env MIX_ENV=dev mix docs --warnings-as-errors"],
+          browser ++
+          [
+            "test.example",
+            "cmd env MIX_ENV=dev mix docs --warnings-as-errors",
+            "cmd env MIX_ENV=dev mix usage_rules.validate usage-rules.md usage-rules/*.md"
+          ],
       "test.browser": ["cmd npm ci" | browser],
       guides: ["run --no-start -e Gizzard.Guides.write!()"],
       "test.example":

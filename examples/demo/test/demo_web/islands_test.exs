@@ -8,6 +8,22 @@ defmodule DemoWeb.IslandsTest do
 
   # endregion
 
+  test "an island's props and component are found without reading the source" do
+    # region: introspection
+    # Every island of the application, as `mix gizzard.list --json` prints them.
+    cart = Enum.find(Gizzard.Info.islands(:demo), &(&1.name == :cart))
+
+    # Where it is declared, and the file of its component.
+    assert cart.file == "lib/demo_web/islands.ex"
+    assert cart.component == "assets/solid/Cart.tsx"
+
+    # What the component gets and what it can send.
+    assert Enum.map(cart.props, & &1.name) == [:items, :currency]
+    assert Enum.map(cart.events, & &1.name) == [:remove, :set_qty]
+    assert Enum.map(cart.pushes, & &1.name) == [:highlight]
+    # endregion
+  end
+
   # region: props
   test "the cart gets its lines, and a removed one goes", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/shop")

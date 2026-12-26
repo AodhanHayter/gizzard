@@ -15,6 +15,7 @@ defmodule DemoWeb.ShopLive do
     {:noreply, update(socket, :items, fn items -> Enum.reject(items, &(&1.id == id)) end)}
   end
 
+  # region: guard
   # The payload is untrusted: match and guard what you take.
   def handle_event("set_qty", %{"id" => id, "qty" => qty}, socket)
       when is_binary(id) and is_integer(qty) and qty > 0 do
@@ -22,6 +23,8 @@ defmodule DemoWeb.ShopLive do
     |> update(:items, &set_qty(&1, id, qty))
     |> reply_cart(:set_qty, %{qty: qty})
   end
+
+  # endregion
 
   def handle_event("restock", _params, socket) do
     case socket.assigns.items do
