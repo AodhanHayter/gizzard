@@ -1,7 +1,12 @@
 # Phase 7 notes
 
 Phase 7 makes installing Gizzard into a real Phoenix application work: the installer, the doctor, the generator, the
-example application, the guides, the usage rules and a package that can be published. Nothing was published.
+example application, the guides, the usage rules and a package that can be published. Nothing was published. The
+licence is MIT.
+
+This file records the baseline and its surprises, the container check, the defects found in the library, where the
+code differs from [core.md](core.md), what the installer cannot do, what no test covers, what is left before a first
+release and what of phase 8 is unbuilt.
 
 ## The baseline, by hand
 
@@ -44,6 +49,8 @@ page in Chromium in development and from a `mix release`.
 | `mix release` packs whatever `priv/` holds, a stale or missing server bundle included | Silent | The guides' order |
 | A release's pages name their assets as `https://host/...`, from `url:` in `runtime.exs` | A release tried on a laptop loads no JavaScript. Behind TLS it is right | The guides |
 | Phoenix's generated Dockerfile cannot build the application: no Node, `npm install` and `mix compile` before `COPY assets` | The image does not build | The guides give the Dockerfile, the doctor checks it |
+| `phoenix_vite`'s layout reads Vite's manifest, so **every page of a test fails** until the assets are built, the generated `page_controller_test` included | `mix test` fails after an install | The installer gives the test endpoint a `:vite` watcher, which does not run |
+| Igniter moves a new LiveView out of `live/`, where Phoenix's live reload looks | The browser does not reload on a change | The installer keeps its page there |
 | Without a database the development server serves pages and logs connection errors without end | Noise only | |
 
 ## The installer
@@ -61,7 +68,66 @@ applications: a fresh one, one with an `app.js` of its own, and one with an asse
 
 What it cannot do, and prints instead: any line of `app.js`, the Vite configuration or `app.css` whose anchor is not
 there (every line of that file then), `package.json` with Solid 1, `tsconfig.json` with another library's JSX or with
-comments inside the object, a missing `:browser` pipeline or `html_helpers/0`, and a Dockerfile.
+comments inside the object, a missing `:browser` pipeline or `html_helpers/0`, and a Dockerfile. It refuses an
+umbrella project at its root.
+
+`install-links=true` in `.npmrc` is not supported: npm would copy the package and keep the copy after an upgrade. The
+doctor reports it (`GZ805`).
+
+## What was run
+
+On macOS (Apple M4 Max), Elixir 1.20.5, OTP 28, Node 24.22.3, on 2026-12-25:
+
+| Command | Result |
+|---|---|
+| `mix test.all` | 468 Elixir tests, 984 browser tests (328 in each of Chromium, Firefox and WebKit), lint, format, the example application (11 tests, 12 browser tests), `mix docs` without warnings, the usage rules validated |
+| `GIZZARD_LIVE_VIEW=main mix test.all` | The same counts, against LiveView `1.3.0-dev` at `a2024fb5`. The example application stays on LiveView 1.2 |
+| `mix test.install` | 18 tests, about 11 minutes |
+
+`mix test` excludes the install tests. `mix test.install` needs the network and ports 4000, 4750 and 5173.
+
+## What no test covers
+
+- **An install from Hex.** Nothing is published. The built package is installed as a path dependency in `deps/`, so
+  version resolution from Hex, and what `mix igniter.install gizzard` does there, were not run.
+- **A generated application with a database.** No Postgres ran. The application's own tests were run in a
+  `--no-ecto` application only.
+- **Other shapes of application:** `--no-tailwind`, `--no-esbuild`, umbrellas, an app that already had
+  `phoenix_vite` before Gizzard, an `app.ts`, a Vite configuration under another name, a policy that was already
+  there, and Bun.
+- **Installer paths:** no router (`GZ704`), `phoenix_vite` missing (`GZ703`), a missing `:browser` pipeline or
+  `html_helpers/0`, an existing `HelloLive` or `Islands` module, and a `package.json` or `tsconfig.json` that is
+  left alone in a generated application. The JSON and text merges have unit tests in `test/gizzard/setup_test.exs`.
+- **Doctor checks that nothing breaks on purpose:** old Elixir, LiveView or Node (`GZ801`, `GZ802`, `GZ804`), a
+  copied npm package (`GZ805`'s copy case), `--format` with a wrong value, and the doctor against a Node adapter that
+  crashes. It does not check `translate_error`, or that `_sort` and `_drop` names match `cast_assoc/3`.
+- **`GZ701`,** the message of `gizzard()` without its argument.
+- **The generator** with `map:` types in a generated application, and in an application with two islands modules.
+- **Guides:** the commands of `examples/demo/commands.sh` are checked to name real Mix tasks, and not run as written.
+- **Platforms:** Linux ran the release tests and the container, not the suite. x86_64, Windows, real Safari and
+  mobile browsers were not run. The install tests drive Chromium only.
+- **`usage_rules.sync`** in an application was run once by hand, and picked up the file and its five sub-rules.
+
+## Before a first public release
+
+- **Name:** `gizzard` was not on Hex on 2026-12-25, and is not reserved.
+- **Links:** the package has no repository URL, because there is no remote. Add `links:` and `source_url` in
+  `mix.exs`.
+- **Versions to support:** Elixir 1.20, LiveView 1.2, Phoenix 1.8 (the installer was run with `phx_new` 1.8.19 only),
+  Solid 2.0.6, Node 24. Decide whether to support older ones, and what to do when LiveView 1.3 is released.
+- **Unverified:** real Safari, mobile browsers, x86_64, Windows.
+- **Upstream, to report:** Igniter 0.9.0's `get_deps!` raises before its own repair of an `only:` conflict;
+  `phoenix_vite` 0.6.1's `runtime.exs` line makes `mix assets.deploy` fail on a clean checkout, and its layout makes
+  tests fail until the assets are built. Nothing was reported.
+- The package's `package.json` still names Gizzard's own development packages. npm does not install them for a linked
+  dependency, as was seen, but they could be left out of the published file.
+- Follow [RELEASING.md](../../RELEASING.md).
+
+## Unbuilt: phase 8
+
+From section 11 of the design, none of it started: a row transport for large lists (`rows: true`), server rendering
+in QuickBEAM, colocated `.tsx` files, page-level context, async props that suspend, a guard against unsaved changes,
+browser test helpers (`Gizzard.Test.Browser`) and Volt.
 
 ## The container check
 
@@ -75,4 +141,32 @@ from Phoenix's generated Dockerfile with the changes that the deployment guide g
 | A server bundle that throws at boot | Pages rendered in the browser, `GZ605` once, no restart, still answering 40 s later |
 | `mix test test/gizzard/ssr_release_test.exs` for the library, on Linux | 7 of 7 passed. The image needed `procps`, because the test calls `ps` |
 
-x86_64 was not built.
+Later in the phase the deployment guide's [Dockerfile](../../examples/demo/Dockerfile) built a freshly installed
+application, with one added `COPY vendor vendor` for the unpublished package, and its page was server-rendered and
+hydrated. Colima was started for both checks and stopped after each. x86_64 was not built.
+
+## Defects found in the library
+
+Each was fixed test first, and each failed an installation into a real application:
+
+| Defect | Test |
+|---|---|
+| `gizzard/vite` could not build beside `phoenix_vite`'s configuration: the browser's entries joined the server's | `test/gizzard/vite_plugin_test.exs` |
+| The server bundle's directory got the application's public files | The same |
+| `gizzard/vite` could not load from `deps/gizzard`, where Node finds neither `vite` nor Solid's plugin | The same, with the package outside the repository |
+| `lazy_html` was required in every environment, which a fresh `phx.new` application refuses | `test/install/installer_test.exs`, `test/gizzard/ssr_test.exs` |
+
+## Deviations from the design
+
+| Section | What the code does | Why |
+|---|---|---|
+| 3.4 | `gizzard(solid)`, not `gizzard()`: the application passes `@solidjs/vite-plugin`'s plugin. It still sets `ssr: true` | A package in `deps/` cannot import it. Without the argument it throws `GZ701` |
+| 3.4, 9.1 | There is no `gizzard/css`. The installer adds `@source "../solid"` for Tailwind instead | No stylesheet was ever built, and nothing needs one |
+| 8 | `lazy_html` is optional, as in LiveView. `--ssr` removes `only:`, and the plug raises `GZ612` without it | See above |
+| 9.1 | The installer also writes a page at `/gizzard`, a `:vite` watcher for tests and `/priv/ssr/` in `.gitignore` | The example island needs a page; see the surprises |
+| 9.1 | `phoenix_vite.install` runs only for `mix phx.new`'s asset build. `--bun` is not offered. The one flag is `--ssr` | It cannot run twice, and replaces a build |
+| 9.2 | A third status, `skip`, for a check that could not be made. It does not fail the command | With no Vite server, rendering through it proves nothing either way |
+| 9.2 | Vite writing the client manifest is not checked apart: `gizzard(solid)` sets it | One check for one fix |
+| 9.3 | The doctor's codes are `GZ801` to `GZ824`, and reuse `GZ101` and `GZ201`. `--format json` is one line, the last of standard output | Mix prints before it when it compiles a dependency |
+| 9.5 | Code goes into the committed documents with `mix guides`, and a test fails when one is stale. `mix docs` builds from them | The documents read the same on a code host and in ExDoc |
+| Brief, unit 4 | The generator takes scalars, `list:`, `map:` and `nullable:`. Streams, forms, uploads, events and pushes are written by hand. It uses no Igniter | The `igniter_new` archive removes Igniter after installing |
