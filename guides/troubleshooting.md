@@ -49,7 +49,7 @@ keeps its meaning across releases.
 
 | Code or symptom | What to do |
 |---|---|
-| `GZ702` | The installer left a file as it was, and printed what to add |
-| `GZ703` | The installer changed nothing: move your asset build to Vite first, or add `phoenix_vite` |
+| `GZ702` | The installer added nothing to a file, and printed what to add. Or it printed what to run |
+| `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand) |
 | `GZ701` | Write `gizzard(solid)` in the Vite configuration, with `import solid from "@solidjs/vite-plugin"` |
 | `mix test` fails for want of `.vite/manifest.json` | Give the test endpoint a `:vite` watcher, as [testing](testing.md) shows |

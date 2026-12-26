@@ -8,7 +8,9 @@
 @source "../../lib/demo_web";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/demo/*/";
+/* region: source */
 @source "../solid";
+/* endregion */
 
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */

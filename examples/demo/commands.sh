@@ -10,6 +10,13 @@ mix igniter.install gizzard --ssr
 mix igniter.install gizzard
 # endregion
 
+# region: by_hand
+mix deps.get
+npm --prefix assets install
+mix gizzard.types
+mix gizzard.doctor
+# endregion
+
 # region: run
 mix phx.server
 # endregion

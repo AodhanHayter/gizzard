@@ -10,7 +10,9 @@ defmodule Demo.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      # region: compilers
       compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard],
+      # endregion
       listeners: [Phoenix.CodeReloader]
     ]
   end

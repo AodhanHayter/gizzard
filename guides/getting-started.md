@@ -3,9 +3,9 @@
 Gizzard puts [SolidJS](https://www.solidjs.com) 2 components, called islands, inside Phoenix LiveView pages. The
 server owns the data, LiveView sends the changes, and Solid updates only the parts of the DOM that changed.
 
-You need Elixir 1.20, Phoenix LiveView 1.2 and Node 24. Every block of code on these pages is taken from the
-example application in `examples/demo` of Gizzard's repository, which the test suite compiles, type-checks and
-drives in a browser.
+You need Elixir 1.20, Phoenix LiveView 1.2 and Node 24. The Elixir and TypeScript code on these pages is taken from
+the example application in `examples/demo` of Gizzard's repository, and is compiled and tested there. The shell
+commands and the Dockerfile come from it too, and the test suite does not run them.
 
 ## Install
 
@@ -27,9 +27,21 @@ The installer:
 - writes one island, `<.hello>`, and a page at `/gizzard` that shows it.
 
 It changes Elixir files through their syntax tree. In `app.js`, the Vite configuration and `app.css` it adds lines
-only where it finds the text that they go beside. Where it does not, it changes nothing in that file and prints the
-lines and where they go. Running it again changes nothing. An application that builds its assets with a script of
-its own must move to Vite first.
+only where it finds the text that they go beside. Where it does not, it adds nothing to that file and prints the
+lines and where they go. Then it says that Gizzard is not installed completely, and how many steps are left for you.
+Running it again on an application that is complete changes nothing.
+
+What it does with the assets depends on what builds them:
+
+| Your assets | What the installer does |
+|---|---|
+| As `mix phx.new` of Phoenix 1.8 writes them | Moves them to Vite with `phoenix_vite` |
+| As Phoenix 1.7 wrote them, with Tailwind 4 | The same, and prints the tags for your root layout |
+| Vite, with its configuration and `package.json` in `assets/` | Keeps your setup and adds to it, whether `phoenix_vite` or you wrote it |
+| Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703`, says what it found and writes nothing |
+
+In the last case move the build to Vite in `assets/` first and run the installer again, or
+[set Gizzard up by hand](#set-it-up-by-hand).
 
 Then start the server and open `/gizzard`:
 
@@ -117,6 +129,122 @@ The Vite configuration takes the plugin, which you give Solid's:
 gizzard(solid),
 ```
 <!-- /code -->
+
+## Set it up by hand
+
+These are the steps of the installer, for an application that it refuses or a file that it leaves alone. Your
+assets must be built by Vite 8 with `assets/` as its root, since the plugin reads `solid/gizzard.gen.ts` there and
+writes the server bundle to `../priv/ssr`. The root layout must load the entry file with `type="module"`.
+
+1. Add `{:gizzard, "~> 0.1"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
+
+<!-- code: examples/demo/mix.exs#compilers -->
+```elixir
+compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard],
+```
+<!-- /code -->
+
+2. Let the endpoint in `config/dev.exs` run it when it reloads code:
+
+<!-- code: examples/demo/config/dev.exs#reloadable_compilers -->
+```elixir
+reloadable_compilers: [:phoenix_live_view, :gettext, :elixir, :app, :gizzard]
+```
+<!-- /code -->
+
+3. Add `import_deps: [:gizzard]` to `.formatter.exs`, and `/priv/ssr/` to `.gitignore`.
+
+4. Write a module with `use Gizzard` and an island, and its component, as in
+   [your first island](#your-first-island). Import the module in `html_helpers/0` of your web module:
+
+<!-- code: examples/demo/lib/demo_web.ex#import -->
+```elixir
+# The islands, as function components.
+import DemoWeb.Islands
+```
+<!-- /code -->
+
+5. Add the packages to `assets/package.json`. For a package from Hex, `gizzard` is `file:../deps/gizzard`. The
+   example application, which lives in Gizzard's repository, names another path:
+
+<!-- code: examples/demo/assets/package.json -->
+```json
+{
+  "dependencies": {
+    "@solidjs/web": "^2.0.6",
+    "gizzard": "file:../../..",
+    "phoenix": "file:../deps/phoenix",
+    "phoenix_html": "file:../deps/phoenix_html",
+    "phoenix_live_view": "file:../deps/phoenix_live_view",
+    "solid-js": "^2.0.6",
+    "topbar": "^3.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.1.0",
+    "daisyui": "^5.0.0",
+    "phoenix_vite": "file:../deps/phoenix_vite",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
+```
+<!-- /code -->
+
+6. Let TypeScript check the components, in `assets/tsconfig.json`:
+
+<!-- code: examples/demo/assets/tsconfig.json -->
+```json
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "skipLibCheck": true,
+    "preserveSymlinks": true,
+    "module": "preserve",
+    "moduleResolution": "bundler"
+  },
+  "include": ["js/**/*", "solid/**/*"]
+}
+```
+<!-- /code -->
+
+7. In the Vite configuration add the imports, and `gizzard(solid)` to `plugins`:
+
+<!-- code: examples/demo/assets/vite.config.mjs#vite_imports -->
+```js
+import solid from "@solidjs/vite-plugin";
+import gizzard from "gizzard/vite";
+```
+<!-- /code -->
+
+8. Give the hooks to the `LiveSocket` and wait for `ready`, as in
+   [what the installer connects](#what-the-installer-connects).
+
+9. If `app.css` imports Tailwind with `source(none)`, tell it of the components:
+
+<!-- code: examples/demo/assets/css/app.css#source -->
+```css
+@source "../solid";
+```
+<!-- /code -->
+
+10. Install the packages, write the generated types and let the doctor check the result:
+
+<!-- code: examples/demo/commands.sh#by_hand -->
+```sh
+mix deps.get
+npm --prefix assets install
+mix gizzard.types
+mix gizzard.doctor
+```
+<!-- /code -->
+
+For server rendering, see [its guide](server-rendering.md).
 
 ## Next
 

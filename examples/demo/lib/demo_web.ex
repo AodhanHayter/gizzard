@@ -90,8 +90,10 @@ defmodule DemoWeb do
       # Routes generation with the ~p sigil
       unquote(verified_routes())
 
+      # region: import
       # The islands, as function components.
       import DemoWeb.Islands
+      # endregion
     end
   end
 

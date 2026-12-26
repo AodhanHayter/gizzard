@@ -103,6 +103,7 @@ An event is a prop `on_<name>` that returns a promise. Show a change before the 
 - Send data to an island with `reply_<island>` and `push_<island>`, not with `push_event/3` or `{:reply, map, socket}`,
   which check nothing.
 - Strip `<solid-island>` from HTML that a user supplies: server rendering renders every one that it finds.
+- An error that a component throws during server rendering is logged as written: put no user data in it.
 
 <!-- code: examples/demo/lib/demo_web/live/shop_live.ex#guard -->
 ```elixir

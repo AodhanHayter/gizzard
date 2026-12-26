@@ -519,7 +519,7 @@ There is no key for paths, diffing, debug logging or default SSR per island.
 | Types `Island`, `StreamRow`, `Async`, `LiveForm`, `Page`, `Upload` | Used by the generated file | core |
 | `useUnsavedGuard(() => dirty())` | Cancels `phx:before-navigate` | later |
 
-`gizzard/vite` exports one plugin, `gizzard()`, with **no options**. It applies `@solidjs/vite-plugin` with `ssr: true`, dedupes `solid-js`, bundles dependencies into the server build, and serves dev SSR. `gizzard/css` is one small stylesheet.
+`gizzard/vite` exports one plugin, `gizzard(solid)`, with **no options**. The application gives it the plugin of `@solidjs/vite-plugin`, which a package in `deps/` cannot import. It applies that plugin with `ssr: true`, dedupes `solid-js`, bundles dependencies into the server build, and serves dev SSR. There is no stylesheet.
 
 `gizzard` resolves to a server build under the `node` export condition. There `useLive` is inert and `defineIslands` returns a working `render`. The server build reports a rendered outer error fallback as a failure, and it needs Vite's client manifest, without which Solid's `lazy` throws (section 8). `solid-js` and `@solidjs/web` are peer dependencies. The Hex package ships compiled JS with `.d.ts` files, because raw source broke users' `tsc` and Node's loader (`LSJ §5`).
 
@@ -1049,7 +1049,7 @@ Setup and SSR make up 49% of live_svelte's issues, and 54% with deployment and v
 | `lib/my_app_web/islands.ex`, `assets/solid/Hello.tsx` | One working example |
 | `lib/my_app_web.ex` | `import MyAppWeb.Islands` in `html_helpers` |
 | `assets/package.json`, `tsconfig.json` | Merged as JSON: `solid-js`, `@solidjs/web`, `@solidjs/vite-plugin`, `jsxImportSource: "@solidjs/web"`. Never `vite-plugin-solid`, which is Solid 1 (`CL §1.1`) |
-| `assets/vite.config.*`, `assets/js/app.*`, `assets/css/app.css` | `gizzard()`; the three lines of 1.6; `@import "gizzard/css"` |
+| `assets/vite.config.*`, `assets/js/app.*`, `assets/css/app.css` | `gizzard(solid)` and its two imports; the three lines of 1.6; `@source "../solid"` for Tailwind |
 | `router.ex`, config | `plug Gizzard.SSR` and adapters, with `--ssr` |
 
 Igniter cannot parse JavaScript (`EL §6.1`), so those edits are text edits. If the expected text is missing, the installer changes nothing in that file and prints the exact lines to add. It never skips silently. CI runs it on a fresh `phx.new` app, twice, and loads the page.

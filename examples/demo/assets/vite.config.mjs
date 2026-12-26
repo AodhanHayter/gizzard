@@ -1,8 +1,10 @@
 import { defineConfig } from "vite";
 import { phoenixVitePlugin } from "phoenix_vite";
 import tailwindcss from "@tailwindcss/vite";
+// region: vite_imports
 import solid from "@solidjs/vite-plugin";
 import gizzard from "gizzard/vite";
+// endregion
 
 // The tests move both servers.
 const port = Number(process.env.VITE_PORT ?? 5173);
