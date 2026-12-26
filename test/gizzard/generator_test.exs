@@ -45,8 +45,41 @@ defmodule Gizzard.GeneratorTest do
       assert message != ""
     end
 
-    assert {:error, message} = Generator.name("the island", "PriceTag")
+    assert {:error, message} = Generator.island("PriceTag")
     assert message =~ ~s|the island "PriceTag" is not a name of lowercase letters|
+  end
+
+  test "refuses an island with a name that Elixir has, and suggests one" do
+    for name <-
+          ~w(node length def defp defmodule defstruct import case quote hd raise slot attr push) do
+      assert {:error, message} = Generator.island(name), name
+      assert message =~ "such as #{name}_card"
+    end
+
+    assert {:ok, "price_tag"} = Generator.island("price_tag")
+    # A prop is no function.
+    assert {:ok, {"length", _}} = Generator.attribute("length:integer")
+  end
+
+  # Each name that is let through is one that a view can call beside what Elixir imports.
+  test "an island with a name that is let through compiles, and `<.name>` calls it" do
+    for name <- ~w(cart node_card max self) do
+      assert {:ok, ^name} = Generator.island(name)
+      module = Module.concat(__MODULE__, "View#{Macro.camelize(name)}")
+
+      Code.compile_string("""
+      defmodule #{inspect(module)}.Islands do
+        def #{name}(assigns), do: assigns.value
+      end
+
+      defmodule #{inspect(module)} do
+        import #{inspect(module)}.Islands
+        def call, do: #{name}(%{value: 1})
+      end
+      """)
+
+      assert module.call() == 1
+    end
   end
 
   test "puts the declaration before the end of its module, whatever follows the module" do

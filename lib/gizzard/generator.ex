@@ -22,6 +22,15 @@ defmodule Gizzard.Generator do
 
   @reserved ~w(id class ssr children after and catch do else end false fn in nil not or rescue true when)
 
+  # A call `<.name>` is a call `name(assigns)`, which one of these would answer or refuse: what is imported everywhere
+  # with one argument, the words of a definition, and what `use Gizzard` declares with.
+  @imported for {name, arity} <- Kernel.__info__(:functions) ++ Kernel.__info__(:macros),
+                arity == 1 or String.starts_with?(Atom.to_string(name), "def"),
+                uniq: true,
+                do: Atom.to_string(name)
+  @special for {name, _} <- Kernel.SpecialForms.__info__(:macros), do: Atom.to_string(name)
+  @unusable Enum.uniq(@imported ++ @special ++ ~w(attr slot solid event push))
+
   @type attr :: {String.t(), {:required | :nullable, String.t()}}
 
   @doc "The type names that `name:type` takes."
@@ -43,6 +52,16 @@ defmodule Gizzard.Generator do
         {:ok, name}
     end
   end
+
+  @doc "Checks the name of an island, which becomes a function component."
+  @spec island(String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def island(name) when name in @unusable do
+    {:error,
+     "the island #{inspect(name)} has the name of something in Elixir or Gizzard that <.#{name}> would clash " <>
+       "with. Choose another name, such as #{name}_card"}
+  end
+
+  def island(name), do: name("the island", name)
 
   @doc "Reads `name:type`, `name:list:type`, `name:map:type` or `name:nullable:type`."
   @spec attribute(String.t()) :: {:ok, attr()} | {:error, String.t()}

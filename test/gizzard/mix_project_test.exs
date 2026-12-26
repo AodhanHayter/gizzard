@@ -257,6 +257,91 @@ defmodule Gizzard.MixProjectTest do
     assert output =~ "gizzard GZ104: attr :items: Fixture.Item has no field :name."
   end
 
+  # What `mix gizzard.doctor` says of this project by code. The npm packages are not installed, so it always fails.
+  defp doctor(extra \\ []) do
+    {output, 1} =
+      System.cmd("mix", ["gizzard.doctor", "--format", "json"],
+        cd: @fixture,
+        env: [{"MIX_ENV", "dev"}, {"MIX_BUILD_PATH", nil}, {"MIX_BUILD_ROOT", nil}] ++ extra
+      )
+
+    %{"checks" => checks} =
+      output |> String.trim() |> String.split("\n") |> List.last() |> JSON.decode!()
+
+    Map.new(checks, &{&1["code"], &1})
+  end
+
+  test "the doctor tells a config/runtime.exs that raises from code that does not compile" do
+    mix!(["gizzard.types"])
+    runtime = Path.join(@fixture, "config/runtime.exs")
+    on_exit(fn -> File.rm(runtime) end)
+
+    write(
+      "config/runtime.exs",
+      ~s|import Config\nSystem.get_env("NO_SUCH_URL") \|\| raise "environment variable NO_SUCH_URL is missing"\n|
+    )
+
+    checks = doctor()
+    refute checks["GZ823"]
+    assert %{"status" => "skip", "message" => message, "fix" => fix} = checks["GZ825"]
+    assert message =~ "environment variable NO_SUCH_URL is missing"
+    refute fix =~ "mix compile"
+    # The declarations are compiled, so they are checked.
+    assert checks["GZ201"]["status"] == "ok"
+
+    refute doctor([{"NO_SUCH_URL", "x"}])["GZ825"]
+
+    write("config/runtime.exs", "import Config\nconfig :a, [\n")
+    assert doctor()["GZ825"]["status"] == "fail"
+
+    File.rm!(runtime)
+    write("lib/islands.ex", "defmodule Fixture.Islands do\n")
+    checks = doctor()
+    assert checks["GZ823"]["status"] == "fail"
+    refute checks["GZ825"]
+  end
+
+  test "the doctor passes :gizzard listed before :elixir, where it also works" do
+    assert doctor([{"GIZZARD_FIRST", "1"}])["GZ812"]["status"] == "ok"
+  end
+
+  test "a generated island whose types cannot be written says that the files are there" do
+    helpers = Path.join(@fixture, "lib/helpers.ex")
+    component = Path.join(@fixture, "assets/solid/Badge.tsx")
+    on_exit(fn -> Enum.each([helpers, component], &File.rm/1) end)
+
+    # The task cannot know of this import, and the compiler refuses a function of the same name.
+    write("lib/helpers.ex", "defmodule Fixture.Helpers do\n  def badge(value), do: value\nend\n")
+
+    write(
+      "lib/islands.ex",
+      String.replace(
+        @islands,
+        "use Gizzard\n",
+        "use Gizzard\n  import Fixture.Helpers\n  def shown(value), do: badge(value)\n"
+      )
+    )
+
+    {output, status} = mix(["gizzard.gen.island", "badge", "label:string"])
+
+    assert status != 0
+    assert output =~ "** (Mix) gizzard GZ904: `mix gizzard.types` failed"
+
+    assert output =~
+             "<.badge> was declared in lib/islands.ex and assets/solid/Badge.tsx was written"
+
+    refute output =~ "MatchError"
+    assert File.read!(component) =~ "BadgeProps"
+  end
+
+  test "a refused name writes nothing" do
+    {output, status} = mix(["gizzard.gen.island", "node", "label:string"])
+    assert status != 0
+    assert output =~ "gizzard GZ901: the island \"node\" has the name of something in Elixir"
+    assert output =~ "such as node_card. Nothing was written."
+    refute File.exists?(Path.join(@fixture, "assets/solid/Node.tsx"))
+  end
+
   test "Gizzard compiles without its optional dependencies, without a warning" do
     {output, status} =
       System.cmd(

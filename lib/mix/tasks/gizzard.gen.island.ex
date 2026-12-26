@@ -12,8 +12,8 @@ defmodule Mix.Tasks.Gizzard.Gen.Island do
   nullable attribute has `default: nil`, and every other one is required. Declare a stream, a form, an upload, a
   struct, a map of fields, an event or a push in the module by hand.
 
-  It refuses a name that an island, a function of the module, `Phoenix.Component` or your `CoreComponents` already
-  has, and a component file that exists. Nothing is written when it refuses.
+  It refuses a name that an island, a function of the module, `Phoenix.Component`, your `CoreComponents` or Elixir's
+  `Kernel` already has, and a component file that exists. Nothing is written when it refuses.
 
   ## Options
 
@@ -53,7 +53,13 @@ defmodule Mix.Tasks.Gizzard.Gen.Island do
     File.write!(component, Generator.component(name, attrs))
 
     # In a run of its own, which compiles the module again.
-    0 = Mix.shell().cmd("mix gizzard.types")
+    if Mix.shell().cmd("mix gizzard.types") != 0 do
+      Mix.raise(
+        "gizzard GZ904: `mix gizzard.types` failed, and its output is above. <.#{name}> was declared in #{file} and " <>
+          "#{component} was written, but gizzard.gen.ts was not, so the component has no props type yet. Fix what " <>
+          "the output says and run `mix gizzard.types`, or remove the two."
+      )
+    end
 
     Mix.shell().info("""
     Declared <.#{name}> in #{file} and wrote #{component}.
@@ -64,7 +70,7 @@ defmodule Mix.Tasks.Gizzard.Gen.Island do
   end
 
   defp arguments([name | attrs]) do
-    name = ok!(Generator.name("the island", name))
+    name = ok!(Generator.island(name))
     attrs = Enum.map(attrs, &ok!(Generator.attribute(&1)))
 
     case attrs -- Enum.uniq_by(attrs, &elem(&1, 0)) do
@@ -144,7 +150,7 @@ defmodule Mix.Tasks.Gizzard.Gen.Island do
       function_exported?(module, function, 1) ->
         raise!("GZ902", "#{inspect(module)} already has a function #{name}/1")
 
-      other = Enum.find(shared(module), &function_exported?(&1, function, 1)) ->
+      other = Enum.find(shared(module), &exports?(&1, function)) ->
         raise!("GZ902", "<.#{name}> would clash with the component of #{inspect(other)}")
 
       File.exists?(component) ->
@@ -155,11 +161,17 @@ defmodule Mix.Tasks.Gizzard.Gen.Island do
     end
   end
 
-  # The components that every view of an application imports beside its islands.
+  defp exports?(module, function),
+    do: function_exported?(module, function, 1) or macro_exported?(module, function, 1)
+
+  # What every view of an application imports beside its islands.
   defp shared(module) do
     core =
       Module.concat(module |> Module.split() |> Enum.drop(-1) |> Enum.concat(["CoreComponents"]))
 
-    Enum.filter([Phoenix.Component, core], &Code.ensure_loaded?/1)
+    Enum.filter(
+      [Phoenix.Component, Phoenix.LiveView, Phoenix.HTML, core],
+      &Code.ensure_loaded?/1
+    )
   end
 end
