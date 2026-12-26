@@ -89,10 +89,26 @@ defmodule Gizzard.TscTest do
       const tags: ReadonlyArray<string> = form.field("tags").value();
       const city: string = form.field("address.city").value();
       const names = form.list("lines").rows().map((row) => row.field("name").value());
-      console.log(flag, tags, city, names);
+      const there: boolean = form.field("email").available() && form.list("lines").available();
+      console.log(flag, tags, city, names, there);
     """
 
     assert {"", 0} = check(generated, component.(correct))
+
+    # What the prop itself has for a field that the user may not see is no value.
+    read = """
+    const email = props.form.fields.email;
+      if (email !== undefined CHECK) {
+        const value: string | boolean | ReadonlyArray<string> = email.value;
+        console.log(value);
+      }
+    """
+
+    checked = String.replace(read, "CHECK", "&& email.unavailable !== true")
+    assert {"", 0} = check(generated, component.(checked))
+    assert {output, status} = check(generated, component.(String.replace(read, "CHECK", "")))
+    assert status != 0
+    assert output =~ "Type 'undefined' is not assignable"
 
     for {body, path} <- [
           {~s|form.field("emial");|, "emial"},

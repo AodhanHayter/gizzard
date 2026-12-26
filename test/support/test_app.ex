@@ -90,6 +90,7 @@ defmodule Gizzard.TestApp.Router do
     live "/checkout", CheckoutLive
     live "/form-places", FormPlacesLive
     live "/map-form", MapFormLive
+    live "/staff", StaffLive
     live "/spike/controls", SpikeControlsLive
     live "/spike/nested", SpikeNestedLive
     live "/spike/uploads", SpikeUploadsLive
@@ -111,6 +112,7 @@ defmodule Gizzard.TestApp.Router do
     live "/ssr", SsrLive
     live "/ssr/checkout", CheckoutLive
     live "/ssr/map-form", MapFormLive
+    live "/ssr/staff", StaffLive
     live "/ssr/stale", StaleLive
     live "/ssr/ash", AshLive
     live "/ssr/nav", NavLive

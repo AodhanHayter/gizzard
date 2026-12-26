@@ -8,6 +8,7 @@ defmodule Gizzard.TestApp.Domain do
     resource Gizzard.TestApp.Ticket
     resource Gizzard.TestApp.Comment
     resource Gizzard.TestApp.Purchase
+    resource Gizzard.TestApp.Employee
   end
 end
 
@@ -161,7 +162,7 @@ defmodule Gizzard.TestApp.Address do
   use Ash.Resource, data_layer: :embedded, authorizers: [Ash.Policy.Authorizer]
 
   actions do
-    defaults [:read, create: [:city, :street, :door_code]]
+    defaults [:read, create: [:city, :street, :door_code], update: [:city, :street]]
   end
 
   policies do
@@ -184,6 +185,92 @@ defmodule Gizzard.TestApp.Address do
     attribute :city, :string, public?: true, allow_nil?: false
     attribute :street, :string, public?: true
     attribute :door_code, :string
+  end
+end
+
+# A place of an employee's, as a single nested form and as a row. Only an admin may see whether it has an alarm.
+defmodule Gizzard.TestApp.Site do
+  @moduledoc false
+  use Ash.Resource, data_layer: :embedded, authorizers: [Ash.Policy.Authorizer]
+
+  actions do
+    defaults [:read, :destroy, create: [:name, :alarm], update: [:name, :alarm]]
+  end
+
+  policies do
+    policy always() do
+      authorize_if always()
+    end
+  end
+
+  field_policies do
+    field_policy :alarm do
+      authorize_if actor_attribute_equals(:role, :admin)
+    end
+
+    field_policy :* do
+      authorize_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id, public?: true
+    attribute :name, :string, public?: true
+    attribute :alarm, :boolean, public?: true
+  end
+end
+
+# Anyone may change an employee, and only an admin may see more than the name, the office and the desks. There is a
+# field for each kind of control, a nested form and a list of them.
+defmodule Gizzard.TestApp.Employee do
+  @moduledoc false
+  use Ash.Resource,
+    domain: Gizzard.TestApp.Domain,
+    data_layer: Ash.DataLayer.Ets,
+    authorizers: [Ash.Policy.Authorizer]
+
+  @hidden [:salary, :motto, :level, :remote, :badges, :home, :cabins]
+  @fields [:name, :office, :desks] ++ @hidden
+
+  actions do
+    defaults [:read, create: @fields]
+
+    update :update do
+      primary? true
+      accept @fields
+      require_atomic? false
+    end
+  end
+
+  policies do
+    policy always() do
+      authorize_if always()
+    end
+  end
+
+  field_policies do
+    field_policy @hidden do
+      authorize_if actor_attribute_equals(:role, :admin)
+    end
+
+    field_policy :* do
+      authorize_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :name, :string, public?: true, allow_nil?: false
+    attribute :salary, :string, public?: true
+    # An empty text is a value of its own here, and not `nil`.
+    attribute :motto, :string, public?: true, constraints: [allow_empty?: true]
+    attribute :level, :string, public?: true
+    attribute :remote, :boolean, public?: true
+    attribute :badges, {:array, :string}, public?: true
+    attribute :office, Gizzard.TestApp.Site, public?: true
+    attribute :desks, {:array, Gizzard.TestApp.Site}, public?: true
+    attribute :home, Gizzard.TestApp.Site, public?: true
+    attribute :cabins, {:array, Gizzard.TestApp.Site}, public?: true
   end
 end
 
@@ -222,6 +309,12 @@ defmodule Gizzard.TestApp.Note do
     update :rewrite_person do
       argument :person, :map
       change manage_relationship(:person, type: :direct_control)
+      require_atomic? false
+    end
+
+    # For a nested form of a union's member, whose field policy hides a field.
+    update :attach do
+      accept [:attachment]
       require_atomic? false
     end
   end
@@ -270,7 +363,12 @@ defmodule Gizzard.TestApp.Comment do
     authorizers: [Ash.Policy.Authorizer]
 
   actions do
-    defaults [:read, create: [:text, :ticket_id, :attachment, :mood]]
+    defaults [
+      :read,
+      :destroy,
+      create: [:text, :ticket_id, :attachment, :mood],
+      update: [:text]
+    ]
   end
 
   policies do
@@ -302,6 +400,13 @@ defmodule Gizzard.TestApp.Ticket do
 
   actions do
     defaults [:read, create: [:title, :internal, :status, :labels]]
+
+    # For a nested form of a relationship that the actor may not see.
+    update :rewrite_comments do
+      argument :comments, {:array, :map}
+      change manage_relationship(:comments, type: :direct_control)
+      require_atomic? false
+    end
   end
 
   attributes do
@@ -370,6 +475,12 @@ defmodule Gizzard.TestApp.Person do
     update :add_notes do
       argument :notes, {:array, :map}
       change manage_relationship(:notes, type: :create)
+      require_atomic? false
+    end
+
+    # Takes the ids of notes, which one control holds.
+    update :tag_notes do
+      argument :notes, {:array, :string}
       require_atomic? false
     end
 

@@ -629,7 +629,9 @@ end
 Rows are added, moved and removed with the params that `cast_assoc/3` and `cast_embed/3` take as `sort_param:`
 and `drop_param:`. Name them `<field>_sort` and `<field>_drop`. **A `has_many` keeps a new order only if its
 rows record their position**, as `cast_assoc/3` documents: give `with:` a function of three arguments and put
-the position. Preload every association that the shape names.
+the position. Preload every association that the shape names, and do not leave a field that it names out of a
+`select:`. Ecto does not say that a field was left out, so a submit overwrites it if its control is a checkbox or a
+multi-select.
 
 ### With AshPhoenix
 
@@ -714,6 +716,12 @@ end
 **Load the relationships that the shape names.** AshPhoenix gives no nested forms for one that was not loaded.
 `<.inputs_for>` then shows an empty list, and a submit through `manage_relationship(type: :direct_control)` deletes
 every record that the list did not show. Gizzard raises `Gizzard.EncodeError`, which names the relationship to load.
+It raises the same for an attribute that was not selected.
+
+**A field that a field policy hides from the actor is unavailable**, and so is a hidden nested form or list. Its value
+is not sent, its control is disabled and empty, and a submit leaves the stored value as it is. To hide the control,
+ask `form.field("salary").available()` or `form.list("lines").available()`. After a save, read the record again as
+the actor: Ash returns it from the action without the field policies of its embedded resources.
 
 **Give an embedded resource a public primary key** (`uuid_primary_key :id, public?: true`) when it has attributes
 that the shape does not name, or a write-only field. `Guest` above has none, which is enough for its one field.

@@ -67,7 +67,16 @@ export interface Field<Value> {
   readonly id: string;
   /** The id to give the element that shows the errors. */
   readonly errorId: string;
-  /** What the control holds: what the user typed, until the server's value replaces it. Reactive. */
+  /**
+   * Whether the field is there for this user. It is not when the user may not see what is stored, as an Ash field
+   * policy decides, or when the nested form that it is in is not there. Its control is then disabled and empty, and
+   * nothing is submitted for it, so that the stored value stays. Reactive.
+   */
+  readonly available: () => boolean;
+  /**
+   * What the control holds: what the user typed, until the server's value replaces it. Empty for a field that is not
+   * available: `""`, or `[]` for a list. Reactive.
+   */
   readonly value: () => Value;
   /** The server's errors, for a field that the user has used. Reactive. */
   readonly errors: () => ReadonlyArray<string>;
@@ -87,6 +96,8 @@ export interface FormRow<Fields> {
 export interface FormList<Fields> {
   /** One row for each nested form that the server has. The server owns them. */
   readonly rows: () => ReadonlyArray<FormRow<Fields>>;
+  /** Whether the list is there for this user. If not, it has no rows, and adding one does nothing. Reactive. */
+  readonly available: () => boolean;
   /** The errors of the list itself, such as one about its length. */
   readonly errors: () => ReadonlyArray<string>;
   /** Asks the server for one more row. Adding, removing and moving each take a round trip. */
@@ -125,8 +136,11 @@ export interface Form<Fields> {
 interface Snapshot {
   /** The record that the form is for. */
   key: string;
-  /** By field key. `held`: the server's form still has the write-only value that it does not send back. */
-  values: Map<string, { value: InputValue; held: boolean }>;
+  /**
+   * By field key, and without a `value` for a field that is unavailable. `held`: the server's form still has the
+   * write-only value that it does not send back.
+   */
+  values: Map<string, { value: InputValue | undefined; held: boolean }>;
   hidden: Array<HiddenInput>;
   /** The keys of the rows of each list, by the list's name. */
   rows: Map<string, string>;
@@ -144,7 +158,8 @@ interface Draft {
 // a form that the server assigns for another record, or a row that takes the place of another, has the same ids.
 const fieldKey = (node: LiveFormNode, name: string): string => `${node.key}.${name}`;
 
-const isList = (value: InputValue): value is ReadonlyArray<string> => Array.isArray(value);
+const isList = (value: InputValue | undefined): value is ReadonlyArray<string> =>
+  Array.isArray(value);
 
 function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapshot {
   if (node === null || node === undefined) {
@@ -157,14 +172,15 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
     if (field !== undefined) {
       // A copy, so that the effect also reads each item of a list.
       const value = isList(field.value) ? [...field.value] : field.value;
-      into.values.set(fieldKey(node, name), { value, held: field.held === true });
+      const held = field.unavailable !== true && field.held === true;
+      into.values.set(fieldKey(node, name), { value, held });
     }
   }
   for (const child of Object.values(node.forms)) {
     collect(child, into);
   }
   for (const list of Object.values(node.lists)) {
-    if (list !== undefined) {
+    if (list !== null && list !== undefined) {
       into.rows.set(list.name, list.rows.map((row) => row.key).join(","));
       for (const row of list.rows) {
         collect(row, into);
@@ -174,17 +190,20 @@ function collect(node: LiveFormNode | null | undefined, into: Snapshot): Snapsho
   return into;
 }
 
+// The field key of a control whose nested form is not there. It holds nothing, also when it held something before.
+const ABSENT = "";
+
 const snapshot = (node: LiveFormNode & { readonly valid: boolean }): Snapshot =>
   collect(node, {
     key: node.key,
-    values: new Map(),
+    values: new Map([[ABSENT, { value: undefined, held: false }]]),
     hidden: [],
     rows: new Map(),
     valid: node.valid,
   });
 
 // The text of the values, to tell whether two sets of them differ.
-function fingerprint(values: ReadonlyMap<string, InputValue>): string {
+function fingerprint(values: ReadonlyMap<string, InputValue | undefined>): string {
   const fields = Array.from(values.keys());
   fields.sort();
   return JSON.stringify(fields.map((field) => [field, values.get(field)]));
@@ -435,6 +454,12 @@ class FormState {
   /** Takes the server's new form. */
   receive(next: Snapshot): void {
     this.#pin(next);
+    // What was typed for a field that the user may not see any more could only overwrite what is stored.
+    for (const [field, { value }] of next.values) {
+      if (value === undefined) {
+        this.drafts.delete(field);
+      }
+    }
     if (next.key !== this.#snapshot.key) {
       this.#baseline = undefined;
       this.#queue.length = 0;
@@ -497,7 +522,7 @@ class FormState {
     }
   }
 
-  #current(of: Snapshot): Map<string, InputValue> {
+  #current(of: Snapshot): Map<string, InputValue | undefined> {
     return new Map(
       Array.from(of.values, ([field, { value }]) => [
         field,
@@ -534,7 +559,8 @@ class FormState {
         continue;
       }
       const written = this.#written.get(control);
-      if (this.#rendered && written === undefined && this.#baseline !== undefined) {
+      const first = written === undefined && this.#baseline !== undefined;
+      if (this.#rendered && first && server.value !== undefined) {
         this.#adopt(control, field);
       }
       const draft = this.drafts.get(field);
@@ -647,7 +673,11 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
   const value = (): InputValue => {
     internals.version();
     const [field, key] = found() ?? [];
-    return key === undefined ? "" : (internals.state?.drafts.get(key)?.value ?? field?.value ?? "");
+    if (field === undefined || key === undefined) {
+      return "";
+    }
+    const empty = field.name.endsWith("[]") ? [] : "";
+    return internals.state?.drafts.get(key)?.value ?? field.value ?? empty;
   };
   const edit = (event: Event) => {
     if (isControl(event.target)) {
@@ -662,27 +692,39 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
     get errorId() {
       return `${id()}_error`;
     },
+    available: () => {
+      const field = current();
+      return field !== undefined && field.unavailable !== true;
+    },
     value,
     errors: () => current()?.errors ?? [],
     input: (options = {}) => {
-      const [field, key] = found() ?? [];
-      if (field === undefined) {
-        return { disabled: true };
-      }
+      const [field, key = ABSENT] = found() ?? [];
       const { type, value: option } = options;
       const chooses = type === "checkbox" || type === "radio";
+      const stands = option ?? "true";
+      const common: Attributes = {
+        ...(type === undefined ? null : { type }),
+        form: internals.ref(),
+        "data-gz-field": key,
+        ...(chooses ? { value: stands } : null),
+      };
+      // Without a name, so that the browser leaves the control out also when the component enables it again.
+      if (field === undefined) {
+        return { ...common, disabled: true };
+      }
+      const controlId = chooses && option !== undefined ? `${field.id}_${option}` : field.id;
+      if (field.unavailable === true) {
+        return { ...common, id: controlId, disabled: true };
+      }
       const debounce = options.debounce ?? (chooses ? false : 300);
       const invalid = field.errors.length > 0;
-      const stands = option ?? "true";
       const attributes: Attributes = {
-        ...(type === undefined ? null : { type }),
-        id: chooses && option !== undefined ? `${field.id}_${option}` : field.id,
-        form: internals.ref(),
+        ...common,
+        id: controlId,
         name: field.name,
-        "data-gz-field": key,
         ...(debounce === false ? null : { "phx-debounce": String(debounce) }),
         ...(invalid ? { "aria-invalid": "true", "aria-describedby": `${field.id}_error` } : null),
-        ...(chooses ? { value: stands } : null),
         onInput: edit,
       };
       // In the browser the runtime writes what the control holds; the server renders it as attributes.
@@ -712,6 +754,7 @@ interface Row {
 
 interface List {
   readonly rows: () => ReadonlyArray<Row>;
+  readonly available: () => boolean;
   readonly errors: () => ReadonlyArray<string>;
   readonly add: () => void;
   readonly move: (from: number, to: number) => void;
@@ -727,7 +770,7 @@ type Places = (rows: ReadonlyArray<string>) => [from: number, to: number] | unde
 function listOf(internals: Internals, source: NodeSource, path: string): List {
   const current = (): LiveFormList | undefined => {
     const [node, name] = holder(source, path, "lists");
-    return node?.lists[name];
+    return node?.lists[name] ?? undefined;
   };
   const send = (operation: Operation, places: Places) => {
     internals.state?.enqueue(() => {
@@ -759,6 +802,7 @@ function listOf(internals: Internals, source: NodeSource, path: string): List {
 
   return {
     rows: () => rowKeys(current()).map(row),
+    available: () => current() !== undefined,
     errors: () => current()?.errors ?? [],
     add: () => {
       send("add", () => [0, 0]);

@@ -253,6 +253,35 @@ export interface SlowProps {
 }
 
 // prettier-ignore
+/** A form of an employee, of whom not everyone may see everything. */
+export interface StaffProps {
+  readonly form: LiveForm<{
+    readonly badges: ReadonlyArray<string>;
+    readonly cabins: ReadonlyArray<{
+      readonly alarm: boolean;
+      readonly name: string;
+    }>;
+    readonly desks: ReadonlyArray<{
+      readonly alarm: boolean;
+      readonly name: string;
+    }>;
+    readonly home: {
+      readonly alarm: boolean;
+      readonly name: string;
+    };
+    readonly level: string;
+    readonly motto: string;
+    readonly name: string;
+    readonly office: {
+      readonly alarm: boolean;
+      readonly name: string;
+    };
+    readonly remote: boolean;
+    readonly salary: string;
+  }>;
+}
+
+// prettier-ignore
 export interface TodosProps {
   readonly todos: ReadonlyArray<{
     readonly id: string;
@@ -358,6 +387,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "DE39BBE4",
     load: () => import("./Slow"),
   } satisfies Island<SlowProps>,
+  staff: {
+    schema: "137820AF",
+    load: () => import("./Staff"),
+  } satisfies Island<StaffProps>,
   todos: {
     schema: "7B7E22CA",
     load: () => import("./Todos"),

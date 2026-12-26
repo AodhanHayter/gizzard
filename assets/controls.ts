@@ -74,12 +74,16 @@ export function readControl(control: Control): InputValue {
 }
 
 /**
- * Makes a control hold `value`. Text that is not a number yet, such as "1e", reads as "": it stays while the value
- * is "" too, unless `replace` says that it is not the user's any more.
+ * Makes a control hold `value`, or nothing when there is none. Text that is not a number yet, such as "1e", reads as
+ * "": it stays while the value is "" too, unless `replace` says that it is not the user's any more.
  */
-export function writeControl(control: Control, value: InputValue, replace: boolean): void {
+export function writeControl(
+  control: Control,
+  value: InputValue | undefined,
+  replace: boolean,
+): void {
   if (isSelect(control) && control.multiple) {
-    const chosen = new Set(Array.isArray(value) ? value : [String(value)]);
+    const chosen = new Set(Array.isArray(value) ? value : [String(value ?? "")]);
     for (const option of control.options) {
       option.selected = chosen.has(option.value);
     }
@@ -93,14 +97,14 @@ export function writeControl(control: Control, value: InputValue, replace: boole
       return;
     }
     if (control.type === "radio") {
-      control.checked = String(value) === control.value;
+      control.checked = value !== undefined && String(value) === control.value;
       return;
     }
     if (control.type === "file") {
       return;
     }
   }
-  const text = String(value);
+  const text = String(value ?? "");
   if (control.value !== text || (replace && control.validity.badInput)) {
     control.value = text;
   }
@@ -149,11 +153,12 @@ export function hiddenInput([name = "", value = ""]: HiddenInput, form: string):
 // A control with nothing chosen sends no param, and the server would keep what it had. A hidden input of the
 // same name, before the control in the document, sends "nothing" in its place. The browser leaves a disabled control
 // out, so one that stands alone gets no such input. In a group with others that the user can change, what is chosen
-// in the disabled ones is sent in place of "nothing", or it would be taken away.
+// in the disabled ones is sent in place of "nothing", or it would be taken away. A control without a name is one of an
+// unavailable field, for which nothing is sent.
 export function fallbacks(form: string): Array<HTMLInputElement> {
   const groups = new Map<string, Array<Control>>();
   for (const control of controlsOf(form)) {
-    if (/^(?:radio|checkbox|select-multiple)$/u.test(control.type)) {
+    if (control.name !== "" && /^(?:radio|checkbox|select-multiple)$/u.test(control.type)) {
       groups.set(control.name, [...(groups.get(control.name) ?? []), control]);
     }
   }

@@ -33,17 +33,26 @@ export type Page<Row> = {
 export type InputValue = string | boolean | ReadonlyArray<string>;
 
 /** One field of a form, as the server sends it. */
-export interface LiveFormField {
+export type LiveFormField = {
   readonly id: string;
   readonly name: string;
-  /** Empty for a write-only field, which is never sent back. */
-  readonly value: InputValue;
   /** Sent only for a field that the user has used. */
   readonly errors: ReadonlyArray<string>;
-  readonly writeOnly?: boolean;
-  /** Of a write-only field: whether the server's form still has what the user typed. */
-  readonly held?: boolean;
-}
+} & (
+  | {
+      readonly unavailable?: false;
+      /** Empty for a write-only field, which is never sent back. */
+      readonly value: InputValue;
+      readonly writeOnly?: boolean;
+      /** Of a write-only field: whether the server's form still has what the user typed. */
+      readonly held?: boolean;
+    }
+  | {
+      /** The user may not see what is stored, so nothing is sent of it, and nothing may be submitted for it. */
+      readonly unavailable: true;
+      readonly value?: undefined;
+    }
+);
 
 /** A hidden input that the form's source needs: its name and value. */
 export type HiddenInput = ReadonlyArray<string>;
@@ -57,7 +66,8 @@ export interface LiveFormNode {
   readonly hidden: ReadonlyArray<HiddenInput>;
   readonly fields: { readonly [name: string]: LiveFormField | undefined };
   readonly forms: { readonly [name: string]: LiveFormNode | null | undefined };
-  readonly lists: { readonly [name: string]: LiveFormList | undefined };
+  /** `null` for a list that the user may not see. */
+  readonly lists: { readonly [name: string]: LiveFormList | null | undefined };
 }
 
 /** A list of nested forms, with the params that add, remove and reorder its rows. */
@@ -82,7 +92,7 @@ export interface LiveForm<Fields> extends LiveFormNode {
   readonly "~shape"?: Fields;
   readonly fields: { readonly [Name in keyof Fields]?: LiveFormField };
   readonly forms: { readonly [Name in keyof Fields]?: LiveFormNode | null };
-  readonly lists: { readonly [Name in keyof Fields]?: LiveFormList };
+  readonly lists: { readonly [Name in keyof Fields]?: LiveFormList | null };
 }
 
 type Scalar = string | number | boolean | null | undefined;

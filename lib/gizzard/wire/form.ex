@@ -3,8 +3,8 @@ defmodule Gizzard.Wire.Form do
   # A `%Phoenix.HTML.Form{}` as a `{:form, shape}` prop: one walk that the shape drives, over the public
   # `Phoenix.HTML.FormData` protocol. So a map, an Ecto changeset and an `AshPhoenix.Form` are read the same way,
   # and only declared fields are read. `form.data`, `form.source` and `form.options` are looked into for two things
-  # alone, and no value of theirs is sent or printed: which struct the data is, and whether a relationship of an
-  # AshPhoenix form was loaded.
+  # alone, and no value of theirs is sent or printed: which struct the data is, and whether a declared field of an
+  # AshPhoenix form's record holds one of Ash's two markers in place of its value (`withheld/2`).
 
   alias Gizzard.EncodeError
   alias Gizzard.Fields
@@ -76,9 +76,29 @@ defmodule Gizzard.Wire.Form do
        }, form.errors == []}
 
     Enum.reduce(shape, start, fn {name, type}, {node, valid?} ->
-      {node, part_valid?} = add(node, field_kind(type), form, {name, type}, [name | at])
+      kind = field_kind(type)
+
+      {node, part_valid?} =
+        if withheld(form, name) == :forbidden,
+          do: {put_unavailable(node, kind, form, {name, type}, [name | at]), true},
+          else: add(node, kind, form, {name, type}, [name | at])
+
       {node, valid? and part_valid?}
     end)
+  end
+
+  # A field that the actor may not see, whatever the params have for it. A control that showed it as empty would
+  # overwrite it. A nested form and a list are left out as a whole, with the hidden inputs that would submit them.
+  defp put_unavailable(node, {:one, _shape}, _form, {name, _type}, _at),
+    do: put_in(node, ["forms", Atom.to_string(name)], nil)
+
+  defp put_unavailable(node, {:many, _shape}, _form, {name, _type}, _at),
+    do: put_in(node, ["lists", Atom.to_string(name)], nil)
+
+  defp put_unavailable(node, _leaf, form, {name, type}, at) do
+    # As a write-only field, whose value is not read.
+    field = form |> field(name, type, true, at) |> Map.take(["id", "name", "errors"])
+    put_in(node, ["fields", Atom.to_string(name)], Map.put(field, "unavailable", true))
   end
 
   # One field of the shape into the node of its form, and whether what it nests is without errors.
@@ -98,6 +118,11 @@ defmodule Gizzard.Wire.Form do
   end
 
   defp add(node, kind, form, {name, type}, at) do
+    # Without its value, the control would show an empty one and submit that. A write-only field shows none anyway,
+    # and params are a value of the form's own, such as the ids that an argument takes.
+    if kind == :leaf and withheld(form, name) == :not_loaded and param(form, name) == nil,
+      do: fail!(at, missing: {:load, name})
+
     field = field(form, name, type, kind == :write_only, at)
     {put_in(node, ["fields", Atom.to_string(name)], field), true}
   end
@@ -179,17 +204,18 @@ defmodule Gizzard.Wire.Form do
       else: fail!(at, expected: type, got: Wire.describe(value))
   end
 
-  # Errors are shown only for inputs that the user has used, as `<.input>` does.
-  defp errors(field, errors, write_only?, at) do
+  # Errors are shown only for inputs that the user has used, as `<.input>` does. `secret?`: the value may not be sent,
+  # and an error may carry it.
+  defp errors(field, errors, secret?, at) do
     if Phoenix.Component.used_input?(field) do
-      for {name, error} <- errors, name == field.field, do: translate(error, write_only?, at)
+      for {name, error} <- errors, name == field.field, do: translate(error, secret?, at)
     else
       []
     end
   end
 
-  defp translate({message, opts}, write_only?, at) do
-    opts = if write_only?, do: Keyword.delete(opts, :value), else: opts
+  defp translate({message, opts}, secret?, at) do
+    opts = if secret?, do: Keyword.delete(opts, :value), else: opts
 
     case translated(message, opts, at) do
       text when is_binary(text) ->
@@ -203,7 +229,7 @@ defmodule Gizzard.Wire.Form do
     end
   end
 
-  defp translate(_error, _write_only?, at) do
+  defp translate(_error, _secret?, at) do
     fail!(at,
       expected: "an error of the form {message, options}",
       got: "an error of another shape"
@@ -327,19 +353,43 @@ defmodule Gizzard.Wire.Form do
   end
 
   # The relationship that a nested form of AshPhoenix shows, if it was not loaded. AshPhoenix gives no forms for it
-  # and does not say why, and a submit of that empty list can delete every record that it did not show. Only the
-  # sign of what is not loaded is looked for in the data. A nested form without `:data` is one that only adds.
+  # and does not say why, and a submit of that empty list can delete every record that it did not show. A nested form
+  # without `:data` is one that only adds.
   defp not_loaded(form, name) do
-    config = form.source.form_keys[name] || []
+    shows? = Keyword.has_key?(form.source.form_keys[name] || [], :data)
 
-    field =
-      case config[:managed_relationship] do
-        {_source, relationship, _opts} -> relationship
-        _ -> name
-      end
+    if shows? and param(form, name) == nil and withheld(form, name) == :not_loaded,
+      do: stored_as(form, name)
+  end
 
-    shows? = Keyword.has_key?(config, :data) and param(form, name) == nil
-    if shows? and match?(%{^field => %{__struct__: Ash.NotLoaded}}, form.data), do: field
+  # Why the record of an AshPhoenix form has no value for a declared field: the actor may not see it, or it was not
+  # read. AshPhoenix shows both as empty. Only which of Ash's two markers it is is read, and nothing inside it: one
+  # can hold the value. A form that creates a record has no stored value to lose. Ecto leaves no such sign.
+  defp withheld(%{source: %{type: type}} = form, name) when type != :create do
+    if ash?(form), do: marker(form.data, stored_as(form, name))
+  end
+
+  defp withheld(_form, _name), do: nil
+
+  # AshPhoenix wraps the member of a union.
+  defp marker(%{__struct__: wrapper, value: value}, field)
+       when wrapper in [Ash.Union, AshPhoenix.Form.WrappedValue],
+       do: marker(value, field)
+
+  defp marker(data, field) do
+    case data do
+      %{^field => %{__struct__: Ash.ForbiddenField}} -> :forbidden
+      %{^field => %{__struct__: Ash.NotLoaded}} -> :not_loaded
+      _ -> nil
+    end
+  end
+
+  # A nested form can have another name than the relationship that it manages.
+  defp stored_as(form, name) do
+    case (form.source.form_keys[name] || [])[:managed_relationship] do
+      {_source, relationship, _opts} -> relationship
+      _ -> name
+    end
   end
 
   defp forms(form, name, default, at) do

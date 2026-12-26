@@ -154,4 +154,25 @@ defmodule Gizzard.TestApp.Islands do
 
   attr :photos, :upload, required: true
   solid :contact
+
+  @site %{name: :string, alarm: :boolean}
+
+  @doc "A form of an employee, of whom not everyone may see everything."
+  attr :form,
+       {:form,
+        %{
+          name: :string,
+          salary: :string,
+          motto: :string,
+          level: :string,
+          remote: :boolean,
+          badges: {:list, :string},
+          office: @site,
+          desks: {:list, @site},
+          home: @site,
+          cabins: {:list, @site}
+        }},
+       required: true
+
+  solid :staff
 end

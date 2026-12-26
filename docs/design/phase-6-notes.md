@@ -3,9 +3,9 @@
 Phase 6 built forms and uploads: `{:form, shape}` props, `createForm`, `:upload` props and `createUpload`, for
 Ecto changesets, plain maps and AshPhoenix forms.
 
-After the review fixes, `devenv shell -- mix test.all` passed with 395 Elixir tests, 324 browser tests in each of
-Chromium, Firefox and WebKit, lint and format. `GIZZARD_LIVE_VIEW=main` passed against LiveView's `main` at `a2024fb5`
-(`1.3.0-dev`).
+After "Fields that the server cannot show", `devenv shell -- mix test.all` passed with 408 Elixir tests, 328 browser
+tests in each of Chromium, Firefox and WebKit, lint and format. `GIZZARD_LIVE_VIEW=main` last passed after the review
+fixes, before that section, against LiveView's `main` at `a2024fb5` (`1.3.0-dev`).
 
 ## The spikes
 
@@ -43,6 +43,7 @@ Two decisions follow from the spikes:
 | 3.2 | A field that is submitted and never sent back is `{:write_only, type}` in the shape | The design names the feature and no syntax |
 | 3.2 | A form's fields are scalars, scalar structs, `Gizzard.Type`s, lists of those, `{:write_only, _}`, shapes and lists of shapes. `{Module, fields}` and Ash resources are refused (`GZ112`) | A control holds text, a choice or a box. A shape says which fields |
 | 3.2 | A form or upload attribute is `required: true`, and an island has one form | One `<form>` stands beside an island, and `createForm` cannot render a form that is absent |
+| 3.4 | `field()` and `list()` also have `available()` | So that a component can hide what the user may not see |
 | 3.4 | `createForm` also has `list().errors()`, and `input()` takes `type`, `value` and `debounce` | A checkbox or radio cannot be told from a text input otherwise |
 | 3.4 | `createUpload().add` uses `uploadTo` with the island's `phx-target`; cancelling is the application's event | As the brief asks |
 | 6.2 | The wire also holds `ref` (the companion form's DOM id), `hidden`, `forms` (nested single forms), and on a list `add`, `sort`, `drop`, `order` and `errors` | The client needs the param names, and they differ between Ecto and AshPhoenix |
@@ -52,7 +53,7 @@ Two decisions follow from the spikes:
 | 7.5 | The runtime writes values into the controls; `value` and `checked` are attributes only while the server renders | A controlled `value` attribute erases a number input's "1e", cannot select a multi-select's options, and would overwrite text typed before hydration |
 | 7.5 | Debounce is 300 ms for every control but a checkbox or radio, which send at once | A click that waits 300 ms feels broken; a select waits, because `input()` cannot tell it from a text input |
 | 6.2, 7.5 | Each form and row has a `key`, and drafts and rows are kept by it: see "The draft rule" | DOM ids say only where a field is, and another record's form or row has the same ones |
-| 6.2 | `form.data` is looked into for two things, and no value of it is sent or printed: which struct it is, for the `key`, and whether a relationship of an AshPhoenix form is `%Ash.NotLoaded{}` | Two records of different schemas can have one id. An unloaded relationship showed an empty list, whose submit could delete every record |
+| 6.2 | `form.data` is looked into for two things, and no value of it is sent or printed: which struct it is, for the `key`, and, in an AshPhoenix form that does not create a record, whether a field that the shape declares (or the relationship that its nested form manages) is `%Ash.ForbiddenField{}` or `%Ash.NotLoaded{}`. **Only the name of that struct is read, never a field of it**: `original_value` can hold the secret. `%Ash.Union{}` and AshPhoenix's `WrappedValue` are opened to reach the record in them | Two records of different schemas can have one id. AshPhoenix shows both markers as empty, and a submit of what is empty overwrote or deleted what is stored: see "Fields that the server cannot show" |
 | 7.5 | A submit button is disabled and the text controls are read-only while a submit is unanswered | LiveView skips ignored elements when it locks a form, and with uploads it reads the form only after them |
 | 6.2 | A write-only field has `held`: whether the form's params still have a value for it | The server has no value to replace the draft with, so it says when there is none any more |
 | 7.5 | `dirty()` compares with the values first shown, or those after the last valid submit; `reset()` drops the drafts | The server owns the values; to empty a form it assigns a new one |
@@ -125,6 +126,7 @@ callback (`forms.spec.ts`, "a form works without a warning in development").
 | AshPhoenix reads `_add_`, `_drop_` and `_sort_` params, `_sort_` as new positions, and keeps a list empty through `_touched` | `spike-forms.spec.ts`; `forms.spec.ts`, the list tests |
 | `phoenix_ecto` raises for an unloaded association in `to_form/4`, and gives `NotLoaded` as its value | `form_test.exs`, "an association that was not preloaded raises" |
 | `AshPhoenix.Form` gives `params` as a map for `used_input?/1` | `form_test.exs`, the Ash tests |
+| A form of AshPhoenix keeps Ash's `%Ash.ForbiddenField{}` and `%Ash.NotLoaded{}` in its `data`, has a `type`, and wraps the member of a union in `%Ash.Union{}` or `AshPhoenix.Form.WrappedValue` | `form_unavailable_test.exs` |
 
 ## Lint exceptions
 
@@ -229,11 +231,61 @@ application's own read the records and found none: load the relationship then.
 
 ### Found, and not changed
 
-- **A field that was not selected or that is forbidden is empty in an AshPhoenix form**, as in `<.input>`: AshPhoenix
-  gives `nil` for `%Ash.NotLoaded{}`, and Gizzard sends a forbidden field as empty. A submit then writes the empty
-  value, if the action accepts it. The brief allows a look at relationships alone.
+- **A write-only field that is left empty is submitted empty.** If it is an attribute that the action accepts, and not
+  an argument, the submit writes `nil` over the stored value, whether or not the actor may see it. So a secret should
+  be an argument (or a virtual field) whose change ignores an empty value, as in the README.
+- **Ash returns a record from an update without the field policies of its embedded resources.** A form that is made
+  from that record sends the hidden field of a nested form. Read the record again as the actor, as `StaffLive` does.
 - **A `mount` that makes up the id of a new record** gives it another one at each mount, so text that was typed before
   the join is dropped. Make the id when the record is saved.
+
+## Fields that the server cannot show
+
+The review left one risk: a field that the actor may not see, or that was not read, was an empty control, and a submit
+of it could overwrite what is stored. Each case was run before anything was changed.
+
+| Case | Was it overwritten? |
+|---|---|
+| Ash, hidden by a field policy | **Yes, for a checkbox (`false`), a multi-select (`[]`) and a string with `allow_empty?: true` (`""`)**, also in embedded forms and rows. A clerk who changed only a name did this in the three browsers. Other text was not: Ash reads both the empty text and its marker as `nil`, and drops a change from `nil` to `nil` |
+| Ash, not selected | **Yes, for the same three kinds**, and for the same reason |
+| Ash, a whole embedded value or list hidden | No. AshPhoenix makes a form of the marker itself, and Ash refuses each submit that has a param of it, or raises. So the form could not be used at all |
+| Ash, a relationship that is a marker (`allow_forbidden_field?`) | No. AshPhoenix raises when the application builds the form |
+| Ecto, left out by `select:` | Not for text: `nil` to `nil` is no change. **Yes for a list or a box whose schema has no default** |
+
+`only_touched?` and the `_unused_` markers protect nothing here: a browser sends every control, and Ash gets every
+param that is not a marker.
+
+**The rule: a field whose stored value the server cannot show is not sent as an empty value, and is not submitted.**
+
+- **Hidden by a field policy:** the field is sent as `unavailable: true` without a `value`, whatever the params have
+  for it, and an error of it loses its `value` variable. A nested form or a list is `null`, with none of its hidden
+  inputs. `input()` gives a disabled control *without a name*, so that a component that writes `disabled={busy()}`
+  after the spread submits nothing either. Nothing is added for "nothing chosen", and what was typed or shown before
+  the field became hidden is dropped. This holds for a write-only field too: take an argument if the actor may set
+  what they may not see.
+- **Not selected: it raises the "not loaded" error**, as an unloaded relationship, an unloaded association and an
+  unread field of a prop do. Every user would get the disabled control, so it would be a mistake of the developer's
+  that looks like a permission. Both keep the stored value. `load: [:name]`, which the message says, also reads an
+  attribute. It does not raise when the params have a value (an argument can have the name of an unloaded
+  relationship), or for a write-only field, whose empty control is right.
+- **A form that creates a record** has nothing stored, and is as it was.
+- **Ecto: nothing was changed.** The struct has the schema's default and no sign that the field was not read, so it
+  cannot be told from a field that is empty. The README says so. To send no "nothing chosen" for a box whose value
+  is `nil` would break the ordinary nullable boolean.
+
+`form_unavailable_test.exs` submits what a browser would send for the encoded form, and `form-unavailable.spec.ts` does
+it in the three browsers. The old behaviour was planted twice, and removed:
+
+| Plant | What failed |
+|---|---|
+| The encoder does not look for the markers | Six tests of `form_unavailable_test.exs`, two of `form_test.exs` and all four of `form-unavailable.spec.ts` |
+| An unavailable control keeps its name | All four of `form-unavailable.spec.ts`: `motto` and `remote` were overwritten by the controls that the component enables |
+
+A first version left the control of a nested form that is not there without its field. When the form became hidden, the
+control still showed the last value. The test of a field that becomes hidden found it.
+
+The type of `value()` does not say that the field can be unavailable: it gives `""`, or `[]` for a list, and so `""`
+for a box, whose type is `boolean`. The type of the prop's field does say it.
 
 ## Open risks for phase 7
 
@@ -242,7 +294,7 @@ application's own read the records and found none: load the relationship then.
   the shape names; give an embedded resource a public primary key; a `has_many` needs a position to keep an order; answer a
   submit by assigning a form; keep error text from
   moving the button under a click (a reply that removes a line between press and release loses the click, in any
-  LiveView page).
+  LiveView page); after a save, read the record again as the actor; do not declare a stored attribute write-only.
 - **The generator** could write a form island from an Ecto schema or an Ash action.
 - **`mix gizzard.doctor`** could check that `_sort`/`_drop` param names match `cast_assoc`'s, which fail silently
   otherwise.
