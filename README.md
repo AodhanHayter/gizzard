@@ -809,9 +809,13 @@ island with a `lazy()` part renders again in the browser:
 
 ```ts
 // assets/vite.config.ts
+import solid from "@solidjs/vite-plugin";
+import gizzard from "gizzard/vite";
+import { defineConfig } from "vite";
+
 export default defineConfig({
   server: { origin: "http://localhost:5173" },
-  plugins: [gizzard()],
+  plugins: [gizzard(solid)],
 });
 ```
 
@@ -824,7 +828,7 @@ The development server answers this only for requests from its own machine, unde
 config :gizzard, :ssr, {Gizzard.SSR.Node, bundle: {:my_app, "priv/ssr/server.mjs"}}
 ```
 
-- `vite build`, with the `gizzard()` plugin and `assets/` as its root, writes `priv/ssr/server.mjs` beside the
+- `vite build`, with the `gizzard(solid)` plugin and `assets/` as its root, writes `priv/ssr/server.mjs` beside the
   browser bundle. Run it before `mix release`, for example from your `assets.deploy` alias.
 - **The machine or image that runs the release needs Node 24 or later on `PATH`**, and no other program. Only this
   adapter needs Node at run time. The bundle holds its dependencies, so no `node_modules` is needed there.
@@ -931,7 +935,7 @@ config :my_app, MyAppWeb.Endpoint,
 [import_deps: [:gizzard, ...]]
 ```
 
-In the assets, add the `gizzard()` plugin of `gizzard/vite`, and in `app.js`:
+In the assets, add the `gizzard(solid)` plugin of `gizzard/vite`, and in `app.js`:
 
 ```js
 import { hooks as islands, ready } from "../solid/gizzard.gen";

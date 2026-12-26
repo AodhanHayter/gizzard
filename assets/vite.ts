@@ -1,9 +1,16 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 
-import solid from "@solidjs/vite-plugin";
-import { isRunnableDevEnvironment } from "vite";
-import type { PluginOption, Rolldown, ViteDevServer } from "vite";
+// Types only. A package that Mix holds in `deps/` can import neither `vite` nor the Solid plugin: npm links it, so
+// Node looks for them from that directory and finds none. The application's configuration hands the plugin in.
+import type solidPlugin from "@solidjs/vite-plugin";
+import type {
+  DevEnvironment,
+  PluginOption,
+  Rolldown,
+  RunnableDevEnvironment,
+  ViteDevServer,
+} from "vite";
 
 import { surviveIslands, within } from "./left-behind.js";
 import type { Islands, RenderInput } from "./registry.js";
@@ -73,6 +80,9 @@ async function body(request: IncomingMessage): Promise<string> {
   return text;
 }
 
+const isRunnable = (environment: DevEnvironment): environment is RunnableDevEnvironment =>
+  "runner" in environment;
+
 async function render(server: ViteDevServer, entry: string, text: string): Promise<string> {
   if (entry === "") {
     throw new Error(
@@ -84,7 +94,7 @@ async function render(server: ViteDevServer, entry: string, text: string): Promi
     throw new Error("the request is not a render request");
   }
   const environment = server.environments["ssr"];
-  if (environment === undefined || !isRunnableDevEnvironment(environment)) {
+  if (environment === undefined || !isRunnable(environment)) {
     throw new Error("Vite's ssr environment cannot run modules");
   }
   // Loaded anew after a change, as any module of the application is.
@@ -136,8 +146,13 @@ async function answer(
   }
 }
 
+const missingSolid =
+  'gizzard GZ701: gizzard() in the Vite configuration got no Solid plugin. Expected gizzard(solid), with `import solid from "@solidjs/vite-plugin"`. Pass it: plugins: [gizzard(solid)]';
+
 /**
- * The Vite plugin for an application that renders Gizzard islands. One `vite build` writes two bundles:
+ * The Vite plugin for an application that renders Gizzard islands: `gizzard(solid)`, where `solid` is the default
+ * export of `@solidjs/vite-plugin`. It applies that plugin with server rendering on, so do not add it a second time.
+ * One `vite build` writes two bundles:
  *
  * - the browser bundle, from the application's own entry, with one chunk per island and a manifest;
  * - the server bundle, `server.mjs`, with its dependencies inside it, from the registry at
@@ -147,7 +162,10 @@ async function answer(
  * top-level `build.rolldownOptions.input` stays the browser's alone. The development
  * server renders the same registry for `Gizzard.SSR.Vite`, for requests from this machine.
  */
-export default function gizzard(): PluginOption {
+export default function gizzard(solid: typeof solidPlugin): PluginOption {
+  if (!solid) {
+    throw new Error(missingSolid);
+  }
   let entry = "";
   let registry: Rolldown.InputOption = "";
 

@@ -1,13 +1,13 @@
 defmodule Gizzard.VitePluginTest do
-  # `gizzard/vite` inside an application's own Vite configuration. `npm run build` writes the plugin, as
-  # `mix test.all` does first.
+  # `gizzard/vite` inside an application's own Vite configuration, with the package where a Hex dependency is.
+  # `npm run build` writes the plugin, as `mix test.all` does first.
   use ExUnit.Case, async: true
 
-  # Under the repository, so that Node resolves `gizzard/vite` and its peers from here.
-  @root Path.expand("../../tmp/vite_plugin_test", __DIR__)
+  @repository Path.expand("../..", __DIR__)
 
   # What `phoenix_vite` writes: the entries of the browser bundle at the top level, as a list.
   @config """
+  import solid from "@solidjs/vite-plugin";
   import gizzard from "gizzard/vite";
   import { defineConfig } from "vite";
 
@@ -19,12 +19,14 @@ defmodule Gizzard.VitePluginTest do
       outDir: "../priv/static",
       emptyOutDir: true,
     },
-    plugins: [gizzard()],
+    plugins: [gizzard(solid)],
   });
   """
 
   setup_all do
-    File.rm_rf!(@root)
+    # Outside the repository, so that nothing above `deps/gizzard` has a `node_modules`, as in an application.
+    root = Path.join(System.tmp_dir!(), "gizzard_vite_#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf!(root) end)
 
     for {path, content} <- [
           {"assets/vite.config.mjs", @config},
@@ -33,39 +35,51 @@ defmodule Gizzard.VitePluginTest do
           {"assets/public/robots.txt", "User-agent: *\n"},
           {"assets/solid/gizzard.gen.ts", "export const render = () => 'server only';\n"}
         ] do
-      path = Path.join(@root, path)
+      path = Path.join(root, path)
       File.mkdir_p!(Path.dirname(path))
       File.write!(path, content)
     end
 
-    vite = Path.expand("../../node_modules/vite/bin/vite.js", __DIR__)
+    package = Path.join(root, "deps/gizzard")
+    File.mkdir_p!(Path.join(package, "priv"))
+    File.cp!(Path.join(@repository, "package.json"), Path.join(package, "package.json"))
+    File.cp_r!(Path.join(@repository, "priv/static"), Path.join(package, "priv/static"))
+
+    # What npm makes of `file:../deps/gizzard` and of the peers: links.
+    modules = Path.join(root, "assets/node_modules")
+    File.mkdir_p!(modules)
+    File.ln_s!("../../deps/gizzard", Path.join(modules, "gizzard"))
+
+    for name <- ["vite", "@solidjs", "solid-js"] do
+      File.ln_s!(Path.join([@repository, "node_modules", name]), Path.join(modules, name))
+    end
 
     {output, status} =
-      System.cmd("node", [vite, "build"],
-        cd: Path.join(@root, "assets"),
+      System.cmd("node", [Path.join(modules, "vite/bin/vite.js"), "build"],
+        cd: Path.join(root, "assets"),
         stderr_to_stdout: true
       )
 
-    %{output: output, status: status}
+    %{root: root, output: output, status: status}
   end
 
-  test "builds the server bundle from the registry alone", %{output: output, status: status} do
-    assert status == 0, output
-    bundle = File.read!(Path.join(@root, "priv/ssr/server.mjs"))
+  test "builds the server bundle from the registry alone", context do
+    assert context.status == 0, context.output
+    bundle = File.read!(Path.join(context.root, "priv/ssr/server.mjs"))
 
     assert bundle =~ "server only"
     refute bundle =~ "client only"
   end
 
-  test "keeps the public files out of the server's directory", %{status: status} do
+  test "keeps the public files out of the server's directory", %{root: root, status: status} do
     assert status == 0
-    assert File.exists?(Path.join(@root, "priv/static/robots.txt"))
-    refute File.exists?(Path.join(@root, "priv/ssr/robots.txt"))
+    assert File.exists?(Path.join(root, "priv/static/robots.txt"))
+    refute File.exists?(Path.join(root, "priv/ssr/robots.txt"))
   end
 
-  test "leaves the browser's entries to the application", %{status: status} do
+  test "leaves the browser's entries to the application", %{root: root, status: status} do
     assert status == 0
-    manifest = JSON.decode!(File.read!(Path.join(@root, "priv/static/.vite/manifest.json")))
+    manifest = JSON.decode!(File.read!(Path.join(root, "priv/static/.vite/manifest.json")))
 
     assert Enum.sort(for {name, %{"isEntry" => true}} <- manifest, do: name) ==
              ["css/app.css", "js/app.js"]

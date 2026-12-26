@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import solid from "@solidjs/vite-plugin";
 import gizzard from "gizzard/vite";
 import { defineConfig } from "vite";
 
@@ -14,7 +15,7 @@ export default defineConfig({
   root: import.meta.dirname,
   base: "/assets/",
   publicDir: false,
-  plugins: [gizzard()],
+  plugins: [gizzard(solid)],
   resolve: {
     alias: main ? { phoenix_live_view: join(tmp, "deps/phoenix_live_view") } : {},
   },
