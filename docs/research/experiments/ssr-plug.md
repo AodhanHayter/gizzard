@@ -85,4 +85,4 @@ A page with no island never reaches the parser: 0.012, 0.122 and 1.185 ms. The i
 
 ## The prototype
 
-Throwaway code, kept outside this repository at `/Users/aodhan/development/gizzard-proto/spike-ssr`, commit `3da2c44`. Its `RESULTS.md` holds the full tables and the source lines behind each surprise. Its `README.md` gives the commands to rerun the checks.
+Throwaway code, kept outside this repository at `gizzard-proto/spike-ssr`, commit `3da2c44`. Its `RESULTS.md` holds the full tables and the source lines behind each surprise. Its `README.md` gives the commands to rerun the checks.

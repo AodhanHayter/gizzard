@@ -11,15 +11,15 @@ You are producing a **design document**, not code: the shape of the library that
 - Hydration: islands hydrate before `liveSocket.connect()`, through a self-starting custom element, per the experiment below.
 
 ## Grounding (read before designing; cite it)
-- /Users/aodhan/development/gizzard/docs/research/README.md : synthesis of six research reports. Start here.
-- /Users/aodhan/development/gizzard/docs/research/experiments/hydration.md : the hydration experiment and markup contract.
-- /Users/aodhan/development/gizzard/docs/research/prior-art/live_solidjs.md : section 10 is the 150-item feature-parity checklist; sections 9 and 12 list what to fix.
-- /Users/aodhan/development/gizzard/docs/research/prior-art/elixir-landscape.md : Elixir 1.20 type checks, LiveView extension points, `attr` emission experiment (E1), typed event experiment (E2), Ash encoding and forms, TypeScript generation, agent tooling.
-- /Users/aodhan/development/gizzard/docs/research/prior-art/client-landscape.md : Solid 2 primitives, stores and `reconcile`, island isolation, the LiveView JS client, build tooling, SSR runtimes.
-- /Users/aodhan/development/gizzard/docs/research/prior-art/{live_vue,live_react,live_svelte}.md : what the sibling libraries do well and badly; each ends with ranked ideas.
-- /Users/aodhan/development/gizzard-proto/hydration : the throwaway prototype (lib/proto.ex, assets/app.jsx). Reference only.
-- Source clones for checking facts: /Users/aodhan/development/prior-art/{live_solidjs,live_vue,live_react,live_svelte}. Dependencies are not vendored; use `gh`, `curl` hexdocs or raw GitHub when you need LiveView, Solid or Ash source.
-- The Gizzard repo itself (/Users/aodhan/development/gizzard) is an empty Mix library skeleton. Do not write into it.
+- docs/research/README.md : synthesis of six research reports. Start here.
+- docs/research/experiments/hydration.md : the hydration experiment and markup contract.
+- docs/research/prior-art/live_solidjs.md : section 10 is the 150-item feature-parity checklist; sections 9 and 12 list what to fix.
+- docs/research/prior-art/elixir-landscape.md : Elixir 1.20 type checks, LiveView extension points, `attr` emission experiment (E1), typed event experiment (E2), Ash encoding and forms, TypeScript generation, agent tooling.
+- docs/research/prior-art/client-landscape.md : Solid 2 primitives, stores and `reconcile`, island isolation, the LiveView JS client, build tooling, SSR runtimes.
+- docs/research/prior-art/{live_vue,live_react,live_svelte}.md : what the sibling libraries do well and badly; each ends with ranked ideas.
+- gizzard-proto/hydration : the throwaway prototype (lib/proto.ex, assets/app.jsx). Reference only.
+- Source clones for checking facts: prior-art/{live_solidjs,live_vue,live_react,live_svelte}. Dependencies are not vendored; use `gh`, `curl` hexdocs or raw GitHub when you need LiveView, Solid or Ash source.
+- The Gizzard repo itself (the Gizzard repository) is an empty Mix library skeleton. Do not write into it.
 
 ## What the document must contain
 1. **The experience, shown first.** A complete worked example a user would write, end to end, with real code: declaring a component, the Solid `.tsx` file, calling it from HEEx in a LiveView, sending an event from Solid to the server and from the server to Solid, a stream or list prop, a form (Ecto or AshPhoenix), and what the generated TypeScript looks like. Then the same for the failure cases: show the exact compiler warning or error text a user sees for a misspelt prop, a wrong prop type, an unknown component, an unhandled event, an unencodable struct.

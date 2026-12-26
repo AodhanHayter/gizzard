@@ -86,7 +86,7 @@ The same page ran once with portals and once with the fallback, slot HTML in an 
 - **`LiveViewTest` cannot see inside a portal.** `element/2` cannot click there, and `with_target(view, "#lc")` sent the event to the parent LiveView, which crashed. A stream container moved by a portal is hidden from it too.
 
 ## The LiveView stream defect, validated
-Validated on 2026-12-24 with a single-file reproduction and no Gizzard code: on LiveView 1.2.18, 1.1.36 and `main` (`535aa6e9`), an insert at the start or at an index, an insert with a limit, and an insert followed by a delete or a reset went wrong in 90 of 90 locked runs and 0 of 45 unlocked runs, in Chromium, with a busy server, the latency simulator or a slow network. Pull request [phoenix_live_view#4558](https://github.com/phoenixframework/phoenix_live_view/pull/4558) fixes it: built locally, 0 of 90 went wrong. It was open when this was written and was merged into `main` on 2026-12-24 (merge commit `8de646a2`). Its changelog entry is under v1.3, which is not released yet, so the defect stays in 1.2. Nothing was reported upstream, because it would duplicate that pull request. The reproduction is kept outside this repository at `/Users/aodhan/development/gizzard-proto/lv-stream-lock`.
+Validated on 2026-12-24 with a single-file reproduction and no Gizzard code: on LiveView 1.2.18, 1.1.36 and `main` (`535aa6e9`), an insert at the start or at an index, an insert with a limit, and an insert followed by a delete or a reset went wrong in 90 of 90 locked runs and 0 of 45 unlocked runs, in Chromium, with a busy server, the latency simulator or a slow network. Pull request [phoenix_live_view#4558](https://github.com/phoenixframework/phoenix_live_view/pull/4558) fixes it: built locally, 0 of 90 went wrong. It was open when this was written and was merged into `main` on 2026-12-24 (merge commit `8de646a2`). Its changelog entry is under v1.3, which is not released yet, so the defect stays in 1.2. Nothing was reported upstream, because it would duplicate that pull request. The reproduction is kept outside this repository at `gizzard-proto/lv-stream-lock`.
 
 ## Not observed
 
@@ -102,4 +102,4 @@ Validated on 2026-12-24 with a single-file reproduction and no Gizzard code: on 
 
 ## The prototype
 
-Throwaway code, kept outside this repository at `/Users/aodhan/development/gizzard-proto/spike-dom`, commit `a725616`. Its `RESULTS.md` holds every row, and `out/` the last output of each script. Its `README.md` gives the commands to rerun the checks.
+Throwaway code, kept outside this repository at `gizzard-proto/spike-dom`, commit `a725616`. Its `RESULTS.md` holds every row, and `out/` the last output of each script. Its `README.md` gives the commands to rerun the checks.

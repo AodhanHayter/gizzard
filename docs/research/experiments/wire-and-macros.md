@@ -105,4 +105,4 @@ These stay silent:
 
 ## The prototype
 
-Throwaway code, kept outside this repository at `/Users/aodhan/development/gizzard-proto/spike-wire`, commit `a4c732a`. Its `RESULTS.md` holds the full tables and `macro/output.txt` the compiler's own output. Its `README.md` gives the commands to rerun the checks.
+Throwaway code, kept outside this repository at `gizzard-proto/spike-wire`, commit `a4c732a`. Its `RESULTS.md` holds the full tables and `macro/output.txt` the compiler's own output. Its `README.md` gives the commands to rerun the checks.

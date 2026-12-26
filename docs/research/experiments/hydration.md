@@ -67,4 +67,4 @@ Versions: phoenix 1.8.19, phoenix_live_view 1.2.18, solid-js 2.0.6, `@solidjs/vi
 
 ## The prototype
 
-Throwaway code, kept outside this repository at `/Users/aodhan/development/gizzard-proto/hydration`, commit `f192cf5`. Its `RESULTS.md` holds the full table, and the Solid and LiveView source lines behind each surprise. Its `README.md` gives the commands to rerun the check.
+Throwaway code, kept outside this repository at `gizzard-proto/hydration`, commit `f192cf5`. Its `RESULTS.md` holds the full table, and the Solid and LiveView source lines behind each surprise. Its `README.md` gives the commands to rerun the check.
