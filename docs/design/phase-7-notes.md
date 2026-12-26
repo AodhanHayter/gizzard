@@ -32,7 +32,7 @@ page in Chromium in development and from a `mix release`.
 
 | Surprise | What it means | Where it went |
 |---|---|---|
-| `{:lazy_html, only: :test}` in a fresh application, and Gizzard needs it everywhere | `deps.get` fails | The installer removes `only:` |
+| `{:lazy_html, only: :test}` in a fresh application, and Gizzard asked for it everywhere | `deps.get` fails. Igniter 0.9.0 has a repair for this conflict that never runs, because `get_deps!` raises first, so `mix igniter.install gizzard` failed on every fresh application | **Fixed**: `lazy_html` is optional, as in LiveView. With `--ssr` the installer removes `only:` |
 | `gizzard/vite` could not build beside `phoenix_vite`: Vite merges the top-level `build.rollupOptions.input`, a list, into the server build | **Library defect**: no server bundle, and no development rendering | Fixed |
 | The server bundle's directory got a copy of `assets/public/` | Library defect, harmless | Fixed |
 | `gizzard/vite` imported `vite` and `@solidjs/vite-plugin` itself. npm links a `file:` dependency, so Node looks for them from `deps/gizzard`, finds none, and Vite cannot load its configuration. It works only where the package is a checkout with its own `node_modules` | **Library defect**: a Hex install could not have built | Fixed: `gizzard(solid)` |
@@ -45,6 +45,23 @@ page in Chromium in development and from a `mix release`.
 | A release's pages name their assets as `https://host/...`, from `url:` in `runtime.exs` | A release tried on a laptop loads no JavaScript. Behind TLS it is right | The guides |
 | Phoenix's generated Dockerfile cannot build the application: no Node, `npm install` and `mix compile` before `COPY assets` | The image does not build | The guides give the Dockerfile, the doctor checks it |
 | Without a database the development server serves pages and logs connection errors without end | Noise only | |
+
+## The installer
+
+`mix gizzard.install` is [`Gizzard.Setup.Installer`](../../lib/gizzard/setup/installer.ex).
+[`test/install/installer_test.exs`](../../test/install/installer_test.exs) runs it with no prompts on three generated
+applications: a fresh one, one with an `app.js` of its own, and one with an asset build of its own.
+
+| What it met | What it does |
+|---|---|
+| The `igniter_new` archive adds Igniter for one command and removes it again. The application was then left with Gizzard modules compiled against it, and **did not compile** | The installer's modules compile with or without Igniter. Running it again takes the same `mix igniter.install` command |
+| A module body expands the macros of both branches of an `if`, so `use Igniter.Mix.Task` failed where Igniter was absent | Two whole modules, and `__mix_recompile__?/0` |
+| `phoenix_vite.install` cannot run twice, and replaces the asset build | It runs only where there is no Vite configuration, `assets/package.json` or `assets/build.js`. With one of the last two and no Vite, the installer stops and changes nothing (`GZ703`) |
+| `phoenix_vite` replaces the root layout's tags only where they are as `mix phx.new` wrote them, and says nothing otherwise | The installer reads the layout afterwards and prints the tags to write (`GZ702`) |
+
+What it cannot do, and prints instead: any line of `app.js`, the Vite configuration or `app.css` whose anchor is not
+there (every line of that file then), `package.json` with Solid 1, `tsconfig.json` with another library's JSX or with
+comments inside the object, a missing `:browser` pipeline or `html_helpers/0`, and a Dockerfile.
 
 ## The container check
 

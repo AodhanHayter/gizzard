@@ -248,8 +248,11 @@ defmodule Gizzard.Setup.Project do
           "Put `<.hello name=\"you\" />` in a page of yours to see it."
       )
     else
+      path = "lib/#{Macro.underscore(context.web)}/live/hello_live.ex"
+
       igniter
-      |> Igniter.create_new_file("lib/#{Macro.underscore(context.web)}/live/hello_live.ex", """
+      |> keep_at(path)
+      |> Igniter.create_new_file(path, """
       defmodule #{inspect(page)} do
         @moduledoc "A page with the example island of `mix gizzard.install`. Delete it when you have your own."
         use #{inspect(context.web)}, :live_view
@@ -269,6 +272,15 @@ defmodule Gizzard.Setup.Project do
         with_pipelines: [:browser]
       )
     end
+  end
+
+  # Igniter would move a new LiveView out of `live/`, where `mix phx.new`'s live reload looks, unless the
+  # application has Igniter's Phoenix extension. This holds for this run only.
+  defp keep_at(igniter, path) do
+    config = igniter.assigns[:igniter_exs] || []
+    unmoved = Keyword.get(config, :dont_move_files, [~r"lib/mix"])
+
+    Igniter.assign(igniter, :igniter_exs, Keyword.put(config, :dont_move_files, [path | unmoved]))
   end
 
   defp import_islands(igniter, context, islands) do

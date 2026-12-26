@@ -36,6 +36,8 @@ defmodule Gizzard.Install.InstallerTest do
     app = InstallApp.new!("installer")
     output = install!(app, [])
     refute output =~ "GZ70", output
+    # Where Phoenix's live reload looks.
+    assert InstallApp.read!(app, "lib/my_app_web/live/hello_live.ex") =~ "MyAppWeb.HelloLive"
 
     check!(app)
     # Production too, where an application without server rendering has no `lazy_html`.

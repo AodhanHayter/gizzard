@@ -79,3 +79,6 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ822` | `mix gizzard.doctor` | The Dockerfile has no Node where it is needed |
 | `GZ823` | `mix gizzard.doctor` | The application does not compile, so only its files were checked |
 | `GZ824` | `mix gizzard.doctor` | `--format` is neither `text` nor `json` |
+| `GZ901` | `mix gizzard.gen.island` | A name or a `name:type` argument is not one that it takes |
+| `GZ902` | `mix gizzard.gen.island` | The name is taken, by an island, a function or a component file. Nothing was written |
+| `GZ903` | `mix gizzard.gen.island` | There is no islands module to write to, or more than one: name it with `--module` |
