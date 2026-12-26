@@ -2,47 +2,61 @@ defmodule Gizzard.Doctor.Project do
   @moduledoc false
   # The Mix project, its configuration and its compiled declarations.
 
+  alias Gizzard.Doctor.Assets
   alias Gizzard.Doctor.Check
   alias Gizzard.Info
+  alias Gizzard.Setup.Layout
   alias Gizzard.TypeScript.Stale
 
   @spec checks(atom()) :: [Check.t()]
   def checks(app) do
     islands = Info.compiled()
 
-    [compilers()] ++
-      reloader(app) ++ [generated(islands)] ++ components(islands) ++ [hashing()]
+    [compilers(Mix.Project.config()[:compilers] || Mix.compilers())] ++
+      reloader(app) ++
+      [generated(islands)] ++
+      components(islands) ++
+      [
+        hashing(
+          List.wrap(Mix.Project.config()[:aliases][:"assets.deploy"]),
+          Assets.vite_config()
+        )
+      ]
   end
 
-  @doc false
-  @spec compilers() :: Check.t()
-  def compilers do
-    compilers = Mix.Project.config()[:compilers] || Mix.compilers()
-    at = Enum.find_index(compilers, &(&1 == :gizzard))
+  @doc "The check of `compilers:`. The place of `:gizzard` in it does not matter: it waits for `:elixir`."
+  @spec compilers([atom()]) :: Check.t()
+  def compilers(compilers) do
     fix = "Write compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard] in mix.exs."
     file = [file: "mix.exs", line: Check.line(File.read!("mix.exs"), ~r/compilers:/)]
+    colocated = if :phoenix_live_view not in compilers, do: colocated()
 
     cond do
-      at == nil ->
+      :gizzard not in compilers ->
         Check.fail("GZ812", "compilers does not list :gizzard", fix, file)
 
-      at < Enum.find_index(compilers, &(&1 == :elixir)) ->
-        Check.fail("GZ812", "compilers lists :gizzard before :elixir", fix, file)
-
-      :phoenix_live_view not in compilers ->
+      colocated ->
         Check.fail(
           "GZ812",
-          "compilers lost :phoenix_live_view, which colocated hooks need",
+          "compilers lost :phoenix_live_view, which the colocated code in #{colocated} needs",
           fix,
           file
         )
 
+      :phoenix_live_view in compilers ->
+        Check.ok("GZ812", "compilers: :gizzard is listed, and :phoenix_live_view is kept")
+
       true ->
-        Check.ok(
-          "GZ812",
-          "compilers: :gizzard runs after :elixir, and :phoenix_live_view is kept"
-        )
+        Check.ok("GZ812", "compilers: :gizzard is listed")
     end
+  end
+
+  # A file that uses what LiveView's compiler collects.
+  defp colocated do
+    "assets/{js,css}/*.{js,ts,css}"
+    |> Path.wildcard()
+    |> Enum.concat(Path.wildcard("lib/**/*.{ex,heex}"))
+    |> Enum.find(&(File.read!(&1) =~ ~r/phoenix-colocated|Colocated(?:Hook|JS|CSS)\b/))
   end
 
   # Only an endpoint that reloads code needs it.
@@ -109,37 +123,67 @@ defmodule Gizzard.Doctor.Project do
     end
   end
 
-  # Vite names its files by their content, and Phoenix reads them from Vite's manifest.
-  defp hashing do
-    deploy = List.wrap(Mix.Project.config()[:aliases][:"assets.deploy"])
-    layouts = Path.wildcard("lib/**/root.html.heex")
-    old = Enum.find(layouts, &(File.read!(&1) =~ ~s|~p"/assets/js/app.js"|))
+  @doc """
+  Whether the pages load what Vite builds. Vite names its files by their content, and the layout reads those names
+  from Vite's manifest, or the configuration gives fixed names. `deploy` is the `assets.deploy` alias.
+  """
+  @spec hashing([term()], String.t() | nil) :: Check.t()
+  def hashing(deploy, vite_config) do
+    problems =
+      for path <- Path.wildcard("lib/**/root.html.heex"),
+          do: {path, Layout.problem(File.read!(path), vite_config)}
 
-    cond do
-      Enum.any?(deploy, &(to_string(inspect(&1)) =~ "phx.digest")) ->
-        Check.fail(
-          "GZ814",
-          "assets.deploy runs mix phx.digest, which renames what Vite built, so the app loads twice",
-          "Remove phx.digest from the assets.deploy alias in mix.exs.",
-          file: "mix.exs",
-          line: Check.line(File.read!("mix.exs"), ~r/phx\.digest/),
-          read: "mix.exs"
-        )
-
-      old ->
-        Check.fail(
-          "GZ814",
-          "#{old} loads /assets/js/app.js, which Vite does not write",
-          "Use <PhoenixVite.Components.assets> in the layout, which reads Vite's manifest.",
-          file: old,
-          line: Check.line(File.read!(old), ~r|/assets/js/app\.js|),
-          read: old
-        )
-
-      true ->
-        Check.ok("GZ814", "Vite alone names the built files, and mix phx.digest does not",
-          read: "mix.exs"
-        )
+    # An application's own names may be made for `mix phx.digest`. Those of Vite's manifest are not.
+    if Enum.any?(deploy, &(inspect(&1) =~ "phx.digest")) and List.keymember?(problems, nil, 1) do
+      Check.fail(
+        "GZ814",
+        "assets.deploy runs mix phx.digest, which renames what Vite built, so the app loads twice",
+        "Remove phx.digest from the assets.deploy alias in mix.exs.",
+        file: "mix.exs",
+        line: Check.line(File.read!("mix.exs"), ~r/phx\.digest/),
+        read: "mix.exs"
+      )
+    else
+      layout(problems)
     end
+  end
+
+  defp layout(problems) do
+    broken = Enum.find(problems, &match?({_, {:broken, _}}, &1))
+
+    case broken || Enum.find(problems, List.first(problems), &(elem(&1, 1) != nil)) do
+      {path, {:broken, reason}} ->
+        Check.fail(
+          "GZ814",
+          "#{path} #{reason}",
+          "Use <PhoenixVite.Components.assets> in the layout, which reads Vite's manifest.",
+          file: path,
+          line: Check.line(File.read!(path), ~r|/assets/[^"']*app\.js|),
+          read: path
+        )
+
+      {path, nil} ->
+        Check.ok(
+          "GZ814",
+          "the root layout reads the names of the built files from Vite's manifest, and assets.deploy runs no " <>
+            "mix phx.digest",
+          read: path
+        )
+
+      {path, {:unclear, reason}} ->
+        unread("#{path} #{reason}", path)
+
+      nil ->
+        unread("there is no root.html.heex under lib/", nil)
+    end
+  end
+
+  defp unread(reason, path) do
+    Check.skip(
+      "GZ814",
+      "how the pages load what Vite builds was not checked: #{reason}",
+      "Open a page of a production build, and look for one script of type \"module\" that loads.",
+      read: path
+    )
   end
 end

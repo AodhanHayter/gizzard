@@ -82,7 +82,7 @@ defmodule Gizzard.Install.DoctorTest do
 
   test "in text, one line for each check, the fix under a failure, and the count", %{app: app} do
     assert {output, 0} = InstallApp.stdout(app, ["gizzard.doctor"])
-    assert output =~ "ok    GZ812  compilers: :gizzard runs after :elixir"
+    assert output =~ "ok    GZ812  compilers: :gizzard is listed"
 
     assert output =~
              "ok    GZ811  assets/js/app.js waits for the islands before it connects (read from assets/js/app.js)"
@@ -408,6 +408,32 @@ defmodule Gizzard.Install.DoctorTest do
     File.rm!(Path.join(app, "priv/ssr/server.mjs"))
     {checks, 1} = doctor(app, env)
     assert [%{"status" => "fail", "fix" => "Run vite build" <> _}] = checks["GZ820"]
+
+    # On a machine without the variables of production. The code compiles, and the rest is still checked.
+    {checks, 1} = doctor(app, Enum.reject(env, &(elem(&1, 0) == "DATABASE_URL")))
+    refute checks["GZ823"]
+    assert [%{"status" => "skip", "message" => message}] = checks["GZ825"]
+    assert message =~ "DATABASE_URL is missing"
+    assert [%{"status" => "ok"}] = checks["GZ812"]
+
+    # The plug alone renders nothing.
+    path = "config/prod.exs"
+    original = InstallApp.read!(app, path)
+
+    InstallApp.write!(
+      app,
+      path,
+      String.replace(original, ~r/^config :gizzard,\s+ssr:.*?\}\}\n/ms, "")
+    )
+
+    try do
+      {checks, 1} = doctor(app, env)
+      assert [%{"status" => "fail", "message" => message, "fix" => fix}] = checks["GZ817"]
+      assert message =~ "no adapter is configured in production"
+      assert fix =~ "config/prod.exs"
+    after
+      InstallApp.write!(app, path, original)
+    end
   end
 
   test "without a development server, rendering is skipped, not passed or failed", %{app: app} do

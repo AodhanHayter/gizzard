@@ -40,16 +40,36 @@ defmodule Gizzard.Doctor.Packages do
 
   defp live_view_client do
     elixir = app_version(:phoenix_live_view)
-    client = installed("assets/node_modules/phoenix_live_view")
 
-    Check.that(
-      client == elixir,
-      "GZ803",
-      {"the LiveView JavaScript client is #{client}, as the server",
-       "the LiveView JavaScript client is #{client || "not installed"}, and the server is #{elixir}",
-       ~s|Ask for "phoenix_live_view": "file:../deps/phoenix_live_view" in assets/package.json and run | <>
-         "npm --prefix assets install."},
-      file: "assets/package.json"
+    fix =
+      ~s|Ask for "phoenix_live_view": "file:../deps/phoenix_live_view" in assets/package.json and run | <>
+        "npm --prefix assets install."
+
+    case installed(directory("phoenix_live_view")) do
+      nil ->
+        Check.skip(
+          "GZ803",
+          "there is no npm package phoenix_live_view, and whether Vite takes the one in deps/ was not checked",
+          fix
+        )
+
+      client ->
+        Check.that(
+          client == elixir,
+          "GZ803",
+          {"the LiveView JavaScript client is #{client}, as the server",
+           "the LiveView JavaScript client is #{client}, and the server is #{elixir}", fix},
+          file: "assets/package.json"
+        )
+    end
+  end
+
+  # A workspace keeps the packages of `assets/` in the project's root.
+  defp directory(name) do
+    Enum.find(
+      ["assets/node_modules/#{name}", "node_modules/#{name}"],
+      "assets/node_modules/#{name}",
+      &File.exists?/1
     )
   end
 
@@ -66,13 +86,20 @@ defmodule Gizzard.Doctor.Packages do
         )
 
       _ ->
-        Check.fail("GZ804", "there is no node on PATH", "Install Node 24.")
+        if List.keymember?(Mix.Project.config()[:deps], :bun, 0),
+          do:
+            Check.skip(
+              "GZ804",
+              "there is no node on PATH, and Bun, which this application has, was not checked",
+              "Install Node 24 if pages are rendered on the server."
+            ),
+          else: Check.fail("GZ804", "there is no node on PATH", "Install Node 24.")
     end
   end
 
   # npm links a `file:` dependency. A copy would keep the old JavaScript after `mix deps.update`.
   defp gizzard_package do
-    path = "assets/node_modules/gizzard"
+    path = directory("gizzard")
     wanted = app_version(:gizzard)
 
     case {File.read_link(path), installed(path)} do
@@ -99,7 +126,7 @@ defmodule Gizzard.Doctor.Packages do
         Check.fail(
           "GZ805",
           "npm copied the package gizzard, so it stays as it is when the dependency changes",
-          "Remove install-links from .npmrc, delete assets/node_modules/gizzard and run npm --prefix assets install.",
+          "Remove install-links from .npmrc, delete #{path} and run npm --prefix assets install.",
           file: "assets/.npmrc"
         )
     end
@@ -147,17 +174,15 @@ defmodule Gizzard.Doctor.Packages do
   end
 
   # Every place where npm and a linked package keep packages. One directory that two links reach is one copy. A
-  # checkout of Gizzard has development packages of its own, which `gizzard()` leaves out of the bundle.
+  # checkout of Gizzard has development packages of its own, which `gizzard(solid)` leaves out of the bundle. What
+  # the project's root has is reached only if `assets/` has none.
   defp copies(name) do
-    [
-      "assets/node_modules",
-      "assets/node_modules/*/node_modules",
-      "assets/node_modules/@*/*/node_modules",
-      "node_modules",
-      "deps/*/node_modules"
-    ]
+    root = Path.dirname(directory(name))
+    root = if String.starts_with?(name, "@"), do: Path.dirname(root), else: root
+
+    [root, "#{root}/*/node_modules", "#{root}/@*/*/node_modules"]
     |> Enum.flat_map(&Path.wildcard(Path.join([&1, name, "package.json"])))
-    |> Enum.reject(&(&1 =~ ~r{^(assets/node_modules|deps)/gizzard/}))
+    |> Enum.reject(&String.starts_with?(&1, "#{root}/gizzard/"))
     |> Enum.uniq_by(&File.stat!(&1).inode)
     |> Enum.map(&installed(Path.dirname(&1)))
     |> Enum.sort()

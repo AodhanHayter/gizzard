@@ -13,7 +13,8 @@ defmodule Mix.Tasks.Gizzard.Doctor do
   runs.
 
   Run it with the development server started, so that it can render an island through Vite, and with
-  `MIX_ENV=prod` after a build, to check the production adapter.
+  `MIX_ENV=prod` after a build, to check the production adapter. `config/runtime.exs` is run too, so set the
+  environment variables that it reads.
 
   `--format json` prints an object with `ok` and `checks` on one line, the last of standard output. Mix may print
   its own messages before it, when it has to compile a dependency first. Each check has `code`, `status` (`"ok"`, `"fail"` or
@@ -64,22 +65,26 @@ defmodule Mix.Tasks.Gizzard.Doctor do
 
   defp checks do
     case compile() do
-      :ok -> Doctor.checks(Mix.Project.config()[:app])
+      :ok -> Doctor.checks(Mix.Project.config()[:app], configure())
       {:error, error} -> Doctor.uncompiled(error)
     end
   end
 
-  # Without writing gizzard.gen.ts, so that the check of it sees what is there. Then the configuration.
+  # The error of `config/runtime.exs`, or `nil`.
+  defp configure do
+    Mix.Task.run("app.config")
+    nil
+  rescue
+    error -> error
+  end
+
+  # Without writing gizzard.gen.ts, so that the check of it sees what is there.
   defp compile do
     Process.put(:gizzard_no_write, true)
 
     case Mix.Task.run("compile") do
-      {:error, _} ->
-        {:error, "mix compile reports errors"}
-
-      _ ->
-        Mix.Task.run("app.config")
-        :ok
+      {:error, _} -> {:error, "mix compile reports errors"}
+      _ -> :ok
     end
   rescue
     error -> {:error, error |> Exception.message() |> String.split("\n") |> hd()}

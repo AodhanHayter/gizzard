@@ -4,7 +4,6 @@ defmodule Gizzard.Doctor.ServerRendering do
   # rendering off, one line says so.
 
   alias Gizzard.Doctor.Check
-  alias Gizzard.Doctor.Project
   alias Gizzard.Island
 
   # One island that renders proves the way there. A component may fail on sample values that no real page sends.
@@ -12,17 +11,16 @@ defmodule Gizzard.Doctor.ServerRendering do
   # How often to ask again while the pool starts its Node processes.
   @waits 100
 
-  @spec checks(atom(), [Island.t()]) :: [Check.t()]
-  def checks(app, islands) do
-    routers = routers(app)
-
-    plugged =
-      Enum.find(routers, fn {_, source} -> source =~ ~r/^\s*plug[\s(]+Gizzard\.SSR\b/m end)
-
+  @doc """
+  The checks of the application `app` in `environment`. `configured?` is false where `config/runtime.exs` could not be
+  run, so that what it sets is not known.
+  """
+  @spec checks(atom(), [Island.t()], atom(), boolean()) :: [Check.t()]
+  def checks(app, islands, environment, configured?) do
     adapter = adapter()
 
-    cond do
-      plugged == nil and adapter == nil ->
+    case {plug(), adapter} do
+      {nil, nil} when configured? ->
         [
           Check.ok(
             "GZ817",
@@ -30,7 +28,26 @@ defmodule Gizzard.Doctor.ServerRendering do
           )
         ]
 
-      plugged == nil ->
+      {{:mentioned, path}, _} ->
+        [
+          Check.skip(
+            "GZ817",
+            "#{path} names Gizzard.SSR, and not as a line `plug Gizzard.SSR`, so server rendering was not checked",
+            "Open a page with an island and look for its HTML in the page's source.",
+            read: path
+          )
+        ]
+
+      {_, nil} when not configured? ->
+        [
+          Check.skip(
+            "GZ817",
+            "config :gizzard, :ssr names no adapter outside config/runtime.exs, which could not be run",
+            "Fix the line with GZ825 first."
+          )
+        ]
+
+      {nil, _} ->
         [
           Check.fail(
             "GZ817",
@@ -39,22 +56,51 @@ defmodule Gizzard.Doctor.ServerRendering do
           )
         ]
 
-      true ->
-        {path, source} = plugged
-
+      {{:plug, path, _}, nil} when environment == :prod ->
         [
-          Check.ok("GZ817", "the router has plug Gizzard.SSR", read: path),
-          lazy_html()
-        ] ++ csp(path, source) ++ [render(adapter, islands)]
+          Check.fail(
+            "GZ817",
+            "the router has plug Gizzard.SSR, and no adapter is configured in production, so no page is rendered " <>
+              "on the server",
+            "Add config :gizzard, ssr: {Gizzard.SSR.Node, bundle: {#{inspect(app)}, \"priv/ssr/server.mjs\"}} to " <>
+              "config/prod.exs.",
+            file: "config/prod.exs",
+            read: path
+          )
+        ]
+
+      {{:plug, path, source}, _} ->
+        [Check.ok("GZ817", "the router has plug Gizzard.SSR", read: path), lazy_html()] ++
+          csp(path, source) ++ [render(adapter, islands, environment)]
     end
   end
 
-  # The application's routers, each with the source that it was compiled from.
-  defp routers(app) do
-    for router <- Project.modules(app, :__routes__),
-        path = Path.relative_to_cwd(to_string(router.module_info(:compile)[:source])),
-        File.regular?(path),
-        do: {path, File.read!(path)}
+  @doc "Whether pages are rendered with Node in production: the plug is there and a configuration names the adapter."
+  @spec node?() :: boolean()
+  def node? do
+    match?({:plug, _, _}, plug()) and
+      Enum.any?(
+        Path.wildcard("config/*.exs"),
+        &(File.read!(&1) =~ ~r/^[^#\n]*Gizzard\.SSR\.Node\b/m)
+      )
+  end
+
+  # The file with `plug Gizzard.SSR`, a router or a module that routers use, or else one that names the plug in
+  # another way.
+  defp plug do
+    sources = for path <- Path.wildcard("lib/**/*.ex"), do: {path, File.read!(path)}
+
+    plugged =
+      Enum.find(sources, fn {_, source} -> source =~ ~r/^\s*plug[\s(]+Gizzard\.SSR\b/m end)
+
+    named =
+      Enum.find(sources, fn {_, source} -> source =~ ~r/^[^#\n]*\bGizzard\.\{?[^\n]*\bSSR\b/m end)
+
+    case {plugged, named} do
+      {{path, source}, _} -> {:plug, path, source}
+      {nil, {path, _}} -> {:mentioned, path}
+      {nil, nil} -> nil
+    end
   end
 
   defp adapter do
@@ -66,41 +112,60 @@ defmodule Gizzard.Doctor.ServerRendering do
   end
 
   defp lazy_html do
-    restricted? =
-      Enum.any?(Mix.Project.config()[:deps], fn
-        {:lazy_html, _, options} -> options[:only] != nil
-        {:lazy_html, options} when is_list(options) -> options[:only] != nil
-        _ -> false
+    only =
+      Enum.find_value(Mix.Project.config()[:deps], :missing, fn
+        {:lazy_html, _, options} -> {:only, options[:only]}
+        {:lazy_html, options} when is_list(options) -> {:only, options[:only]}
+        {:lazy_html, _} -> {:only, nil}
+        _ -> nil
       end)
 
-    declared? = Enum.any?(Mix.Project.config()[:deps], &(elem(&1, 0) == :lazy_html))
+    production? =
+      case only do
+        {:only, environments} -> environments == nil or :prod in List.wrap(environments)
+        :missing -> false
+      end
 
-    Check.that(
-      declared? and not restricted?,
-      "GZ818",
-      {"lazy_html is a dependency in every environment",
-       "lazy_html is not a dependency in every environment, so a release cannot render on the server",
-       ~s|Write {:lazy_html, "~> 0.1"} in deps, without only:, and run mix deps.get.|},
-      file: "mix.exs",
-      line: Check.line(File.read!("mix.exs"), ~r/:lazy_html/),
-      read: "mix.exs"
-    )
+    if only == :missing and Code.ensure_loaded?(LazyHTML) do
+      Check.skip(
+        "GZ818",
+        "lazy_html comes from another package, and whether it does in production was not checked",
+        ~s|Write {:lazy_html, "~> 0.1"} in deps, and run mix deps.get.|,
+        read: "mix.exs"
+      )
+    else
+      Check.that(
+        production?,
+        "GZ818",
+        {"lazy_html is a dependency in production",
+         "lazy_html is not a dependency in every environment, so a release cannot render on the server",
+         ~s|Write {:lazy_html, "~> 0.1"} in deps, without only:, and run mix deps.get.|},
+        file: "mix.exs",
+        line: Check.line(File.read!("mix.exs"), ~r/:lazy_html/),
+        read: "mix.exs"
+      )
+    end
   end
 
   defp csp(path, source) do
     case Regex.run(~r/^\s*plug[\s(]+Gizzard\.SSR\s*,\s*nonce:\s*:(\w+)/m, source) do
       [_, key] ->
-        layouts = Path.wildcard("lib/**/root.html.heex")
+        found =
+          "lib/**/*.{heex,ex}"
+          |> Path.wildcard()
+          |> Enum.find(&(File.read!(&1) =~ ~r/property=["']csp-nonce["']/))
+
+        layout = List.first(Path.wildcard("lib/**/root.html.heex")) || path
 
         [
           Check.that(
-            Enum.any?(layouts, &(File.read!(&1) =~ ~s|property="csp-nonce"|)),
+            found != nil,
             "GZ819",
             {"the root layout has the csp-nonce meta tag",
              "plug Gizzard.SSR has a nonce, and no root layout has the csp-nonce meta tag that Vite reads",
              ~s|Add <meta property="csp-nonce" nonce={@conn.assigns[:#{key}]} /> to root.html.heex.|},
-            file: List.first(layouts) || path,
-            read: List.first(layouts) || path
+            file: layout,
+            read: found || layout
           )
         ]
 
@@ -109,15 +174,15 @@ defmodule Gizzard.Doctor.ServerRendering do
     end
   end
 
-  defp render(nil, _islands) do
+  defp render(nil, _islands, environment) do
     Check.skip(
       "GZ820",
-      "no server rendering adapter is configured in the #{Mix.env()} environment",
+      "no server rendering adapter is configured in the #{environment} environment",
       "Run MIX_ENV=prod mix gizzard.doctor to check the one of production."
     )
   end
 
-  defp render({adapter, options}, islands) do
+  defp render({adapter, options}, islands, _environment) do
     with :ok <- bundle(options[:bundle]),
          {:ok, _} <- Application.ensure_all_started(:gizzard),
          [_ | _] = candidates <- candidates(islands) do
@@ -171,15 +236,18 @@ defmodule Gizzard.Doctor.ServerRendering do
         )
 
       {:ok, %{islands: %{"gizzard-doctor" => {:error, error}}}} ->
-        try_each(adapter, options, rest, failure || failed(adapter, island, error))
+        try_each(adapter, options, rest, worse(failure, failed(adapter, island, error)))
 
       {:error, reason} ->
         unavailable(adapter, reason)
 
       other ->
-        failed(adapter, island, "it answered #{inspect(other, limit: 3)}")
+        broken(adapter, island, "it answered #{inspect(other, limit: 3)}")
     end
   end
+
+  defp worse(%Check{status: :fail} = failure, _), do: failure
+  defp worse(_, failure), do: failure
 
   defp ask(adapter, batch, options, waits) do
     case adapter.render(batch, options) do
@@ -192,9 +260,23 @@ defmodule Gizzard.Doctor.ServerRendering do
     end
   end
 
+  # The values are made up, so a component may be right to fail on them. A name that the server does not have, a
+  # fault that Gizzard names and a component without props are no matter of values.
   defp failed(adapter, island, error) do
     [first | _] = String.split(to_string(error), "\n")
 
+    if island.props == [] or first =~ ~r/\bGZ\d{3}\b|\bis not defined\b/,
+      do: broken(adapter, island, first),
+      else:
+        Check.skip(
+          "GZ820",
+          "<.#{island.name}> does not render on the server with the sample values of the doctor, which may be the " <>
+            "reason: #{first}",
+          "Open a page with it and look for GZ6 codes in the log."
+        )
+  end
+
+  defp broken(adapter, island, first) do
     Check.fail(
       "GZ820",
       "<.#{island.name}> does not render on the server through #{inspect(adapter)}: #{first}",

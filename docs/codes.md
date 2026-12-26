@@ -54,31 +54,33 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ611` | application start | The adapter did not start, for example because of its options. Pages are sent without server rendering, and Gizzard tries again after a growing pause. Logged once, until it starts |
 | `GZ612` | router | `plug Gizzard.SSR` needs the `lazy_html` package, and the environment does not have it. `mix phx.new` asks for it in tests only |
 | `GZ701` | Vite configuration | `gizzard()` got no Solid plugin. Pass the default export of `@solidjs/vite-plugin`: `gizzard(solid)` |
-| `GZ702` | `mix gizzard.install`, warning | A file was left as it was. The message gives the lines to add and where |
-| `GZ703` | `mix gizzard.install` | The installer stopped and changed nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way |
-| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs, such as a router, a `:browser` pipeline or `html_helpers/0` |
+| `GZ702` | `mix gizzard.install`, warning | Gizzard added nothing to a file, or did not install the npm packages. The message gives the lines to add and where, or what to run |
+| `GZ703` | `mix gizzard.install` | The installer stopped and wrote nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way, and not with Vite in `assets/`. The message says what it found |
+| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and writes nothing. Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
 | `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
 | `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2 |
 | `GZ803` | `mix gizzard.doctor` | The LiveView JavaScript client is not the server's version |
 | `GZ804` | `mix gizzard.doctor` | There is no Node 24 or later on `PATH` |
 | `GZ805` | `mix gizzard.doctor` | The npm package `gizzard` is missing, of another version, or a copy instead of a link |
 | `GZ806` | `mix gizzard.doctor` | `solid-js` or `@solidjs/web` is missing, too old, or installed twice |
-| `GZ807` | `mix gizzard.doctor` | The Vite configuration does not have `gizzard(solid)` |
+| `GZ807` | `mix gizzard.doctor` | The Vite configuration does not have `gizzard(solid)`, or calls `gizzard()` without its argument |
 | `GZ808` | `mix gizzard.doctor` | `tsconfig.json` does not have Solid's `jsxImportSource` |
 | `GZ809` | `mix gizzard.doctor` | The entry file does not import the island hooks |
 | `GZ810` | `mix gizzard.doctor` | The entry file does not give the hooks to the `LiveSocket` |
 | `GZ811` | `mix gizzard.doctor` | The entry file connects before islands hydrate |
-| `GZ812` | `mix gizzard.doctor` | `compilers:` lacks `:gizzard` after `:elixir`, or lost `:phoenix_live_view` |
+| `GZ812` | `mix gizzard.doctor` | `compilers:` lacks `:gizzard`, or lost `:phoenix_live_view` in an application with colocated code |
 | `GZ813` | `mix gizzard.doctor` | An endpoint that reloads code lacks `:gizzard` in `reloadable_compilers` |
 | `GZ814` | `mix gizzard.doctor` | `mix phx.digest` renames Vite's files, or a layout loads a file that Vite does not write |
-| `GZ817` | `mix gizzard.doctor` | Server rendering is set up in part: a plug without an adapter's configuration, or the reverse. `ok` also says that it is off |
+| `GZ817` | `mix gizzard.doctor` | Server rendering is set up in part: the plug without an adapter in production, or an adapter without the plug. `ok` also says that it is off |
 | `GZ818` | `mix gizzard.doctor` | `lazy_html` is not a dependency in every environment, with server rendering on |
 | `GZ819` | `mix gizzard.doctor` | The plug has a nonce and no root layout has the `csp-nonce` meta tag |
-| `GZ820` | `mix gizzard.doctor` | An island does not render through the adapter, the adapter does not start, or the server bundle is not built. `skip` when it could not be run |
-| `GZ821` | `mix gizzard.doctor` | The Dockerfile copies `assets` after `mix assets.setup` or `mix compile` |
-| `GZ822` | `mix gizzard.doctor` | The Dockerfile has no Node where it is needed |
+| `GZ820` | `mix gizzard.doctor` | An island does not render through the adapter, the adapter does not start, or the server bundle is not built. `skip` when it could not be run, or when the sample values may be the reason |
+| `GZ821` | `mix gizzard.doctor` | The Dockerfile runs `mix assets.setup` before it copies `assets` |
+| `GZ822` | `mix gizzard.doctor` | The Dockerfile has no Node in a stage that builds the assets, or in the last one, which renders on the server |
 | `GZ823` | `mix gizzard.doctor` | The application does not compile, so only its files were checked |
 | `GZ824` | `mix gizzard.doctor` | `--format` is neither `text` nor `json` |
+| `GZ825` | `mix gizzard.doctor` | `config/runtime.exs` raised, so what it sets was not checked. `skip` where it may only lack an environment variable of another machine |
 | `GZ901` | `mix gizzard.gen.island` | A name or a `name:type` argument is not one that it takes |
 | `GZ902` | `mix gizzard.gen.island` | The name is taken, by an island, a function or a component file. Nothing was written |
 | `GZ903` | `mix gizzard.gen.island` | There is no islands module to write to, or more than one: name it with `--module` |
+| `GZ904` | `mix gizzard.gen.island` | The declaration and the component were written, and `mix gizzard.types` failed after that. Its output is above the message |
