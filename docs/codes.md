@@ -57,3 +57,25 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ702` | `mix gizzard.install`, warning | A file was left as it was. The message gives the lines to add and where |
 | `GZ703` | `mix gizzard.install` | The installer stopped and changed nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way |
 | `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs, such as a router, a `:browser` pipeline or `html_helpers/0` |
+| `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
+| `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2 |
+| `GZ803` | `mix gizzard.doctor` | The LiveView JavaScript client is not the server's version |
+| `GZ804` | `mix gizzard.doctor` | There is no Node 24 or later on `PATH` |
+| `GZ805` | `mix gizzard.doctor` | The npm package `gizzard` is missing, of another version, or a copy instead of a link |
+| `GZ806` | `mix gizzard.doctor` | `solid-js` or `@solidjs/web` is missing, too old, or installed twice |
+| `GZ807` | `mix gizzard.doctor` | The Vite configuration does not have `gizzard(solid)` |
+| `GZ808` | `mix gizzard.doctor` | `tsconfig.json` does not have Solid's `jsxImportSource` |
+| `GZ809` | `mix gizzard.doctor` | The entry file does not import the island hooks |
+| `GZ810` | `mix gizzard.doctor` | The entry file does not give the hooks to the `LiveSocket` |
+| `GZ811` | `mix gizzard.doctor` | The entry file connects before islands hydrate |
+| `GZ812` | `mix gizzard.doctor` | `compilers:` lacks `:gizzard` after `:elixir`, or lost `:phoenix_live_view` |
+| `GZ813` | `mix gizzard.doctor` | An endpoint that reloads code lacks `:gizzard` in `reloadable_compilers` |
+| `GZ814` | `mix gizzard.doctor` | `mix phx.digest` renames Vite's files, or a layout loads a file that Vite does not write |
+| `GZ817` | `mix gizzard.doctor` | Server rendering is set up in part: a plug without an adapter's configuration, or the reverse. `ok` also says that it is off |
+| `GZ818` | `mix gizzard.doctor` | `lazy_html` is not a dependency in every environment, with server rendering on |
+| `GZ819` | `mix gizzard.doctor` | The plug has a nonce and no root layout has the `csp-nonce` meta tag |
+| `GZ820` | `mix gizzard.doctor` | An island does not render through the adapter, the adapter does not start, or the server bundle is not built. `skip` when it could not be run |
+| `GZ821` | `mix gizzard.doctor` | The Dockerfile copies `assets` after `mix assets.setup` or `mix compile` |
+| `GZ822` | `mix gizzard.doctor` | The Dockerfile has no Node where it is needed |
+| `GZ823` | `mix gizzard.doctor` | The application does not compile, so only its files were checked |
+| `GZ824` | `mix gizzard.doctor` | `--format` is neither `text` nor `json` |

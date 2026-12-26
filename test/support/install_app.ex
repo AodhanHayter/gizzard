@@ -70,6 +70,10 @@ defmodule Gizzard.InstallApp do
     end
   end
 
+  @doc "Runs `mix` in `directory` and returns its standard output alone, as a program reads it, and its status."
+  def stdout(directory, arguments, env \\ []),
+    do: System.cmd("mix", arguments, cd: directory, env: env(env))
+
   @doc "Runs a program in `directory` and returns its output and exit status."
   def run(directory, program, arguments, env \\ []) do
     {output, status} =
