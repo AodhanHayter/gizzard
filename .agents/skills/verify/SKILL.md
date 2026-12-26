@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive Gizzard's test application in a real browser and prove that a change to the library works. Gizzard is an Elixir library that embeds SolidJS islands in Phoenix LiveView; its user-facing surface is LiveView pages with islands, plus a few Mix tasks. Use after changing anything under lib/, assets/ or test/support/, before saying a change works, and when a browser test fails and you need to see the page.
+description: Drive Gizzard's test application, its example application or a freshly installed one in a real browser, and prove that a change to the library works. Gizzard is an Elixir library that embeds SolidJS islands in Phoenix LiveView; its user-facing surface is LiveView pages with islands, plus Mix tasks (installer, doctor, generator). Use after changing anything under lib/, assets/, test/support/ or examples/, before saying a change works, and when a browser test fails and you need to see the page.
 ---
 
 # Verify Gizzard
@@ -9,7 +9,9 @@ Gizzard is a library, so nothing is deployed. What a user of the library touches
 
 Run every command from the repository root. Elixir exists only inside the devenv, so `mix` must run as `devenv shell -- mix ...`. The scripts do that themselves. Node 24 must be on `PATH`.
 
-This skill proves behaviour by hand for one change. It does not replace the suite: `devenv shell -- mix test.all` runs the Elixir tests and the browser tests in all three browsers.
+This skill proves behaviour by hand for one change. It does not replace the suite: `devenv shell -- mix test.all` runs the Elixir tests, the browser tests in all three browsers, the example application, the docs and the usage rules; `devenv shell -- mix test.install` installs Gizzard into generated applications.
+
+Two other targets have scripts of their own, and are driven with `drive.mjs --base <origin>`: the example application (`scripts/example.sh`, [features/example-application.md](features/example-application.md)) and a freshly installed application (`scripts/app.sh`, [features/installer.md](features/installer.md)), which the doctor and generator recipes use.
 
 ## Launch
 
@@ -35,7 +37,7 @@ Read-only. Run it first whenever anything looks off, and before a drive if you d
 ## Drive
 
 ```sh
-node .agents/skills/verify/scripts/drive.mjs <path> [--name label] [--browser chromium|firefox|webkit] [--allow-problems] [steps...]
+node .agents/skills/verify/scripts/drive.mjs <path> [--base origin] [--name label] [--browser chromium|firefox|webkit] [--allow-problems] [steps...]
 ```
 
 `drive.mjs` opens the page, waits until the LiveView has joined and every island has the `gz-ready` attribute, runs the steps in order, and takes a snapshot after the load and after every step.
@@ -113,3 +115,5 @@ To discard old evidence, delete its directory under `tmp/verify/` yourself.
 | `scripts/doctor.sh` | `.agents/skills/verify/scripts/doctor.sh` |
 | `scripts/drive.mjs` | `node .agents/skills/verify/scripts/drive.mjs <path> [options] [steps...]`; usage is at the top of the file |
 | `scripts/stop.sh` | `.agents/skills/verify/scripts/stop.sh` |
+| `scripts/example.sh` | `.agents/skills/verify/scripts/example.sh start` or `stop` |
+| `scripts/app.sh` | `.agents/skills/verify/scripts/app.sh new [--ssr]`, `start`, `stop` or `dir` |

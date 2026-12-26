@@ -31,4 +31,4 @@ Preconditions: none. These need no server.
 - `mix compile.gizzard` writes `gizzard.gen.ts` only in the dev environment. Elsewhere it warns that the file is stale. Use `mix gizzard.types` to write it on demand.
 - A Phoenix application must list `:gizzard` in `reloadable_compilers`, or the code reloader skips the generator.
 - Always revert a deliberate edit to a declaration before you finish. `git status --short` must be clean of them.
-- `event`, `push`, slots, streams, forms and uploads can be declared as types but raise at compile time when an island uses one. They belong to later phases.
+- `mix gizzard.gen.island` writes a declaration and its component; see [generator.md](generator.md).

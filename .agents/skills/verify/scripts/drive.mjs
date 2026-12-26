@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Drives one page of Gizzard's test application in a real browser and writes the evidence.
+// Drives one page of Gizzard's test application, or of another application, in a real browser and writes the evidence.
 //
 // Usage: node .agents/skills/verify/scripts/drive.mjs <path> [options] [steps...]
+//   --base <origin>         the application (default: the test application, http://127.0.0.1:4747)
 //   --name <label>          names the evidence directory (default: the path)
 //   --browser <engine>      chromium (default), firefox or webkit
 //   --allow-problems        do not fail on console errors, console warnings or uncaught errors
@@ -28,7 +29,7 @@ import process from "node:process";
 
 import { chromium, firefox, webkit } from "@playwright/test";
 
-const BASE = "http://127.0.0.1:4747";
+let base = "http://127.0.0.1:4747";
 const engines = { chromium, firefox, webkit };
 
 const [path, ...rest] = process.argv.slice(2);
@@ -55,6 +56,7 @@ for (let i = 0; i < rest.length; i += 1) {
     }
     if (flag === "--name") name = value;
     else if (flag === "--browser") engine = value;
+    else if (flag === "--base") base = value;
     else if (["--click", "--fill", "--type", "--choose", "--value", "--expect", "--absent"].includes(flag))
       steps.push({ kind: flag.slice(2), value });
     else {
@@ -134,7 +136,7 @@ const split = (value) => {
 
 const failures = [];
 try {
-  await page.goto(BASE + path);
+  await page.goto(base + path);
   await joined();
   // A page load would lose this.
   await page.evaluate(() => {

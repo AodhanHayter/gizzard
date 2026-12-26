@@ -16,8 +16,10 @@ This directory is the maintained source for verifying what a user of Gizzard can
 | HEEx slots inside an island | [slots.md](slots.md) | `/slots`, `/ssr/slots` |
 | A form whose controls Solid renders | [forms.md](forms.md) | `/checkout`, `/ssr/checkout` |
 | Uploads from an island | [uploads.md](uploads.md) | `/checkout` |
-
-Not built yet, so not in the map: the installer. Add a file here when a phase delivers one.
+| The installer sets up a fresh application | [installer.md](installer.md) | `mix igniter.install gizzard` |
+| The doctor says what is wrong with a setup | [doctor.md](doctor.md) | `mix gizzard.doctor` |
+| The generator writes an island | [generator.md](generator.md) | `mix gizzard.gen.island` |
+| The example application and the guides' code | [example-application.md](example-application.md) | `examples/demo`, `mix guides`, `mix docs` |
 
 ## Baseline preconditions
 
