@@ -146,7 +146,8 @@ defmodule Gizzard.Doctor.Packages do
     end)
   end
 
-  # Every place where npm and a linked package keep packages. One directory that two links reach is one copy.
+  # Every place where npm and a linked package keep packages. One directory that two links reach is one copy. A
+  # checkout of Gizzard has development packages of its own, which `gizzard()` leaves out of the bundle.
   defp copies(name) do
     [
       "assets/node_modules",
@@ -156,6 +157,7 @@ defmodule Gizzard.Doctor.Packages do
       "deps/*/node_modules"
     ]
     |> Enum.flat_map(&Path.wildcard(Path.join([&1, name, "package.json"])))
+    |> Enum.reject(&(&1 =~ ~r{^(assets/node_modules|deps)/gizzard/}))
     |> Enum.uniq_by(&File.stat!(&1).inode)
     |> Enum.map(&installed(Path.dirname(&1)))
     |> Enum.sort()

@@ -275,6 +275,17 @@ defmodule Gizzard.Install.DoctorTest do
       File.rm_rf!(Path.join(app, "assets/node_modules/topbar/node_modules"))
     end
 
+    # A checkout of Gizzard has packages of its own, which `gizzard()` leaves out of the bundle.
+    own = "deps/gizzard/node_modules/solid-js/package.json"
+    InstallApp.write!(app, own, ~s|{"name": "solid-js", "version": "2.0.6"}|)
+
+    try do
+      {checks, 0} = doctor(app)
+      assert Enum.all?(checks["GZ806"], &(&1["status"] == "ok")), inspect(checks["GZ806"])
+    after
+      File.rm_rf!(Path.join(app, "deps/gizzard/node_modules"))
+    end
+
     assert_broken(
       app,
       "deps/gizzard/package.json",
