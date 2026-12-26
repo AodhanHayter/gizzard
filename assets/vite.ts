@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import solid from "@solidjs/vite-plugin";
 import { isRunnableDevEnvironment } from "vite";
-import type { PluginOption, ViteDevServer } from "vite";
+import type { PluginOption, Rolldown, ViteDevServer } from "vite";
 
 import { surviveIslands, within } from "./left-behind.js";
 import type { Islands, RenderInput } from "./registry.js";
@@ -143,11 +143,13 @@ async function answer(
  * - the server bundle, `server.mjs`, with its dependencies inside it, from the registry at
  *   `solid/gizzard.gen.ts` under the Vite root. It goes to `../priv/ssr`, and `Gizzard.SSR.Node` runs it.
  *
- * Vite's `environments.ssr.build` overrides where the server bundle comes from and goes to. The development
+ * Vite's `environments.ssr.build` overrides where the server bundle comes from and goes to. The application's
+ * top-level `build.rolldownOptions.input` stays the browser's alone. The development
  * server renders the same registry for `Gizzard.SSR.Vite`, for requests from this machine.
  */
 export default function gizzard(): PluginOption {
   let entry = "";
+  let registry: Rolldown.InputOption = "";
 
   return [
     solid({ ssr: true }),
@@ -156,7 +158,7 @@ export default function gizzard(): PluginOption {
       config(config) {
         // What a plugin returns overrides the application's config, so only what it left unset is filled in.
         const server = config.environments?.["ssr"]?.build;
-        const input =
+        registry =
           server?.rolldownOptions?.input ?? resolve(config.root ?? ".", "solid/gizzard.gen.ts");
 
         return {
@@ -171,14 +173,24 @@ export default function gizzard(): PluginOption {
                 outDir: server?.outDir ?? "../priv/ssr",
                 // An error thrown while rendering then names the line of the component.
                 sourcemap: true,
+                // The browser asks Phoenix for these, never the server bundle.
+                copyPublicDir: false,
                 rolldownOptions: {
-                  input,
                   output: { entryFileNames: "server.mjs", codeSplitting: false },
                 },
               },
             },
           },
         };
+      },
+      // Vite merges the application's top-level `build` into every environment, and merges lists by joining them.
+      // The browser's entries are a list in `phoenix_vite`'s configuration, so the input is set after that merge.
+      configEnvironment(name, environment) {
+        if (name === "ssr") {
+          environment.build ??= {};
+          environment.build.rolldownOptions ??= {};
+          environment.build.rolldownOptions.input = registry;
+        }
       },
       configResolved(config) {
         const input: unknown = config.environments["ssr"]?.build.rolldownOptions.input;
