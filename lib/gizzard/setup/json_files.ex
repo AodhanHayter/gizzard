@@ -93,6 +93,21 @@ defmodule Gizzard.Setup.JsonFiles do
     get(get(package, "dependencies"), name) || get(get(package, "devDependencies"), name)
   end
 
+  @doc "Each package whose major version is higher in `now` than in `before`, with both."
+  @spec raised(String.t(), String.t()) :: [String.t()]
+  def raised(before, now) do
+    with {:ok, before} <- decode(before), {:ok, now} <- decode(now) do
+      for section <- ["dependencies", "devDependencies"],
+          {:object, pairs} <- [get(before, section)],
+          {name, old} <- pairs,
+          new = spec(now, name),
+          is_integer(major(old)) and is_integer(major(new)) and major(old) < major(new),
+          do: ~s|#{name} from "#{old}" to "#{new}"|
+    else
+      :error -> []
+    end
+  end
+
   @doc "The major version that a range starts at, or `nil` for a path, a link or a tag."
   @spec major(term()) :: non_neg_integer() | nil
   def major(spec) do

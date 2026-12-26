@@ -10,12 +10,14 @@ again, for example to add `--ssr`, run the same command again. In a project that
 `mix gizzard.install` does the same.
 
 An application with the assets that `mix phx.new` generates is moved to Vite by `mix phoenix_vite.install`, which
-this runs first. An application that already has a Vite configuration keeps it.
+this runs first. An application that already has a Vite configuration and a `package.json` in `assets/` keeps them.
+With any other asset build it stops with `GZ703`, says what it found and writes nothing: something of that build
+would be lost.
 
 It changes Elixir files through their syntax tree, and `package.json` and `tsconfig.json` as data. In `app.js`, the
 Vite configuration, `app.css` and `.gitignore` it adds lines only where it finds the text that they go beside.
-Where it does not, it leaves the whole file as it is and prints the lines and where they go. A second run changes
-nothing.
+Where it does not, it adds nothing to the file and prints the lines and where they go, and says at the end that
+steps are left for you. A second run on a complete application changes nothing.
 
 ## Options
 

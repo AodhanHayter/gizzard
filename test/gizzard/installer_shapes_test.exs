@@ -1,0 +1,570 @@
+defmodule Gizzard.InstallerShapesTest do
+  # `mix gizzard.install` on applications of different shapes, in memory. For each: which files changed, that the
+  # changed JavaScript parses and the changed Elixir compiles, and what was printed. The installer changes a file
+  # completely, or leaves it and prints the lines. The numbers in the names are the findings of the phase 7 review.
+  #
+  # Not async: compiling an application defines `MyAppWeb` modules, and `mix phx.new` prints through the shell.
+  use ExUnit.Case, async: false
+
+  alias Gizzard.Shapes
+
+  # What compiles with the packages that this repository has. `test/install/` compiles the default application.
+  @plain ~w(--no-ecto --no-mailer --no-gettext --no-dashboard)
+
+  @app_js "assets/js/app.js"
+  @layout "lib/my_app_web/components/layouts/root.html.heex"
+  @router "lib/my_app_web/router.ex"
+  @package "assets/package.json"
+
+  # What Gizzard adds to an application that has Vite.
+  @added ~w(.formatter.exs .gitignore assets/css/app.css assets/js/app.js assets/package.json assets/solid/Hello.tsx
+            assets/tsconfig.json config/config.exs config/dev.exs lib/my_app_web.ex lib/my_app_web/islands.ex
+            lib/my_app_web/live/hello_live.ex lib/my_app_web/router.ex mix.exs)
+
+  setup_all do
+    %{new: Shapes.new(@plain)}
+  end
+
+  defp put(files, path, content), do: Map.put(files, path, content)
+
+  # Everything that holds for every application that the installer changed.
+  defp install!(files, arguments \\ []) do
+    result = Shapes.install(files, arguments)
+    assert result.issues == []
+    Shapes.assert_parses(result.files, files)
+    Shapes.assert_compiles(result.files)
+    result
+  end
+
+  defp assert_changed(result, paths),
+    do: assert(Enum.sort(result.changed) == Enum.sort(paths))
+
+  # Nothing changed, one issue with that code, and it says what was found.
+  defp assert_refused(files, code, found, arguments \\ []) do
+    result = Shapes.install(files, arguments)
+    assert result.changed == []
+    assert [issue] = result.issues
+    assert issue =~ "gizzard #{code}: `mix gizzard.install`"
+    assert issue =~ "stopped and wrote nothing"
+    assert issue =~ found
+    issue
+  end
+
+  defp printed(result), do: Enum.join(result.warnings ++ result.notices, "\n\n")
+
+  describe "a new application" do
+    test "is installed, and a second run changes nothing", %{new: new} do
+      result = install!(new)
+
+      assert_changed(
+        result,
+        @added ++
+          ~w(assets/public/images/logo.svg assets/public/robots.txt assets/vendor/topbar.js assets/vite.config.mjs
+             config/prod.exs config/runtime.exs config/test.exs lib/my_app_web/components/layouts.ex
+             lib/my_app_web/components/layouts/root.html.heex lib/my_app_web/endpoint.ex priv/static/images/logo.svg
+             priv/static/robots.txt)
+      )
+
+      assert result.warnings == []
+      assert printed(result) =~ "Gizzard is installed. Start the server and open /gizzard"
+      # What it took out is said.
+      assert printed(result) =~ "has replaced the esbuild and Tailwind packages"
+      assert {"assets.setup", []} in result.tasks
+      assert {"gizzard.types", []} in result.tasks
+      assert result.files[@layout] =~ "<PhoenixVite.Components.assets"
+
+      installed = put(result.files, "assets/node_modules/gizzard/package.json", "{}")
+      again = Shapes.install(installed)
+      assert {again.changed, again.warnings, again.tasks} == {[], [], []}
+    end
+
+    test "with --ssr gets the plug, the adapters and the origin", %{new: new} do
+      result = install!(new, ["--ssr"])
+
+      assert result.warnings == []
+      assert result.files[@router] =~ "plug Gizzard.SSR"
+
+      assert result.files["config/dev.exs"] =~
+               ~s|{Gizzard.SSR.Vite, url: "http://localhost:5173"}|
+
+      assert result.files["config/prod.exs"] =~ "Gizzard.SSR.Node"
+
+      assert result.files["assets/vite.config.mjs"] =~
+               ~s|server: {\n    origin: "http://localhost:5173",\n    port: 5173,|
+    end
+
+    test "with every default of the generator is installed without a warning" do
+      result = Shapes.install(Shapes.new(), ["--ssr"])
+      assert {result.issues, result.warnings} == {[], []}
+      assert result.files["mix.exs"] =~ ~r/\{:lazy_html, "[^"]+"\}/
+    end
+  end
+
+  # An application whose author moved it to Vite, without `phoenix_vite`: other names, its own tags, a fixed name for
+  # the entry.
+  @own_vite """
+  import tailwindcss from "@tailwindcss/vite";
+  import {
+    defineConfig,
+    loadEnv,
+  } from "vite";
+
+  export default defineConfig(({ mode }) => {
+    const env = loadEnv(mode, "..", "");
+
+    return {
+      base: env.ASSET_BASE || "/",
+      publicDir: false,
+      plugins: [tailwindcss()],
+      server: { port: 5200, strictPort: true },
+      build: {
+        outDir: "../priv/static",
+        emptyOutDir: false,
+        rollupOptions: {
+          input: { app: "js/app.js" },
+          output: { entryFileNames: "assets/js/[name].js" },
+        },
+      },
+    };
+  });
+  """
+
+  @own_package """
+  {
+    "private": true,
+    "dependencies": {
+      "phoenix": "file:../deps/phoenix",
+      "phoenix_html": "file:../deps/phoenix_html",
+      "phoenix_live_view": "file:../deps/phoenix_live_view"
+    },
+    "devDependencies": {
+      "@tailwindcss/vite": "^4.1.0",
+      "vite": "^8.4.6"
+    }
+  }
+  """
+
+  defp own_vite(new) do
+    new
+    |> put("assets/vite.config.js", @own_vite)
+    |> put(@package, @own_package)
+    |> Shapes.replace(
+      @layout,
+      ~s|defer phx-track-static type="text/javascript"|,
+      ~s|type="module"|
+    )
+    |> Shapes.replace(
+      "config/dev.exs",
+      ~r/    esbuild: .*\n    tailwind: .*\n/,
+      ~s|    node: ["node_modules/.bin/vite", cd: Path.expand("../assets", __DIR__)]\n|
+    )
+  end
+
+  describe "an application with a Vite setup of its own in assets/" do
+    test "keeps it and gets Gizzard, whose imports go after an import of several lines (1)", %{
+      new: new
+    } do
+      files = own_vite(new)
+      result = install!(files)
+
+      assert_changed(result, @added ++ ["assets/vite.config.js"])
+      assert result.warnings == []
+
+      assert result.files["assets/vite.config.js"] =~
+               ~s|} from "vite";\nimport solid from "@solidjs/vite-plugin";\nimport gizzard from "gizzard/vite";\n\n|
+
+      assert result.files["assets/vite.config.js"] =~ "plugins: [gizzard(solid), tailwindcss()],"
+      assert result.files["config/dev.exs"] =~ "node: ["
+      # It does not know how that layout and that configuration go together, and says so.
+      assert printed(result) =~ "Your Vite setup was kept. Check that your root layout loads"
+      assert printed(result) =~ "mix.exs has `phoenix_vite`"
+    end
+
+    test "has the packages installed, and again after an install that failed (5)", %{new: new} do
+      first = install!(own_vite(new))
+      npm = {"cmd", ["npm", "--prefix", "assets", "install"]}
+
+      # Before the types, so that a failed install stops there and nothing says that Gizzard is installed.
+      assert npm in first.tasks
+
+      again = Shapes.install(first.files)
+      assert again.changed == []
+      assert again.tasks == [npm]
+
+      done = put(first.files, "assets/node_modules/gizzard/package.json", "{}")
+      assert Shapes.install(done).tasks == []
+    end
+
+    test "with another package manager is told to install the packages (5)", %{new: new} do
+      result = Shapes.install(put(own_vite(new), "assets/pnpm-lock.yaml", ""))
+
+      refute Enum.any?(result.tasks, &match?({"cmd", _}, &1))
+      assert [warning] = result.warnings
+      assert warning =~ "did not install the packages"
+      assert warning =~ "assets/pnpm-lock.yaml"
+      assert printed(result) =~ "Gizzard is not installed completely"
+    end
+
+    test "is told that its Vite goes from 5 to 8 (5)", %{new: new} do
+      files = Shapes.replace(own_vite(new), @package, "^8.4.6", "^5.4.0")
+      result = install!(files)
+
+      assert result.files[@package] =~ ~s|"vite": "^8.4.6"|
+      assert printed(result) =~ ~s|raised vite from "^5.4.0" to "^8.4.6" in assets/package.json|
+    end
+
+    test "gets the port of its Vite server for server rendering (6)", %{new: new} do
+      result = install!(own_vite(new), ["--ssr"])
+
+      assert result.warnings == []
+
+      assert result.files["assets/vite.config.js"] =~
+               ~s|server: { origin: "http://localhost:5200", port: 5200, strictPort: true },|
+
+      assert result.files["config/dev.exs"] =~
+               ~s|{Gizzard.SSR.Vite, url: "http://localhost:5200"}|
+    end
+
+    for {what, from, to} <- [
+          {"from the environment", "port: 5200", "port: Number(env.VITE_PORT)"},
+          {"on a server with TLS", "port: 5200", "https: true, port: 5200"}
+        ] do
+      test "whose port is #{what} is told to write it (6)", %{new: new} do
+        files =
+          Shapes.replace(own_vite(new), "assets/vite.config.js", unquote(from), unquote(to))
+
+        result = install!(files, ["--ssr"])
+
+        assert result.files["assets/vite.config.js"] == files["assets/vite.config.js"]
+        refute result.files["config/dev.exs"] =~ "Gizzard.SSR.Vite"
+        assert [dev, vite] = Enum.sort(result.warnings)
+        assert dev =~ "added no server rendering to config/dev.exs"
+        assert vite =~ ~s|origin: "http://localhost:<port>",|
+      end
+    end
+
+    test "whose layout loads a file that Vite does not write is told the tags (2)", %{new: new} do
+      files =
+        Shapes.replace(
+          own_vite(new),
+          "assets/vite.config.js",
+          ~s|output: { entryFileNames: "assets/js/[name].js" },|,
+          ""
+        )
+
+      result = install!(files)
+      assert [warning] = result.warnings
+      assert warning =~ "loads /assets/js/app.js, a file that Vite does not write"
+      assert warning =~ "<PhoenixVite.Components.assets"
+    end
+
+    # Each file that has no place for a line is left as it is, and the lines are printed.
+    for {what, from, to, line} <- [
+          {"an empty `gizzard()`", "plugins: [tailwindcss()]",
+           "plugins: [gizzard(), tailwindcss()]",
+           "In `plugins`, in place of `gizzard()`, which throws GZ701"},
+          {"`plugins` in shorthand and another list of that name", "plugins: [tailwindcss()],",
+           "plugins, css: { postcss: { plugins: [] } },", "In `plugins`, unless it is there"},
+          {"plugins that a spread may replace", "strictPort: true },",
+           "strictPort: true },\n    ...shared,", "In `plugins`, unless it is there"},
+          {"the name `solid` for something else", "const env =",
+           "const { solid } = {};\n  const env =", ~s|import solid from "@solidjs/vite-plugin";|}
+        ] do
+      test "with #{what} keeps its file, and the lines are printed (minor)", %{new: new} do
+        files =
+          Shapes.replace(own_vite(new), "assets/vite.config.js", unquote(from), unquote(to))
+
+        result = install!(files)
+
+        assert result.files["assets/vite.config.js"] == files["assets/vite.config.js"]
+        assert [warning] = result.warnings
+        assert warning =~ "added nothing to assets/vite.config.js"
+        assert warning =~ unquote(line)
+        assert printed(result) =~ "Gizzard is not installed completely"
+      end
+    end
+
+    # `gizzard(solid)` applies that plugin, and twice is once too often.
+    test "that has Solid's plugin is told to put Gizzard's in its place", %{new: new} do
+      files =
+        own_vite(new)
+        |> Shapes.replace(
+          "assets/vite.config.js",
+          "import tailwindcss",
+          ~s|import solidPlugin from "@solidjs/vite-plugin";\nimport tailwindcss|
+        )
+        |> Shapes.replace(
+          "assets/vite.config.js",
+          "[tailwindcss()]",
+          "[solidPlugin(), tailwindcss()]"
+        )
+
+      result = install!(files)
+      assert result.files["assets/vite.config.js"] == files["assets/vite.config.js"]
+      assert [warning] = result.warnings
+      assert warning =~ "In `plugins`, in place of `solidPlugin()`"
+      assert warning =~ "gizzard(solidPlugin),"
+    end
+
+    test "and app.ts gets the lines there", %{new: new} do
+      {entry, files} = Map.pop!(own_vite(new), @app_js)
+
+      files =
+        files
+        |> put("assets/js/app.ts", entry)
+        |> Shapes.replace("assets/vite.config.js", "js/app.js", "js/app.ts")
+
+      result = install!(files)
+      assert result.warnings == []
+      assert result.files["assets/js/app.ts"] =~ "hooks: {...islands, ...colocatedHooks},"
+    end
+
+    test "but its package.json in the project's root is refused", %{new: new} do
+      {package, files} = Map.pop!(own_vite(new), @package)
+
+      assert_refused(
+        put(files, "package.json", package),
+        "GZ703",
+        "there is package.json in the project's root, and none in assets/"
+      )
+    end
+  end
+
+  # What Phoenix 1.7 wrote in the places that 1.8 writes differently.
+  defp phoenix_1_7(new) do
+    new
+    |> Shapes.replace(@layout, "/assets/js/app.js", "/assets/app.js")
+    |> Shapes.replace(@layout, "/assets/css/app.css", "/assets/app.css")
+    |> Shapes.replace(
+      "config/config.exs",
+      ~r/~w\(js\/app\.js .*\)/,
+      "~w(js/app.js --bundle --target=es2017 --outdir=../priv/static/assets --external:/fonts/* --external:/images/*)"
+    )
+  end
+
+  describe "an application that Phoenix 1.7 generated" do
+    test "with Tailwind 4 is told the tags of its layout, which it would lose its scripts without (2)",
+         %{new: new} do
+      files = phoenix_1_7(new)
+      result = Shapes.install(files)
+
+      assert result.files[@layout] == files[@layout]
+      assert [warning] = result.warnings
+      assert warning =~ "#{@layout}, which loads /assets/app.js, a file that Vite does not write"
+      assert printed(result) =~ "Gizzard is not installed completely. One step is left for you"
+
+      # Done as it says, the application is complete.
+      [tags] = Regex.run(~r/<PhoenixVite.*\/>/s, warning)
+      Shapes.assert_parses(result.files, files)
+
+      result.files
+      |> Shapes.replace(@layout, ~r/<link phx-track-static.*?<\/script>/s, tags)
+      |> Shapes.assert_compiles()
+    end
+
+    test "with Tailwind 3 is refused (2)", %{new: new} do
+      files =
+        new
+        |> phoenix_1_7()
+        |> put("assets/tailwind.config.js", "module.exports = {}\n")
+        |> put("assets/css/app.css", ~s|@import "tailwindcss/base";\n|)
+
+      assert_refused(files, "GZ703", "assets/tailwind.config.js is for Tailwind 3")
+
+      assert_refused(
+        Map.delete(files, "assets/tailwind.config.js"),
+        "GZ703",
+        "assets/css/app.css is for Tailwind 3"
+      )
+    end
+  end
+
+  describe "an application that builds its assets its own way is refused (3)" do
+    for {what, path, from, to, found} <- [
+          {"a second esbuild entry", "config/config.exs", "~w(js/app.js ",
+           "~w(js/app.js js/admin.js ",
+           "the esbuild profile :my_app has the argument js/admin.js"},
+          {"an esbuild loader", "config/config.exs", "--alias:@=.)",
+           "--alias:@=. --loader:.svg=text)",
+           "the esbuild profile :my_app has the argument --loader:.svg=text"},
+          {"arguments that are not written out", "config/config.exs", ~r/~w\(js\/app\.js .*\)/,
+           ~s|String.split("js/app.js --bundle")|,
+           ~s|the esbuild profile :my_app has the argument String.split("js/app.js --bundle")|},
+          {"a second esbuild profile", "config/config.exs", ~s|version: "0.25.4",|,
+           ~s|version: "0.25.4",\n  admin: [args: ~w(js/admin.js)],|,
+           "config/config.exs has not one profile for esbuild"},
+          {"a second Tailwind profile", "config/config.exs", "config :tailwind,",
+           "config :tailwind,\n  admin: [args: ~w(--input=assets/css/admin.css)],",
+           "config/config.exs has not one profile for tailwind"},
+          {"an environment variable for esbuild", "config/config.exs", ~s|env: %{|,
+           ~s|env: %{"API" => "x", |, "sets other variables than NODE_PATH"},
+          {"a watcher of its own", "config/dev.exs", "  watchers: [",
+           ~s|  watchers: [\n    sass: {DartSass, :install_and_run, [:default, ~w(--watch)]},|,
+           "config/dev.exs has the watcher :sass"},
+          {"a step of its own in an alias", "mix.exs", ~s|"phx.digest"|,
+           ~s|"phx.digest",\n        "sitemap.generate"|,
+           ~s|the alias :"assets.deploy" in mix.exs runs "sitemap.generate"|},
+          {"the bun package", "mix.exs", "      {:bandit, ",
+           ~s|      {:bun, "~> 1.4", runtime: Mix.env() == :dev},\n      {:bandit, |,
+           "the `bun` package is a dependency"}
+        ] do
+      test "with #{what}", %{new: new} do
+        files = Shapes.replace(new, unquote(path), unquote(Macro.escape(from)), unquote(to))
+        assert_refused(files, "GZ703", unquote(found))
+      end
+    end
+
+    for path <- ~w(vite.config.ts vite.config.mjs package.json) do
+      test "with #{path} in the project's root", %{new: new} do
+        issue =
+          assert_refused(put(new, unquote(path), "{}\n"), "GZ703", "there is #{unquote(path)} in")
+
+        assert issue =~ "which it keeps and adds to"
+        assert issue =~ "the getting started guide has every step"
+        # Its dependencies are there already.
+        assert issue =~ "it has already added gizzard and phoenix_vite to mix.exs"
+      end
+    end
+
+    for path <- ~w(assets/package.json assets/build.js) do
+      test "with #{path}", %{new: new} do
+        assert_refused(put(new, unquote(path), "{}\n"), "GZ703", "there is #{unquote(path)}")
+      end
+    end
+
+    test "with app.ts, which `phoenix_vite` does not read (minor)", %{new: new} do
+      {entry, files} = Map.pop!(new, @app_js)
+      files = put(files, "assets/js/app.ts", entry)
+      assert_refused(files, "GZ703", "the entry file is assets/js/app.ts")
+    end
+
+    test "generated without Tailwind, whose stylesheets Vite would delete" do
+      assert_refused(
+        Shapes.new(["--no-tailwind"]),
+        "GZ703",
+        "there is no assets/css/app.css, so the stylesheets are in priv/static/"
+      )
+    end
+  end
+
+  describe "an application without what an Elixir change needs is refused:" do
+    test "generated without assets" do
+      assert_refused(Shapes.new(["--no-assets"]), "GZ704", "found no assets/js/app.js")
+    end
+
+    test "generated without LiveView" do
+      assert_refused(
+        Shapes.new(@plain ++ ["--no-live"]),
+        "GZ704",
+        "found no `socket \"/live\""
+      )
+
+      # With the dashboard it has the socket, and only its app.js does not connect.
+      result = Shapes.install(Shapes.new(["--no-live"]))
+      assert result.issues == []
+      assert [warning] = result.warnings
+      assert warning =~ "added nothing to assets/js/app.js, because Gizzard could not tell"
+      assert warning =~ "it creates no LiveSocket"
+    end
+
+    test "whose endpoint `phoenix_vite` cannot change", %{new: new} do
+      files =
+        Shapes.replace(
+          new,
+          "lib/my_app_web/endpoint.ex",
+          ~r/socket "\/live", Phoenix.LiveView.Socket,.*?\n\n/s,
+          ~s|socket "/live", Phoenix.LiveView.Socket\n\n|
+        )
+
+      assert_refused(files, "GZ703", "`mix phoenix_vite.install` fails")
+    end
+
+    test "without a router", %{new: new} do
+      assert_refused(Map.delete(new, @router), "GZ704", "found no Phoenix router")
+    end
+
+    test "without an endpoint of the router", %{new: new} do
+      files =
+        Shapes.replace(new, "lib/my_app_web/endpoint.ex", "plug MyAppWeb.Router", "plug :route")
+
+      assert_refused(files, "GZ704", "found no endpoint with `plug MyAppWeb.Router`")
+    end
+  end
+
+  describe "an application without a :browser pipeline (4)" do
+    setup %{new: new} do
+      %{files: Map.update!(new, @router, &String.replace(&1, ":browser", ":pages"))}
+    end
+
+    test "still compiles, and is told the route", %{files: files} do
+      result = install!(files)
+
+      assert result.files[@router] == files[@router]
+      assert [warning] = result.warnings
+      assert warning =~ "gizzard GZ704"
+      assert warning =~ ~s|live "/gizzard", MyAppWeb.HelloLive|
+      # There is no such page yet.
+      refute printed(result) =~ "open /gizzard"
+    end
+
+    test "is told the plug as well with --ssr", %{files: files} do
+      result = install!(files, ["--ssr"])
+
+      assert result.files[@router] == files[@router]
+      assert Enum.any?(result.warnings, &(&1 =~ "    plug Gizzard.SSR"))
+      assert Enum.any?(result.warnings, &(&1 =~ ~s|live "/gizzard"|))
+      assert printed(result) =~ "2 steps are left for you, in the warnings above"
+    end
+  end
+
+  describe "an app.js that Gizzard's lines do not fit is left as it is (minor):" do
+    for {what, from, to} <- [
+          {"`ready` from a pattern", "const liveSocket =",
+           "const { ready } = window.boot\nconst liveSocket ="},
+          {"options that are spread in", "  hooks: {...colocatedHooks},", "  ...options,"},
+          {"options that are spread over the hooks", "  hooks: {...colocatedHooks},",
+           "  hooks: {...colocatedHooks},\n  ...options,"},
+          {"a condition before the connect", "\nliveSocket.connect()",
+           "\nif (window.live)\nliveSocket.connect()"}
+        ] do
+      test what, %{new: new} do
+        files = Shapes.replace(new, @app_js, unquote(from), unquote(to))
+        result = install!(files)
+
+        # `phoenix_vite` changes the file, so this does not say that nothing did.
+        assert result.files[@app_js] ==
+                 ~s|import "vite/modulepreload-polyfill";\n| <>
+                   String.replace(files[@app_js], "../vendor/topbar", "topbar")
+
+        assert [warning] = result.warnings
+
+        assert warning =~
+                 "gizzard GZ702: `mix gizzard.install` added nothing to assets/js/app.js, because"
+
+        assert warning =~ ~s|import {hooks as islands, ready} from "../solid/gizzard.gen"|
+        assert warning =~ "hooks: {...islands},"
+        assert warning =~ "await ready"
+      end
+    end
+  end
+
+  test "an application with a Dockerfile is told what fails in it, and nothing if nothing does",
+       %{new: new} do
+    generated =
+      "FROM elixir AS builder\nRUN mix assets.setup\nCOPY assets assets\nRUN mix release\n"
+
+    result = Shapes.install(put(new, "Dockerfile", generated))
+    assert printed(result) =~ "your Dockerfile was not changed"
+    assert printed(result) =~ "Move `COPY assets assets` above"
+
+    good = File.read!("examples/demo/Dockerfile")
+    refute printed(Shapes.install(put(new, "Dockerfile", good), ["--ssr"])) =~ "Dockerfile"
+  end
+
+  test "an application without CoreComponents is told that form errors are not translated", %{
+    new: new
+  } do
+    result = Shapes.install(Map.delete(new, "lib/my_app_web/components/core_components.ex"))
+    assert printed(result) =~ "There is no MyAppWeb.CoreComponents"
+  end
+end

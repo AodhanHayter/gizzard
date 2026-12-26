@@ -75,8 +75,6 @@ defmodule Gizzard.Setup.Project do
   defp code(source), do: Sourceror.parse_string!(source)
 
   # Without it a changed declaration does not rewrite gizzard.gen.ts while the server runs.
-  defp reloadable_compilers(igniter, %{endpoint: nil}), do: igniter
-
   defp reloadable_compilers(igniter, context) do
     Config.configure(
       igniter,
@@ -91,8 +89,7 @@ defmodule Gizzard.Setup.Project do
   # `phoenix_vite`'s layout reads Vite's manifest, which a test run has not built, so every page of a test would
   # fail. With a `:vite` watcher it links the development server's files instead, which no test asks for. The
   # watcher does not run, since the server does not.
-  defp test_assets(igniter, %{vite_added: true, endpoint: endpoint} = context)
-       when endpoint != nil do
+  defp test_assets(igniter, %{vite_added: true, endpoint: endpoint} = context) do
     Config.configure_new(
       igniter,
       "test.exs",
@@ -117,7 +114,11 @@ defmodule Gizzard.Setup.Project do
         {:code, code("{#{inspect(components)}, :translate_error}")}
       )
     else
-      igniter
+      Igniter.add_notice(
+        igniter,
+        "There is no #{inspect(components)}, so the errors of a form are shown untranslated. To translate them, set " <>
+          "config :gizzard, translate_error: {YourModule, :your_function}."
+      )
     end
   end
 
@@ -125,12 +126,7 @@ defmodule Gizzard.Setup.Project do
 
   defp server_rendering(igniter, context) do
     igniter
-    |> Config.configure_new(
-      "dev.exs",
-      :gizzard,
-      [:ssr],
-      {:code, code(~s|{Gizzard.SSR.Vite, url: "http://localhost:5173"}|)}
-    )
+    |> development_adapter(context)
     |> Config.configure_new(
       "prod.exs",
       :gizzard,
@@ -140,6 +136,28 @@ defmodule Gizzard.Setup.Project do
     )
     |> lazy_html()
     |> plug(context)
+  end
+
+  defp development_adapter(igniter, %{port: :unknown}) do
+    if Config.configures_key?(igniter, "dev.exs", :gizzard, [:ssr]),
+      do: igniter,
+      else:
+        Igniter.add_warning(
+          igniter,
+          "gizzard GZ702: `mix gizzard.install` added no server rendering to config/dev.exs, because it could not " <>
+            "read the port of your Vite server. Add it with that port:\n\n    config :gizzard, ssr: " <>
+            "{Gizzard.SSR.Vite, url: \"http://localhost:<port>\"}"
+        )
+  end
+
+  defp development_adapter(igniter, context) do
+    Config.configure_new(
+      igniter,
+      "dev.exs",
+      :gizzard,
+      [:ssr],
+      {:code, code(~s|{Gizzard.SSR.Vite, url: "http://localhost:#{context.port}"}|)}
+    )
   end
 
   # The server renderer parses pages with it in every environment, and `mix phx.new` asks for it in tests only.
@@ -160,6 +178,17 @@ defmodule Gizzard.Setup.Project do
     end
   end
 
+  defp unrestricted(igniter, {:lazy_html, options}) when is_list(options) do
+    if options[:only],
+      do:
+        Igniter.add_warning(
+          igniter,
+          "gizzard GZ704: `mix gizzard.install` did not change `lazy_html` in mix.exs, which a release needs for " <>
+            "server rendering. Remove its `only:`."
+        ),
+      else: igniter
+  end
+
   defp unrestricted(igniter, _), do: igniter
 
   defp plug(igniter, context) do
@@ -169,7 +198,7 @@ defmodule Gizzard.Setup.Project do
       source =~ ~r/^\s*plug[\s(]+Gizzard\.SSR\b/m ->
         igniter
 
-      source =~ ~r/^\s*pipeline[\s(]+:browser\b/m ->
+      context.browser ->
         Phoenix.append_to_pipeline(igniter, :browser, "plug Gizzard.SSR", router: context.router)
 
       true ->
@@ -283,12 +312,27 @@ defmodule Gizzard.Setup.Project do
         end
       end
       """)
-      |> Phoenix.append_to_scope("/", ~s|live "/gizzard", HelloLive|,
-        router: context.router,
-        arg2: context.web,
-        with_pipelines: [:browser]
-      )
+      |> route(context)
     end
+  end
+
+  defp route(igniter, %{browser: true} = context) do
+    Phoenix.append_to_scope(igniter, "/", ~s|live "/gizzard", HelloLive|,
+      router: context.router,
+      arg2: context.web,
+      with_pipelines: [:browser]
+    )
+  end
+
+  # A scope without a pipeline would have no session and no layout, and one that names a missing pipeline does not
+  # compile.
+  defp route(igniter, context) do
+    Igniter.add_warning(
+      igniter,
+      "gizzard GZ704: `mix gizzard.install` found no :browser pipeline in #{inspect(context.router)}, so the page " <>
+        "with the example island has no route. Add to a scope of your pages:\n\n    live \"/gizzard\", " <>
+        inspect(Module.concat(context.web, HelloLive))
+    )
   end
 
   # Igniter would move a new LiveView out of `live/`, where `mix phx.new`'s live reload looks, unless the

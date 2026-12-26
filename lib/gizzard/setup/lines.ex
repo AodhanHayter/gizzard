@@ -11,7 +11,7 @@ defmodule Gizzard.Setup.Lines do
   """
   @spec stylesheet(binary()) :: [Step.t()]
   def stylesheet(content) do
-    code = Source.code(content, :css)
+    code = Source.css(content)
 
     if Regex.match?(~r/source\(\s*none\s*\)/, code) do
       step = %Step{

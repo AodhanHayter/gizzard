@@ -3,133 +3,227 @@ defmodule Gizzard.Setup.Installer do
   # What `mix gizzard.install` does, in the order of docs/design/phase-7-notes.md. Elixir files change through
   # Igniter's syntax tree, the others through `Gizzard.Setup`. Each part finds out whether it is already done.
   #
+  # It changes a file completely, or leaves it and prints what to add. What it cannot tell, it says.
+  #
   # Compiled whether or not Igniter is there, and it is called only where it is. The `igniter_new` archive adds
   # Igniter for one command and takes it away again, and a module that was compiled only with it would be left behind.
 
+  alias Gizzard.Doctor.Dockerfile
+  alias Gizzard.Setup.Build
   alias Gizzard.Setup.Entry
   alias Gizzard.Setup.JsonFiles
+  alias Gizzard.Setup.Layout
   alias Gizzard.Setup.Lines
   alias Gizzard.Setup.Project
   alias Gizzard.Setup.Step
   alias Gizzard.Setup.ViteConfig
   alias Igniter.Libs.Phoenix
   alias Igniter.Project.Application, as: ProjectApplication
+  alias Igniter.Project.Deps
+  alias Igniter.Project.Module, as: ProjectModule
 
   @compile {:no_warn_undefined,
-            [Igniter, Igniter.Libs.Phoenix, Igniter.Project.Application, Rewrite, Rewrite.Source]}
+            [
+              Igniter,
+              Igniter.Libs.Phoenix,
+              Igniter.Project.Application,
+              Igniter.Project.Deps,
+              Igniter.Project.Module,
+              Rewrite,
+              Rewrite.Source
+            ]}
 
   @entries ["assets/js/app.js", "assets/js/app.ts"]
-  @configs for extension <- ~w(mjs js ts mts cjs), do: "assets/vite.config.#{extension}"
+  @package "assets/package.json"
+  # Package managers other than npm, by the files that they leave.
+  @locks ~w(yarn.lock pnpm-lock.yaml bun.lock bun.lockb)
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
     {igniter, router} = Phoenix.select_router(igniter)
+    web = Phoenix.web_module(igniter)
+    {web?, igniter} = ProjectModule.module_exists(igniter, web)
+
+    {igniter, endpoint} =
+      if router, do: Phoenix.select_endpoint(igniter, router), else: {igniter, nil}
+
+    entry = Enum.find(@entries, &Igniter.exists?(igniter, &1))
 
     cond do
       router == nil ->
-        Igniter.add_issue(
+        lacks(
           igniter,
-          "gizzard GZ704: `mix gizzard.install` found no Phoenix router, so it changed nothing. Expected a Phoenix " <>
-            "application with LiveView, such as `mix phx.new` generates. Run it in the web application."
+          "no Phoenix router",
+          "a Phoenix application with LiveView, such as `mix phx.new` generates. Run it in the web application"
         )
 
-      entry = Enum.find(@entries, &Igniter.exists?(igniter, &1)) ->
-        install(igniter, router, entry, options)
+      endpoint == nil ->
+        lacks(
+          igniter,
+          "no endpoint with `plug #{inspect(router)}`",
+          "the endpoint that serves your pages"
+        )
+
+      not live_socket?(igniter, endpoint) ->
+        lacks(
+          igniter,
+          "no `socket \"/live\", Phoenix.LiveView.Socket` in #{inspect(endpoint)}",
+          "an application with LiveView, which islands live in"
+        )
+
+      not web? ->
+        lacks(
+          igniter,
+          "no module #{inspect(web)}",
+          "the web module that `mix phx.new` generates, whose html_helpers/0 every view uses"
+        )
+
+      entry == nil ->
+        lacks(
+          igniter,
+          "no assets/js/app.js",
+          "the entry file that connects the LiveSocket. Create it, or generate the application with assets"
+        )
 
       true ->
-        Igniter.add_issue(
-          igniter,
-          "gizzard GZ704: `mix gizzard.install` found no assets/js/app.js, so it changed nothing. Expected the " <>
-            "entry file that connects the LiveSocket. Create it, or generate the application with assets."
-        )
+        install(igniter, entry, %{
+          app: ProjectApplication.app_name(igniter),
+          web: web,
+          router: router,
+          endpoint: endpoint,
+          ssr: options[:ssr] == true
+        })
     end
   end
 
-  defp install(igniter, router, entry, options) do
-    case vite(igniter) do
-      {found, igniter} when found in [:present, :added] ->
-        {igniter, endpoint} = Phoenix.select_endpoint(igniter, router)
+  # Of LiveView, or of a module of the application's own.
+  defp live_socket?(igniter, endpoint) do
+    source = source(igniter, endpoint)
+    source =~ ~r/^\s*socket[\s(]+"[^"]*",(?!\s*Phoenix\.LiveReloader\b)/m
+  end
 
-        context = %{
-          app: ProjectApplication.app_name(igniter),
-          web: Phoenix.web_module(igniter),
-          router: router,
-          endpoint: endpoint,
-          ssr: options[:ssr] == true,
-          vite_added: found == :added
-        }
+  defp source(igniter, module) do
+    {_igniter, source, _zipper} = ProjectModule.find_module!(igniter, module)
+    Rewrite.Source.get(source, :content)
+  end
+
+  defp lacks(igniter, what, expected) do
+    Igniter.add_issue(
+      igniter,
+      "gizzard GZ704: `mix gizzard.install` found #{what}, so it stopped and wrote nothing. Expected #{expected}."
+    )
+  end
+
+  defp install(igniter, entry, context) do
+    case vite(igniter, context) do
+      {:stop, igniter} ->
+        igniter
+
+      {found, igniter} ->
+        {igniter, browser?} = Phoenix.has_pipeline(igniter, context.router, :browser)
+
+        context =
+          Map.merge(context, %{
+            vite_added: found == :added,
+            port: port(igniter),
+            browser: browser?
+          })
 
         igniter
         |> Project.setup(context)
         |> assets(entry, context)
         |> notices(context)
-
-      {:stop, igniter} ->
-        igniter
     end
   end
 
   # `phoenix_vite.install` replaces the asset build, and cannot run twice. So it runs only for the build that
-  # `mix phx.new` writes.
-  defp vite(igniter) do
-    own_build =
-      Enum.find(
-        ~w(assets/package.json assets/build.js assets/build.mjs),
-        &Igniter.exists?(igniter, &1)
-      )
+  # `mix phx.new` writes. A Vite configuration in `assets/` stays, whoever wrote it.
+  defp vite(igniter, context) do
+    config = config(igniter)
+    root_package? = read(igniter, "package.json") != nil and read(igniter, @package) == nil
 
     cond do
-      Enum.any?(@configs, &Igniter.exists?(igniter, &1)) ->
+      config && root_package? ->
+        {:stop,
+         own_build(igniter, "there is package.json in the project's root, and none in assets/")}
+
+      config ->
         {:present, igniter}
 
-      own_build ->
-        {:stop,
-         Igniter.add_issue(
-           igniter,
-           "gizzard GZ703: `mix gizzard.install` changed nothing, because #{own_build} shows that this application " <>
-             "builds its assets its own way, and Gizzard needs Vite. Expected an assets/vite.config file, or the " <>
-             "assets that `mix phx.new` generates. Move your build to Vite, for example with `mix " <>
-             "phoenix_vite.install`, check it, and run the installer again."
-         )}
+      own = Build.own(&read(igniter, &1), context.web) ->
+        {:stop, own_build(igniter, own)}
 
       true ->
-        {:added,
-         Igniter.compose_task(igniter, "phoenix_vite.install", [], fn igniter ->
-           Igniter.add_issue(
-             igniter,
-             "gizzard GZ703: `mix gizzard.install` changed nothing, because the `phoenix_vite` package is not " <>
-               "installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and run it again."
-           )
-         end)}
+        add_vite(igniter)
     end
   end
 
-  defp assets(igniter, entry, context) do
-    config = Enum.find(@configs, &Igniter.exists?(igniter, &1))
+  defp add_vite(igniter) do
+    {:added,
+     Igniter.compose_task(igniter, "phoenix_vite.install", [], fn igniter ->
+       Igniter.add_issue(
+         igniter,
+         "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because the `phoenix_vite` package " <>
+           "is not installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and run it again."
+       )
+     end)}
+  rescue
+    # It raises where it does not find what `mix phx.new` writes.
+    error ->
+      message = error |> Exception.message() |> String.split() |> Enum.join(" ")
+      {:stop, own_build(igniter, "`mix phoenix_vite.install` fails with `#{message}`")}
+  end
 
+  defp own_build(igniter, found) do
+    Igniter.add_issue(
+      igniter,
+      "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because #{found}. Expected a Vite " <>
+        "configuration and its package.json in assets/, which it keeps and adds to, or the esbuild and Tailwind 4 " <>
+        "setup that `mix phx.new` writes, which it replaces by Vite. This is neither, and something of yours " <>
+        "would be lost. Move the build to Vite in assets/, for which `mix phoenix_vite.install` can be a start, " <>
+        "check it, and run the installer again. Or add Gizzard by hand: the getting started guide has every " <>
+        "step. If `mix igniter.install` ran this, it has already added gizzard and phoenix_vite to mix.exs."
+    )
+  end
+
+  defp config(igniter),
+    do: Enum.find(ViteConfig.paths("assets"), &Igniter.exists?(igniter, &1))
+
+  defp read(igniter, path) do
+    if Igniter.exists?(igniter, path),
+      do: igniter |> Igniter.include_existing_file(path) |> content(path)
+  end
+
+  # The command that starts Vite can give it too.
+  defp port(igniter) do
+    commands =
+      Enum.map_join([@package, "config/dev.exs", "config/config.exs"], &(read(igniter, &1) || ""))
+
+    if commands =~ ~r/--port\b/,
+      do: :unknown,
+      else: ViteConfig.port(read(igniter, config(igniter)))
+  end
+
+  defp assets(igniter, entry, context) do
     igniter
     |> edit(entry, &Entry.steps/1)
-    |> edit(config || hd(@configs), &ViteConfig.steps(&1, origin: context.ssr))
+    |> edit(config(igniter), &ViteConfig.steps(&1, origin: context.ssr && context.port))
     |> stylesheet()
     |> gitignore()
-    |> package_json()
+    |> package_json(context)
     |> tsconfig()
     |> root_layout(context)
   end
 
   # All the lines or none: a file that lacks the text for one of them stays as it is.
   defp edit(igniter, path, steps) do
-    if Igniter.exists?(igniter, path) do
-      igniter = Igniter.include_existing_file(igniter, path)
-      content = content(igniter, path)
+    igniter = Igniter.include_existing_file(igniter, path)
+    content = content(igniter, path)
 
-      case Step.apply(steps.(content), content) do
-        {:ok, ^content} -> igniter
-        {:ok, changed} -> replace(igniter, path, changed)
-        {:manual, missing} -> Igniter.add_warning(igniter, by_hand(path, missing))
-      end
-    else
-      Igniter.add_warning(igniter, by_hand(path, steps.("")))
+    case Step.apply(steps.(content), content) do
+      {:ok, ^content} -> igniter
+      {:ok, changed} -> replace(igniter, path, changed)
+      {:manual, missing} -> Igniter.add_warning(igniter, by_hand(path, missing))
     end
   end
 
@@ -143,17 +237,13 @@ defmodule Gizzard.Setup.Installer do
   end
 
   defp by_hand(path, missing) do
-    steps =
-      missing
-      |> Enum.with_index(1)
-      |> Enum.map_join("\n", fn {step, number} ->
-        {first, rest} = String.split_at(step.where, 1)
-        "  #{number}. #{String.upcase(first)}#{rest}:\n\n       #{step.line}\n"
-      end)
+    reason =
+      if Enum.all?(missing, & &1.unclear),
+        do: "Gizzard could not tell whether it has these lines",
+        else: "it does not have the text that these lines go beside"
 
-    "gizzard GZ702: `mix gizzard.install` did not change #{path}, because it does not have the text that these " <>
-      "lines go beside. Nothing in the file was changed. Add them yourself:\n\n#{steps}\n" <>
-      "`mix gizzard.doctor` says whether they are in place."
+    "gizzard GZ702: `mix gizzard.install` added nothing to #{path}, because #{reason}. Add them yourself:\n\n" <>
+      Step.instructions(missing) <> "\n`mix gizzard.doctor` looks for them."
   end
 
   defp stylesheet(igniter) do
@@ -168,13 +258,62 @@ defmodule Gizzard.Setup.Installer do
     |> edit(".gitignore", &Lines.gitignore/1)
   end
 
-  defp package_json(igniter) do
-    merge(
-      igniter,
-      "assets/package.json",
-      &JsonFiles.package(&1, gizzard_from_assets()),
-      "{}"
-    )
+  defp package_json(igniter, context) do
+    before = read(igniter, @package)
+    igniter = merge(igniter, @package, &JsonFiles.package(&1, gizzard_from_assets()), "{}")
+    now = content(igniter, @package)
+
+    if context.vite_added,
+      # `phoenix_vite` asks for an older Vite, and runs `mix assets.setup`, which installs the packages.
+      do: igniter,
+      else: igniter |> raised(before || "{}", now) |> install_packages(before != now)
+  end
+
+  defp raised(igniter, before, now) do
+    case JsonFiles.raised(before, now) do
+      [] ->
+        igniter
+
+      raised ->
+        Igniter.add_notice(
+          igniter,
+          "`mix gizzard.install` raised #{Enum.join(raised, " and ")} in #{@package}, a new major version. Gizzard " <>
+            "needs it. Check that your other plugins work with it."
+        )
+    end
+  end
+
+  # Also after an earlier run whose `npm install` failed.
+  defp install_packages(igniter, changed?) do
+    lock = Enum.find(@locks, &Igniter.exists?(igniter, "assets/#{&1}"))
+    bun? = Deps.has_dep?(igniter, :bun)
+
+    cond do
+      not changed? and Igniter.exists?(igniter, "assets/node_modules/gizzard/package.json") ->
+        igniter
+
+      not asks_for_gizzard?(content(igniter, @package)) ->
+        igniter
+
+      lock || bun? ->
+        Igniter.add_warning(
+          igniter,
+          "gizzard GZ702: `mix gizzard.install` did not install the packages of #{@package}, because " <>
+            "#{if lock, do: "assets/#{lock}", else: "the `bun` package"} is of another package manager than npm. " <>
+            "Install them with yours before you start the server."
+        )
+
+      true ->
+        Igniter.add_task(igniter, "cmd", ["npm", "--prefix", "assets", "install"])
+    end
+  end
+
+  # It does not where the file was left alone.
+  defp asks_for_gizzard?(content) do
+    case JsonFiles.decode(content) do
+      {:ok, package} -> JsonFiles.spec(package, "gizzard") != nil
+      :error -> false
+    end
   end
 
   defp tsconfig(igniter) do
@@ -195,8 +334,8 @@ defmodule Gizzard.Setup.Installer do
       {:manual, reason, lines} ->
         Igniter.add_warning(
           igniter,
-          "gizzard GZ702: `mix gizzard.install` did not change #{path}, because #{reason}. Nothing in the file was " <>
-            "changed. It needs:\n\n" <> Enum.map_join(lines, "\n", &"    #{&1}")
+          "gizzard GZ702: `mix gizzard.install` added nothing to #{path}, because #{reason}. It needs:\n\n" <>
+            Enum.map_join(lines, "\n", &"    #{&1}")
         )
     end
   end
@@ -209,24 +348,34 @@ defmodule Gizzard.Setup.Installer do
     end
   end
 
-  # `phoenix_vite.install` replaces these tags only where they are as `mix phx.new` wrote them.
+  # `phoenix_vite.install` replaces the tags only where they are as Phoenix 1.8's `mix phx.new` wrote them. Phoenix
+  # 1.7 wrote others.
   defp root_layout(igniter, context) do
-    path = "lib/#{Macro.underscore(context.web)}/components/layouts/root.html.heex"
+    path = Build.layout(context.web)
+    layout = read(igniter, path)
+    problem = layout && Layout.problem(layout, read(igniter, config(igniter)))
 
-    if Igniter.exists?(igniter, path) do
-      igniter = Igniter.include_existing_file(igniter, path)
+    case problem do
+      nil when layout != nil ->
+        igniter
 
-      if content(igniter, path) =~ ~s|~p"/assets/js/app.js"|,
-        do: Igniter.add_warning(igniter, old_tags(path, context)),
-        else: igniter
-    else
-      igniter
+      {kind, reason} when kind == :broken or context.vite_added ->
+        Igniter.add_warning(igniter, old_tags(path, reason, context))
+
+      _ ->
+        reason = if problem, do: "#{path} #{elem(problem, 1)}", else: "there is no #{path}"
+
+        Igniter.add_notice(
+          igniter,
+          "Your Vite setup was kept. Check that your root layout loads the entry file that Vite builds, with " <>
+            "type=\"module\": #{reason}."
+        )
     end
   end
 
-  defp old_tags(path, context) do
-    "gizzard GZ702: `mix gizzard.install` did not change #{path}, which still loads ~p\"/assets/js/app.js\", a file " <>
-      "that Vite does not write. Replace your script and stylesheet tags with:\n\n" <>
+  defp old_tags(path, reason, context) do
+    "gizzard GZ702: `mix gizzard.install` did not change the script and stylesheet tags of #{path}, which #{reason}. " <>
+      "Without this the pages have no JavaScript. Replace those tags with:\n\n" <>
       """
           <PhoenixVite.Components.assets
             names={["js/app.js", "css/app.css"]}
@@ -238,6 +387,14 @@ defmodule Gizzard.Setup.Installer do
   end
 
   defp notices(igniter, context) do
+    igniter
+    |> result(context)
+    |> replaced(context)
+    |> dockerfile(context)
+  end
+
+  # Shown after every queued task has run without a failure.
+  defp result(igniter, context) do
     ssr =
       if context.ssr,
         do:
@@ -245,22 +402,70 @@ defmodule Gizzard.Setup.Installer do
         else:
           "Islands render in the browser. For server rendering run `mix igniter.install gizzard --ssr`."
 
-    igniter =
-      Igniter.add_notice(
-        igniter,
-        "Gizzard is installed. Start the server and open /gizzard to see an island. #{ssr}\n" <>
-          "`mix gizzard.doctor` checks the setup."
-      )
+    page =
+      if source(igniter, context.router) =~ ~r/live[\s(]+"\/gizzard"/,
+        do: " and open /gizzard to see an island"
 
-    if Igniter.exists?(igniter, "Dockerfile"),
-      do: Igniter.add_notice(igniter, dockerfile(context)),
-      else: igniter
+    text =
+      case length(igniter.warnings) do
+        0 ->
+          "Gizzard is installed. Start the server#{page}. #{ssr}"
+
+        left ->
+          "Gizzard is not installed completely. #{steps(left)} left for you, in the #{warnings(left)} above. Do " <>
+            "#{if left == 1, do: "it", else: "them"}, then start the server#{page}. #{ssr}"
+      end
+
+    Igniter.add_notice(igniter, text <> "\n`mix gizzard.doctor` checks the setup.")
   end
 
-  defp dockerfile(context) do
-    "gizzard GZ702: your Dockerfile was not changed. It needs Node to build the assets" <>
-      if(context.ssr, do: " and to render on the server", else: "") <>
-      ", and `COPY assets assets` before `mix assets.setup` and `mix compile`. See the deployment guide, and run " <>
-      "`mix gizzard.doctor`."
+  defp steps(1), do: "One step is"
+  defp steps(left), do: "#{left} steps are"
+  defp warnings(1), do: "warning"
+  defp warnings(_), do: "warnings"
+
+  defp replaced(igniter, %{vite_added: true}) do
+    Igniter.add_notice(
+      igniter,
+      "Vite, set up by `phoenix_vite`, has replaced the esbuild and Tailwind packages with their configuration, " <>
+        "watchers and aliases. The files of priv/static/ have moved to assets/public/, from where Vite copies them: " <>
+        "its build empties priv/static/ first."
+    )
+  end
+
+  defp replaced(igniter, _context) do
+    uses? =
+      Enum.any?(
+        ["assets/js/app.js", @package, config(igniter)],
+        &((read(igniter, &1) || "") =~ "phoenix_vite")
+      )
+
+    if uses? or not Deps.has_dep?(igniter, :phoenix_vite),
+      do: igniter,
+      else:
+        Igniter.add_notice(
+          igniter,
+          "mix.exs has `phoenix_vite`, which `mix igniter.install gizzard` adds and your own Vite setup does not " <>
+            "use. You can remove it."
+        )
+  end
+
+  defp dockerfile(igniter, context) do
+    failed =
+      igniter
+      |> read("Dockerfile")
+      |> Kernel.||("")
+      |> Dockerfile.checks(context.ssr)
+      |> Enum.filter(&(&1.status == :fail))
+
+    if failed == [],
+      do: igniter,
+      else:
+        Igniter.add_notice(
+          igniter,
+          "gizzard GZ702: your Dockerfile was not changed, and it cannot build this application yet.\n\n" <>
+            Enum.map_join(failed, "\n", &"  - #{&1.message}. #{&1.fix}") <>
+            "\n\nThe deployment guide has a Dockerfile that does."
+        )
   end
 end

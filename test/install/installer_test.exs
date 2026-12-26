@@ -1,7 +1,7 @@
 defmodule Gizzard.Install.InstallerTest do
   # `mix igniter.install gizzard` on generated applications, with no prompts: what a person or an agent runs. The
   # package stands in `deps/gizzard`, where a Hex dependency is. `mix test.install` runs it, with the network, and
-  # it needs ports 4000, 4750 and 5173.
+  # it needs ports 4000, 4750, 5173 and 5200. `test/gizzard/installer_shapes_test.exs` covers more shapes, in memory.
   use ExUnit.Case, async: false
 
   alias Gizzard.InstallApp
@@ -93,12 +93,14 @@ defmodule Gizzard.Install.InstallerTest do
 
     output = install!(app, ["--ssr"])
 
+    assert output =~ "Gizzard is not installed completely. One step is left for you", output
+
     # What `phoenix_vite` does to the file, and nothing of Gizzard's.
     assert InstallApp.read!(app, "assets/js/app.js") ==
              ~s|import "vite/modulepreload-polyfill";\n| <>
                String.replace(@app_js, "../vendor/topbar", "topbar")
 
-    assert output =~ "gizzard GZ702: `mix gizzard.install` did not change assets/js/app.js",
+    assert output =~ "gizzard GZ702: `mix gizzard.install` added nothing to assets/js/app.js",
            output
 
     # The lines to paste are indented under their step, which Igniter indents under its warning.
@@ -148,8 +150,121 @@ defmodule Gizzard.Install.InstallerTest do
       InstallApp.run(app, "mix", ["igniter.install", "gizzard@path:deps/gizzard", "--yes"])
 
     assert output =~
-             "gizzard GZ703: `mix gizzard.install` changed nothing, because assets/build.js"
+             "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because there is assets/build.js"
 
     assert installed.() == before
+  end
+
+  # Vite as its documentation sets it up beside a server: no `phoenix_vite`, another port, an older version, and
+  # files with names of its own.
+  @vite_config """
+  import tailwindcss from "@tailwindcss/vite";
+  import {
+    defineConfig,
+  } from "vite";
+
+  export default defineConfig(() => {
+    return {
+      publicDir: false,
+      plugins: [
+        tailwindcss(),
+        { name: "stop-with-phoenix", configureServer: () => void process.stdin.resume() },
+      ],
+      server: { port: 5200, strictPort: true },
+      resolve: {
+        alias: { "phoenix-colocated": `${process.env.MIX_BUILD_PATH}/phoenix-colocated` },
+      },
+      build: {
+        outDir: "../priv/static",
+        emptyOutDir: false,
+        rollupOptions: {
+          input: ["js/app.js", "css/app.css"],
+          output: {
+            entryFileNames: "assets/js/[name].js",
+            chunkFileNames: "assets/js/[name]-[hash].js",
+            assetFileNames: "assets/css/[name][extname]",
+          },
+        },
+      },
+    };
+  });
+  """
+
+  @vite_package """
+  {
+    "private": true,
+    "dependencies": {
+      "phoenix": "file:../deps/phoenix",
+      "phoenix_html": "file:../deps/phoenix_html",
+      "phoenix_live_view": "file:../deps/phoenix_live_view",
+      "topbar": "^3.0.0"
+    },
+    "devDependencies": {
+      "@tailwindcss/vite": "^4.1.0",
+      "daisyui": "^5.0.0",
+      "tailwindcss": "^4.1.0",
+      "vite": "^6.3.0"
+    }
+  }
+  """
+
+  @vite_tags """
+      <%= if Application.get_env(:my_app, :vite) do %>
+        <script type="module" src="http://localhost:5200/@vite/client">
+        </script>
+        <script type="module" src="http://localhost:5200/js/app.js">
+        </script>
+        <link rel="stylesheet" href="http://localhost:5200/css/app.css" />
+      <% else %>
+        <script type="module" src={~p"/assets/js/app.js"}>
+        </script>
+        <link rel="stylesheet" href={~p"/assets/css/app.css"} />
+      <% end %>
+  """
+
+  test "an application with a Vite setup of its own keeps it, and renders the example" do
+    app = InstallApp.new!("own_vite")
+    InstallApp.write!(app, "assets/vite.config.js", @vite_config)
+    InstallApp.write!(app, "assets/package.json", @vite_package)
+    layout = "lib/my_app_web/components/layouts/root.html.heex"
+
+    for {path, from, to} <- [
+          {layout, ~r/^    <link phx-track-static.*?<\/script>\n/ms, @vite_tags},
+          {"assets/js/app.js", "../vendor/topbar", "topbar"},
+          {"assets/css/app.css", "daisyui/packages/bundle/daisyui-theme", "daisyui/theme"},
+          {"assets/css/app.css", "daisyui/packages/bundle/daisyui", "daisyui"},
+          {"mix.exs", ~r/^      \{:(?:esbuild|tailwind), .*\n/m, ""},
+          {"mix.exs", ~r/"assets\.setup": \[.*?\n      \],/s,
+           ~s|"assets.setup": ["cmd npm --prefix assets install"],|},
+          {"config/config.exs", ~r/^# Configure (?:esbuild|tailwind).*?^  \]\n/ms, ""},
+          {"config/dev.exs", ~r/^    esbuild: .*?\n    tailwind: .*?\n/m,
+           ~s|    node: ["node_modules/vite/bin/vite.js", cd: Path.expand("../assets", __DIR__),\n| <>
+             ~s|      env: [{"MIX_BUILD_PATH", Mix.Project.build_path()}]]\n|},
+          {"config/dev.exs", "dev_routes: true", "dev_routes: true, vite: true"}
+        ] do
+      content = InstallApp.read!(app, path)
+      changed = String.replace(content, from, to)
+      assert changed != content, "#{path} does not hold #{inspect(from)}:\n#{content}"
+      InstallApp.write!(app, path, changed)
+    end
+
+    tags = InstallApp.read!(app, layout)
+    output = install!(app, ["--ssr"])
+
+    refute output =~ "GZ70", output
+    assert output =~ ~s|raised vite from "^6.3.0" to "^8.4.6"|
+    assert output =~ "Your Vite setup was kept"
+    assert InstallApp.read!(app, layout) == tags
+
+    check!(app)
+    island = Map.put(@island, :ssr, true)
+    refute InstallApp.dev!(app, "/gizzard", island, 5200) =~ "gizzard GZ"
+    refute InstallApp.release!(app, "/gizzard", island) =~ "gizzard GZ"
+    unchanged!(app, ["--ssr"])
+
+    # Nothing of this is broken, and the doctor does not say so.
+    {output, status} = InstallApp.run(app, "mix", ["gizzard.doctor"])
+    assert status == 0, output
+    assert output =~ ~r/^skip  GZ814 /m
   end
 end

@@ -215,7 +215,7 @@ defmodule Gizzard.InstallApp do
         :ok
 
       tries == 0 ->
-        flunk("port #{port} is in use. `mix test.install` needs ports 4000, 4750 and 5173.")
+        flunk("port #{port} is in use. `mix test.install` needs ports 4000, 4750, 5173 and 5200.")
 
       true ->
         Process.sleep(100)
@@ -243,9 +243,12 @@ defmodule Gizzard.InstallApp do
   @doc "Opens `url` in Chromium with `test/install/browser.mjs`. `spec` is described there."
   def browser!(url, spec), do: cmd!("node", [@browser, url, JSON.encode!(spec)], @repository)
 
-  @doc "Starts the development server, opens `path` in a browser, stops the server and returns what it printed."
-  def dev!(app, path, spec) do
-    server = serve!(System.find_executable("mix"), ["phx.server"], app, [4000, 5173])
+  @doc """
+  Starts the development server, opens `path` in a browser, stops the server and returns what it printed. `vite` is
+  the port of the application's Vite server.
+  """
+  def dev!(app, path, spec, vite \\ 5173) do
+    server = serve!(System.find_executable("mix"), ["phx.server"], app, [4000, vite])
     browser!("http://localhost:4000#{path}", spec)
     stop!(server)
   end

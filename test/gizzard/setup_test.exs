@@ -181,14 +181,14 @@ defmodule Gizzard.SetupTest do
 
   describe "the Vite configuration" do
     test "gets the plugin, and for server rendering the origin" do
-      changed = apply!(@vite, &ViteConfig.steps(&1, origin: true))
+      changed = apply!(@vite, &ViteConfig.steps(&1, origin: 5173))
 
       assert changed =~
                ~s|import solid from "@solidjs/vite-plugin";\nimport gizzard from "gizzard/vite";\n\n|
 
       assert changed =~ "plugins: [\n    gizzard(solid),\n    phoenixVitePlugin({"
       assert changed =~ ~s|server: {\n    origin: "http://localhost:5173",\n    port: 5173,|
-      assert Enum.all?(ViteConfig.steps(changed, origin: true), & &1.present?)
+      assert Enum.all?(ViteConfig.steps(changed, origin: 5173), & &1.present?)
     end
 
     test "has no origin step without server rendering" do
