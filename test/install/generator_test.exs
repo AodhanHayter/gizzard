@@ -9,9 +9,12 @@ defmodule Gizzard.Install.GeneratorTest do
   @moduletag timeout: 1_200_000
 
   test "a generated island compiles, type-checks and renders, and a taken name writes nothing" do
-    app = InstallApp.new!("generator")
+    # Without Ecto, so that the application's own tests run: there is no database here.
+    app = InstallApp.new!("generator", ["--no-ecto"])
     InstallApp.vendor!(app)
     InstallApp.mix!(app, ["igniter.install", "gizzard@path:deps/gizzard", "--ssr", "--yes"])
+    # The application's own tests render its layout, on a checkout whose assets were never built.
+    InstallApp.mix!(app, ["test"])
 
     output =
       InstallApp.mix!(

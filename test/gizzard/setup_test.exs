@@ -337,6 +337,13 @@ defmodule Gizzard.SetupTest do
       assert JsonFiles.tsconfig(changed) == {:ok, changed}
     end
 
+    test "loses the generator's note on the paths that it removes, and no other comment" do
+      note = "// We include a generic paths alias to deps to mimic how esbuild resolves\n"
+
+      assert {:ok, "{" <> _} =
+               JsonFiles.tsconfig(String.replace(@tsconfig, "// Phoenix's own note.\n", note))
+    end
+
     test "keeps paths that are the application's own" do
       content = String.replace(@tsconfig, ~s|"*": ["../deps/*"]|, ~s|"@/*": ["./js/*"]|)
 

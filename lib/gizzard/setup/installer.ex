@@ -47,7 +47,7 @@ defmodule Gizzard.Setup.Installer do
 
   defp install(igniter, router, entry, options) do
     case vite(igniter) do
-      {:ok, igniter} ->
+      {found, igniter} when found in [:present, :added] ->
         {igniter, endpoint} = Phoenix.select_endpoint(igniter, router)
 
         context = %{
@@ -55,7 +55,8 @@ defmodule Gizzard.Setup.Installer do
           web: Phoenix.web_module(igniter),
           router: router,
           endpoint: endpoint,
-          ssr: options[:ssr] == true
+          ssr: options[:ssr] == true,
+          vite_added: found == :added
         }
 
         igniter
@@ -79,7 +80,7 @@ defmodule Gizzard.Setup.Installer do
 
     cond do
       Enum.any?(@configs, &Igniter.exists?(igniter, &1)) ->
-        {:ok, igniter}
+        {:present, igniter}
 
       own_build ->
         {:stop,
@@ -92,7 +93,7 @@ defmodule Gizzard.Setup.Installer do
          )}
 
       true ->
-        {:ok,
+        {:added,
          Igniter.compose_task(igniter, "phoenix_vite.install", [], fn igniter ->
            Igniter.add_issue(
              igniter,

@@ -134,10 +134,10 @@ defmodule Gizzard.Setup.JsonFiles do
     with {:ok, {:object, _} = config} <- decode(body),
          options = get(config, "compilerOptions") || {:object, []},
          :ok <- jsx(options) do
-      merged =
-        config
-        |> put("compilerOptions", options |> phoenix_paths() |> solid_options())
-        |> include()
+      cleaned = phoenix_paths(options)
+      merged = config |> put("compilerOptions", solid_options(cleaned)) |> include()
+      # The note that `mix phx.new` writes above its `paths` is about them.
+      header = if cleaned != options and header =~ "generic paths alias", do: "", else: header
 
       {:ok, if(merged == config, do: content, else: header <> encode(merged))}
     else

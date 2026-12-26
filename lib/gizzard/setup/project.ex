@@ -36,6 +36,7 @@ defmodule Gizzard.Setup.Project do
     igniter
     |> compilers()
     |> reloadable_compilers(context)
+    |> test_assets(context)
     |> translate_error(context)
     |> Formatter.import_dep(:gizzard)
     |> server_rendering(context)
@@ -86,6 +87,22 @@ defmodule Gizzard.Setup.Project do
       updater: &{:ok, with_gizzard(&1)}
     )
   end
+
+  # `phoenix_vite`'s layout reads Vite's manifest, which a test run has not built, so every page of a test would
+  # fail. With a `:vite` watcher it links the development server's files instead, which no test asks for. The
+  # watcher does not run, since the server does not.
+  defp test_assets(igniter, %{vite_added: true, endpoint: endpoint} = context)
+       when endpoint != nil do
+    Config.configure_new(
+      igniter,
+      "test.exs",
+      context.app,
+      [endpoint, :watchers],
+      {:code, code("[vite: {PhoenixVite.Npm, :run, [:vite, ~w(dev)]}]")}
+    )
+  end
+
+  defp test_assets(igniter, _), do: igniter
 
   defp translate_error(igniter, context) do
     components = Module.concat(context.web, CoreComponents)
