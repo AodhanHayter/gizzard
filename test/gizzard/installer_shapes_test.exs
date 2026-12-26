@@ -256,6 +256,8 @@ defmodule Gizzard.InstallerShapesTest do
       assert [warning] = result.warnings
       assert warning =~ "loads /assets/js/app.js, a file that Vite does not write"
       assert warning =~ "<PhoenixVite.Components.assets"
+      # Which those tags need.
+      refute printed(result) =~ "You can remove it"
     end
 
     # Each file that has no place for a line is left as it is, and the lines are printed.
@@ -327,6 +329,24 @@ defmodule Gizzard.InstallerShapesTest do
         "GZ703",
         "there is package.json in the project's root, and none in assets/"
       )
+    end
+  end
+
+  describe "an application that `phoenix_vite` moved to Vite before" do
+    test "is installed", %{new: new} do
+      files = Shapes.install(new, [], "phoenix_vite.install").files
+      result = install!(files, ["--ssr"])
+
+      assert_changed(result, @added ++ ~w(assets/vite.config.mjs config/prod.exs))
+      assert result.warnings == []
+      assert {"cmd", ["npm", "--prefix", "assets", "install"]} in result.tasks
+      refute printed(result) =~ "You can remove it"
+    end
+
+    test "with Bun is installed, and told to install the packages", %{new: new} do
+      files = Shapes.install(new, ["--bun"], "phoenix_vite.install").files
+      assert [warning] = install!(files).warnings
+      assert warning =~ "because the `bun` package is of another package manager"
     end
   end
 

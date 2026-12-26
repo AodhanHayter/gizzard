@@ -397,8 +397,7 @@ defmodule Gizzard.Setup.Installer do
   defp result(igniter, context) do
     ssr =
       if context.ssr,
-        do:
-          "Islands are rendered on the server. A release then needs Node 24 or later at run time.",
+        do: "A release needs Node 24 or later at run time, to render islands on the server.",
         else:
           "Islands render in the browser. For server rendering run `mix igniter.install gizzard --ssr`."
 
@@ -433,12 +432,16 @@ defmodule Gizzard.Setup.Installer do
     )
   end
 
-  defp replaced(igniter, _context) do
+  defp replaced(igniter, context) do
+    files =
+      [@package, config(igniter), Build.layout(context.web)] ++
+        ~w(config/config.exs config/dev.exs config/runtime.exs)
+
+    # A warning can name its component for the layout.
     uses? =
-      Enum.any?(
-        ["assets/js/app.js", @package, config(igniter)],
-        &((read(igniter, &1) || "") =~ "phoenix_vite")
-      )
+      [source(igniter, context.endpoint) | Enum.map(files, &read(igniter, &1))]
+      |> Enum.concat(igniter.warnings)
+      |> Enum.any?(&(to_string(&1) =~ ~r/phoenix_vite|PhoenixVite/))
 
     if uses? or not Deps.has_dep?(igniter, :phoenix_vite),
       do: igniter,
