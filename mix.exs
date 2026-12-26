@@ -82,6 +82,9 @@ defmodule Gizzard.MixProject do
       # The SAT solver that Ash policies need.
       {:simple_sat, "~> 0.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
+      # The installer's tests run it in memory on what `mix phx.new` writes.
+      {:phx_new, "~> 1.8", only: :test, runtime: false},
+      {:phoenix_vite, "~> 0.6", only: :test, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       # Validates the usage rules that applications' agents read.
