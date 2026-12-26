@@ -58,6 +58,28 @@ defmodule Gizzard.GuidesTest do
 
   test "typed code is found" do
     assert Guides.typed_blocks("text\n```elixir\nx = 1\n```\n") == ["```elixir", "```"]
+    assert Guides.typed_blocks("text\n~~~elixir\nx = 1\n~~~\n") == ["~~~elixir", "~~~"]
+
+    assert Guides.typed_blocks("- item\n\n  ```js\n  x\n  ```\n> ~~~\n") == [
+             "  ```js",
+             "  ```",
+             "> ~~~"
+           ]
+
+    assert Guides.typed_blocks("<pre>x = 1</pre>\n") == ["<pre>x = 1</pre>"]
+    # Indented, after an empty line, also under a list.
+    assert Guides.typed_blocks("text\n\n    x = 1\n    y = 2\n") == ["    x = 1", "    y = 2"]
+    assert Guides.typed_blocks("text\n\n\tx = 1\n") == ["\tx = 1"]
+    assert Guides.typed_blocks("- item\n\n      x = 1\n") == ["      x = 1"]
+  end
+
+  test "text that is indented and is not code is let through" do
+    assert Guides.typed_blocks("a paragraph\n    that goes on\n") == []
+    assert Guides.typed_blocks("- item\n  that goes on\n\n  and its second paragraph\n") == []
+    assert Guides.typed_blocks("1. item\n\n   - inner\n     that goes on\n") == []
+    # Between markers, code is as its source is.
+    marked = "<!-- code: a.ex -->\n```elixir\n\n    x = 1\n```\n<!-- /code -->\n"
+    assert Guides.typed_blocks(marked) == []
   end
 
   test "each mix task that the documents run exists" do

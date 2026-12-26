@@ -12,8 +12,8 @@ defmodule Gizzard.Guides do
   # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level.
 
   @marker ~r/^<!-- code: (\S+?)(?:#([\w-]+))? -->\n.*?^<!-- \/code -->$/ms
-  @begins ~r/^\s*(?:#|\/\/|\{\/\*|<%!--)\s*region:\s*([\w-]+)/
-  @ends ~r/^\s*(?:#|\/\/|\{\/\*|<%!--)\s*endregion\b/
+  @begins ~r/^\s*(?:#|\/\/|\{?\/\*|<%!--)\s*region:\s*([\w-]+)/
+  @ends ~r/^\s*(?:#|\/\/|\{?\/\*|<%!--)\s*endregion\b/
 
   @languages %{
     ".ex" => "elixir",
@@ -49,13 +49,37 @@ defmodule Gizzard.Guides do
     end)
   end
 
-  @doc "The fenced blocks of a document that are not between markers."
+  # A fence of either kind, also in a quotation or a list, and HTML's own block.
+  @fence ~r/^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(?:```|~~~|<pre\b)/
+  @item ~r/^(\s*(?:[-*+]|\d+[.)])\s+)\S/
+
+  @doc """
+  The lines of a document that begin or end a block of code, or are an indented one, and are not between markers.
+  """
   @spec typed_blocks(String.t()) :: [String.t()]
   def typed_blocks(document) do
     document
     |> String.replace(@marker, "")
     |> String.split("\n")
-    |> Enum.filter(&String.starts_with?(String.trim_leading(&1), "```"))
+    |> Enum.reduce({[], 0, true}, &typed_line/2)
+    |> elem(0)
+    |> Enum.reverse()
+  end
+
+  # Four spaces more than the text around it make a line code, unless it goes on a paragraph. `margin` is where the
+  # text of the list item begins that the line may be in, and `blank?` whether an empty line or code came before.
+  defp typed_line(line, {found, margin, blank?}) do
+    text = String.replace(line, "\t", "    ")
+    indent = byte_size(text) - byte_size(String.trim_leading(text))
+    margin = if indent == 0, do: 0, else: margin
+
+    cond do
+      String.trim(line) == "" -> {found, margin, true}
+      line =~ @fence -> {[line | found], margin, true}
+      blank? and indent >= margin + 4 -> {[line | found], margin, true}
+      match = Regex.run(@item, text) -> {found, String.length(Enum.at(match, 1)), false}
+      true -> {found, margin, false}
+    end
   end
 
   defp language(path) do
