@@ -1,15 +1,18 @@
+# region: module
 defmodule DemoWeb.Islands do
-  @moduledoc """
-  The islands of this application: SolidJS components in `assets/solid/`. Each page of the application shows one.
-  """
+  @moduledoc "The islands of this application: SolidJS components in `assets/solid/`."
   use Gizzard
+
+  # endregion
 
   alias Demo.Shop.LineItem
 
+  # region: module
   # region: hello
   @doc "A greeting with a button. Renders assets/solid/Hello.tsx."
   attr :name, :string, required: true
   solid :hello
+  # endregion
   # endregion
 
   # region: nav
@@ -52,4 +55,8 @@ defmodule DemoWeb.Islands do
   event :cancel, %{ref: :string}
   solid :signup
   # endregion
+
+  # region: module
 end
+
+# endregion

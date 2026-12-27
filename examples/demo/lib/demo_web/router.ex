@@ -32,7 +32,9 @@ defmodule DemoWeb.Router do
     pipe_through :browser
 
     live "/", HomeLive
+    # region: hello_route
     live "/gizzard", HelloLive
+    # endregion
     live "/shop", ShopLive
     live "/feed", FeedLive
     live "/panel", PanelLive

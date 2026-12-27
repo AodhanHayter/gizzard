@@ -7,7 +7,9 @@
 # General application configuration
 import Config
 
+# region: translate_error
 config :gizzard, translate_error: {DemoWeb.CoreComponents, :translate_error}
+# endregion
 
 config :phoenix_vite, PhoenixVite.Npm,
   assets: [args: [], cd: Path.expand("../assets", __DIR__)],

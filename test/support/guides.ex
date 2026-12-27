@@ -9,7 +9,8 @@ defmodule Gizzard.Guides do
   # type-checked and driven in a browser, and the tests run, so a document cannot show code that does not work.
   # `mix guides` writes the documents, and `test/gizzard/guides_test.exs` fails if one is not as written.
   #
-  # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level.
+  # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level. Regions of
+  # one name in a file are one after another in the document, so that a part of a module can be shown as a whole one.
 
   @marker ~r/^<!-- code: (\S+?)(?:#([\w-]+))? -->\n.*?^<!-- \/code -->$/ms
   @begins ~r/^\s*(?:#|\/\/|\{?\/\*|<%!--)\s*region:\s*([\w-]+)/
@@ -107,9 +108,16 @@ defmodule Gizzard.Guides do
   end
 
   defp region!(lines, path, name) do
-    case Enum.drop_while(lines, &(not match?([_, ^name], Regex.run(@begins, &1)))) do
-      [_ | rest] -> upto_end(rest, path, name, 0, [])
+    case regions(lines, path, name) do
       [] -> raise ArgumentError, "#{path} has no region #{name}"
+      regions -> Enum.concat(regions)
+    end
+  end
+
+  defp regions(lines, path, name) do
+    case Enum.drop_while(lines, &(not match?([_, ^name], Regex.run(@begins, &1)))) do
+      [_ | rest] -> [upto_end(rest, path, name, 0, []) | regions(rest, path, name)]
+      [] -> []
     end
   end
 

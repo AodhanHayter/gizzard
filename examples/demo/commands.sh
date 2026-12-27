@@ -10,9 +10,18 @@ mix igniter.install gizzard --ssr
 mix igniter.install gizzard
 # endregion
 
-# region: by_hand
+# region: vite
+mix archive.install hex igniter_new
+mix igniter.install phoenix_vite
+# endregion
+
+# region: by_hand_packages
 mix deps.get
-npm --prefix assets install
+(cd assets && npm install --save-dev vite@8 @solidjs/vite-plugin@3 typescript@7)
+(cd assets && npm install ../deps/gizzard solid-js@2 @solidjs/web@2)
+# endregion
+
+# region: by_hand
 mix gizzard.types
 mix gizzard.doctor
 # endregion
