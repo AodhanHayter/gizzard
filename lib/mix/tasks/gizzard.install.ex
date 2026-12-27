@@ -21,13 +21,9 @@ steps are left for you. A second run on a complete application changes nothing.
 
 ## When it stops
 
-It says what it found and changes no file. `mix igniter.install` has added `gizzard` and `phoenix_vite` to `mix.exs`
-and `mix.lock` by then, and they stay there. To take them out again, run
-`mix igniter.remove gizzard phoenix_vite`, without a package that you had already.
-
-`mix gizzard.install` then exits with status 1. `mix igniter.install` exits with 0, as it does for every package
-whose installer stops, so a script must not take that for success. Run `mix gizzard.doctor` after it, which exits
-with 1 while the setup is incomplete.
+It says what it found, changes no file and exits with status 1. If `mix igniter.install` ran it, the other packages of
+that command are not set up either. That command may have added packages to `mix.exs` and `mix.lock` before, such as
+`gizzard` and `phoenix_vite`. To undo that, restore the two files from version control.
 
 ## Options
 
@@ -63,11 +59,23 @@ if Code.ensure_loaded?(Igniter) do
 
     @impl Igniter.Mix.Task
     def igniter(igniter) do
-      Installer.run(igniter, ssr: igniter.args.options[:ssr])
+      igniter |> Installer.run(ssr: igniter.args.options[:ssr]) |> end_refused(igniter.issues)
     end
 
-    # Igniter prints a refusal and returns `:issues`, which Mix takes for success. `mix igniter.install` calls
-    # `igniter/1` and not this, and drops that value.
+    # `mix igniter.install` prints the issues of an installer and exits with 0. One issue keeps it from writing what
+    # any installer changed, so ending here loses only the messages of the installers after this one. A task that
+    # composes this, and `Igniter.Test`, read the issues instead.
+    defp end_refused(%{issues: issues, parent: parent} = igniter, before) do
+      if issues == before or parent != nil or igniter.assigns[:test_mode?],
+        do: igniter,
+        else: issues |> Enum.reverse() |> Enum.map_join("\n\n", &text/1) |> Mix.raise()
+    end
+
+    defp text(issue) when is_exception(issue), do: Exception.message(issue)
+    defp text(issue), do: issue
+
+    # For a file that cannot be written, after the others were. Igniter prints it and returns `:issues`, which Mix
+    # takes for success. `mix igniter.install` does not call this.
     @impl Mix.Task
     def run(argv) do
       with :issues <- super(argv), do: exit({:shutdown, 1})

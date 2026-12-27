@@ -37,9 +37,9 @@ defmodule Gizzard.Setup.Installer do
   @package "assets/package.json"
   # Package managers other than npm, by the files that they leave.
   @locks ~w(yarn.lock pnpm-lock.yaml bun.lock bun.lockb)
-  # `mix igniter.install` adds the packages to run this at all, so a refusal cannot say that nothing changed.
-  @undo "If `mix igniter.install` ran this, it had added gizzard and phoenix_vite to mix.exs and mix.lock before. " <>
-          "To take them out again, run `mix igniter.remove gizzard phoenix_vite`, without a package that you had already."
+  # It adds those that the application does not have, before it runs this.
+  @undo "`mix igniter.install` may have added gizzard and phoenix_vite to mix.exs and mix.lock before. To undo that, " <>
+          "restore the two files from version control."
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do

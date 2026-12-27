@@ -175,7 +175,7 @@ defmodule Gizzard.Shapes do
     directory = write!(files)
 
     try do
-      File.cd!(directory, fun)
+      keeping_env(fn -> File.cd!(directory, fun) end)
     after
       File.rm_rf!(directory)
     end

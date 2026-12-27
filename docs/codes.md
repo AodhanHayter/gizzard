@@ -87,16 +87,6 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 
 ## When the installer stops
 
-The installer itself changes no file then. If `mix igniter.install` ran it, `gizzard` and `phoenix_vite` were added to
-`mix.exs` and `mix.lock` before, and they stay there. To take them out again, run
-`mix igniter.remove gizzard phoenix_vite`, without a package that you had already.
-
-The exit status depends on the command:
-
-| Command | Exit status when the installer stops |
-|---|---|
-| `mix igniter.install gizzard` | 0. Igniter exits so for every package whose installer stops |
-| `mix gizzard.install` | 1 |
-
-So a script or an agent that runs `mix igniter.install gizzard` must run `mix gizzard.doctor` after it. That exits
-with 1 while the setup is incomplete.
+`mix gizzard.install` and `mix igniter.install gizzard` then exit with status 1, and the installer has changed no file.
+`mix igniter.install` may have added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` before. To undo that,
+restore the two files from version control.

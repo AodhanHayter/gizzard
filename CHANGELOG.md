@@ -5,10 +5,10 @@ the API.
 
 ## Unreleased
 
-- `mix gizzard.install` exits with status 1 when it refuses an application (`GZ703`, `GZ704`). `mix igniter.install`
-  still exits with 0 then, as for every package: check with `mix gizzard.doctor`.
-- A refusal no longer says that nothing was written. It says that `mix igniter.install` has added `gizzard` and
-  `phoenix_vite`, and how to take them out again.
+- `mix igniter.install gizzard` and `mix gizzard.install` exit with status 1 when the installer refuses an application
+  (`GZ703`, `GZ704`). They exited with 0.
+- A refusal no longer says that nothing was written. It says that `mix igniter.install` may have added `gizzard` and
+  `phoenix_vite` before, and how to undo that.
 
 ## 0.1.0-alpha.1 (2026-12-27)
 

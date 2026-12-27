@@ -40,8 +40,8 @@ defmodule Gizzard.InstallerShapesTest do
   defp assert_changed(result, paths),
     do: assert(Enum.sort(result.changed) == Enum.sort(paths))
 
-  # Nothing changed, one issue with that code, and it says what was found and how to take out what
-  # `mix igniter.install` had added before.
+  # Nothing changed, one issue with that code, and it says what was found and how to undo what `mix igniter.install`
+  # may have added before.
   defp assert_refused(files, code, found, arguments \\ []) do
     result = Shapes.install(files, arguments)
     assert result.changed == []
@@ -49,8 +49,8 @@ defmodule Gizzard.InstallerShapesTest do
     assert issue =~ "gizzard #{code}: `mix gizzard.install`"
     assert issue =~ "stopped and changed no file"
     assert issue =~ found
-    assert issue =~ "it had added gizzard and phoenix_vite to mix.exs and mix.lock before"
-    assert issue =~ "`mix igniter.remove gizzard phoenix_vite`"
+    assert issue =~ "may have added gizzard and phoenix_vite to mix.exs and mix.lock"
+    assert issue =~ "restore the two files from version control"
     issue
   end
 
@@ -511,17 +511,78 @@ defmodule Gizzard.InstallerShapesTest do
 
       assert_refused(files, "GZ704", "found no endpoint with `plug MyAppWeb.Router`")
     end
+  end
 
-    # As a command, and not composed as above: Igniter prints the refusal, and Mix would exit with 0.
-    test "with exit status 1", %{new: new} do
+  # The tests above read the issues, in Igniter's test mode. A command prints them, and Igniter would exit with 0.
+  describe "an install that fails:" do
+    setup %{new: new} do
+      %{files: Map.delete(new, @router), refusal: ~r/\Agizzard GZ704: .* found no Phoenix router/}
+    end
+
+    # As `mix igniter.install` calls the installer. `test/install/` runs that command.
+    defp igniter_install(igniter),
+      do: Install.igniter(%{igniter | args: Install.parse_argv(["--yes"])})
+
+    test "a refusal ends `mix igniter.install` with an error", %{files: files, refusal: refusal} do
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error, refusal, fn -> igniter_install(Igniter.new()) end
+      end)
+    end
+
+    test "a refusal ends `mix gizzard.install` with an error", %{files: files, refusal: refusal} do
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error, refusal, fn -> Install.run(["--yes"]) end
+      end)
+    end
+
+    test "a refusal prints the issues of the installers before it too", %{files: files} do
+      earlier =
+        Igniter.new()
+        |> Igniter.add_issue("another package refuses")
+        |> Igniter.add_issue(%RuntimeError{message: "with an exception"})
+
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error,
+                     ~r/\Aanother package refuses\n\nwith an exception\n\ngizzard GZ704/,
+                     fn -> igniter_install(earlier) end
+      end)
+    end
+
+    test "a refusal is an issue where another task composes the installer", %{files: files} do
+      Shapes.in_app(files, fn ->
+        composed = igniter_install(%{Igniter.new() | parent: "other.install"})
+        assert ["gizzard GZ704" <> _] = composed.issues
+      end)
+    end
+
+    # Outside test mode Igniter takes the application's name from this project.
+    defp named_gizzard(files) do
+      name = &(&1 |> String.replace("my_app", "gizzard") |> String.replace("MyApp", "Gizzard"))
+      Map.new(files, fn {path, content} -> {name.(path), name.(content)} end)
+    end
+
+    test "an issue of another installer does not end this one", %{new: new} do
+      Shapes.in_app(named_gizzard(new), fn ->
+        igniter = igniter_install(Igniter.add_issue(Igniter.new(), "another package refuses"))
+        assert igniter.issues == ["another package refuses"]
+        assert Enum.any?(igniter.notices, &(&1 =~ "Gizzard is installed"))
+      end)
+    end
+
+    test "a file that cannot be written ends `mix gizzard.install` with status 1", %{new: new} do
       printed =
-        Shapes.in_app(Map.delete(new, @router), fn ->
-          ExUnit.CaptureIO.capture_io(:stderr, fn ->
-            assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          ExUnit.CaptureIO.capture_io(fn ->
+            Shapes.in_app(named_gizzard(new), fn ->
+              # Permissions would not stop root, and then the installer would run npm.
+              File.mkdir_p!("assets/solid")
+              File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
+              assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+            end)
           end)
         end)
 
-      assert printed =~ "gizzard GZ704: `mix gizzard.install` found no Phoenix router"
+      assert printed =~ "could not write to file \"assets/solid/Hello.tsx\""
     end
   end
 
