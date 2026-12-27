@@ -3,7 +3,8 @@
 These are the steps for a release, run inside `devenv shell`.
 
 1. Set the version in `mix.exs` and in `package.json`. They must be the same: `mix gizzard.doctor` compares the two
-   in an application, and a test compares them here.
+   in an application, and a test compares them here. Set it in `{:gizzard, "~> …"}` of `guides/getting-started.md` too,
+   which a test compares as well.
 2. Move the entries of `CHANGELOG.md` under the version, with its date.
 3. Run every check:
    - `mix test.all`
@@ -20,9 +21,6 @@ These are the steps for a release, run inside `devenv shell`.
    [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard). The documentation and the package link to
    the files of that tag.
 6. Publish: `mix hex.publish`. The alias builds the JavaScript again first. Do not publish with another command.
-
-Before the first release, decide the items under "Before a first public release" in
-[docs/design/phase-7-notes.md](docs/design/phase-7-notes.md).
 
 The npm side needs no publishing. An application's `package.json` names the Hex package's own files, as
 `file:../deps/gizzard`, so the JavaScript and the Elixir code are always one version. `package.json` is

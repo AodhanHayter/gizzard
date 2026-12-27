@@ -15,7 +15,6 @@ defmodule DemoWeb.HomeLive do
 
   def render(assigns) do
     ~H"""
-    <.nav_bar current="home" />
     <main class="p-4">
       <h1 class="text-xl">Gizzard by example</h1>
       <ul>

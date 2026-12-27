@@ -41,7 +41,6 @@ defmodule DemoWeb.RsvpLive do
 
   def render(assigns) do
     ~H"""
-    <.nav_bar current="rsvp" />
     <main class="p-4">
       <p :if={@saved} id="saved">{@saved}</p>
       <.signup

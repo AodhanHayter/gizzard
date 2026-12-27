@@ -44,7 +44,6 @@ defmodule DemoWeb.ShopLive do
 
   def render(assigns) do
     ~H"""
-    <.nav_bar current="shop" />
     <main class="p-4">
       <%!-- region: call --%>
       <.cart items={@items} on_remove="remove_item" on_set_qty="set_qty" />

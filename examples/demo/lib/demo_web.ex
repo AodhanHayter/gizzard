@@ -49,7 +49,7 @@ defmodule DemoWeb do
 
   def live_view do
     quote do
-      use Phoenix.LiveView
+      use Phoenix.LiveView, layout: {DemoWeb.Layouts, :app}
 
       unquote(html_helpers())
     end

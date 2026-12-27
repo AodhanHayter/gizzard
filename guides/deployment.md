@@ -47,7 +47,7 @@ docker build -t demo .
 ```dockerfile
 # The Dockerfile that `mix phx.gen.release --docker` writes, with what Vite and server rendering need: Node, and
 # `assets/` copied before the steps that read it. This application names Gizzard by its path in this repository,
-# which a build context of its own cannot reach: an application with {:gizzard, "~> 0.1"} builds with it as it is.
+# which a build context of its own cannot reach: an application with Gizzard from Hex builds with it as it is.
 
 ARG ELIXIR_VERSION=1.20.5
 ARG OTP_VERSION=28.5.0.10

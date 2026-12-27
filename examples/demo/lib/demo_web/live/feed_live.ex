@@ -15,7 +15,6 @@ defmodule DemoWeb.FeedLive do
 
   def render(assigns) do
     ~H"""
-    <.nav_bar current="feed" />
     <main class="p-4">
       <form id="say" phx-submit="say">
         <input name="text" aria-label="Line" class="input" autocomplete="off" />

@@ -5,7 +5,7 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed. Events are typed and checked at compile time, a
 form stays a LiveView form, a stream stays a LiveView stream, and pages can be rendered on the server.
 
-> **Alpha.** Gizzard is at 0.1.0-alpha.1, and its API can change before 0.1.0.
+> **Alpha.** The API can change before 0.1.0.
 
 ## Install
 
@@ -118,7 +118,7 @@ A failed property test of `test/browser/probe.spec.ts` prints its seed: set `GIZ
 sequence again.
 
 The source is at [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard). `RELEASING.md` has the
-steps of a release. Nothing has been published.
+steps of a release.
 
 The design is in `docs/design/core.md`, and the notes of each phase beside it say what differs from it and what no
 test covers.

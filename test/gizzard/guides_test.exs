@@ -26,6 +26,27 @@ defmodule Gizzard.GuidesTest do
     end
   end
 
+  test "each requirement of gizzard is the one for the version in mix.exs" do
+    {paths, 0} =
+      System.cmd("git", ~w(ls-files README.md guides usage-rules.md usage-rules examples))
+
+    found =
+      for path <- String.split(paths, "\n", trim: true),
+          [requirement] <-
+            Regex.scan(~r/\{:gizzard,\s*"([^"]*)"/, File.read!(path), capture: :all_but_first),
+          do: {path, requirement}
+
+    # `~> 0.1` does not take a pre-release, so Hex would find no version.
+    expected = "~> #{Mix.Project.config()[:version]}"
+
+    assert {"guides/getting-started.md", expected} in found
+    assert Enum.reject(found, fn {_, requirement} -> requirement == expected end) == []
+  end
+
+  test "no document uses the navigation of the example application, which none defines" do
+    assert Enum.filter(Guides.documents(), &(File.read!(&1) =~ ~r/nav_?bar/i)) == []
+  end
+
   test "a missing file or region fails the build" do
     for {source, reason} <- [
           {"examples/demo/nowhere.ex#cart", ~r/no such file/},
@@ -54,6 +75,17 @@ defmodule Gizzard.GuidesTest do
              "```elixir\n@doc \"A greeting with a button. Renders assets/solid/Hello.tsx.\""
 
     refute rendered =~ "region"
+  end
+
+  test "regions of one name are put together" do
+    rendered =
+      Guides.render(
+        "<!-- code: examples/demo/lib/demo_web/islands.ex#module -->\n<!-- /code -->\n"
+      )
+
+    assert rendered =~ ~r/```elixir\ndefmodule DemoWeb.Islands do\n.*  use Gizzard\n\n  @doc/s
+    assert rendered =~ "  solid :hello\nend\n```"
+    refute rendered =~ "LineItem"
   end
 
   test "typed code is found" do

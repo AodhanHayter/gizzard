@@ -8,7 +8,6 @@ defmodule DemoWeb.PanelLive do
 
   def render(assigns) do
     ~H"""
-    <.nav_bar current="panel" />
     <main class="p-4">
       <%!-- region: call --%>
       <.panel title="Orders">
