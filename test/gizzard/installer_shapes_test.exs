@@ -40,8 +40,8 @@ defmodule Gizzard.InstallerShapesTest do
   defp assert_changed(result, paths),
     do: assert(Enum.sort(result.changed) == Enum.sort(paths))
 
-  # Nothing changed, one issue with that code, and it says what was found and how to take out what
-  # `mix igniter.install` had added before.
+  # Nothing changed, one issue with that code, and it says what was found and how to undo what `mix igniter.install`
+  # may have added before.
   defp assert_refused(files, code, found, arguments \\ []) do
     result = Shapes.install(files, arguments)
     assert result.changed == []
@@ -49,8 +49,8 @@ defmodule Gizzard.InstallerShapesTest do
     assert issue =~ "gizzard #{code}: `mix gizzard.install`"
     assert issue =~ "stopped and changed no file"
     assert issue =~ found
-    assert issue =~ "it had added gizzard and phoenix_vite to mix.exs and mix.lock before"
-    assert issue =~ "`mix igniter.remove gizzard phoenix_vite`"
+    assert issue =~ "may have added gizzard and phoenix_vite to mix.exs and mix.lock"
+    assert issue =~ "restore the two files from version control"
     issue
   end
 
@@ -182,6 +182,18 @@ defmodule Gizzard.InstallerShapesTest do
       # It does not know how that layout and that configuration go together, and says so.
       assert printed(result) =~ "Your Vite setup was kept. Check that your root layout loads"
       assert printed(result) =~ "mix.exs has `phoenix_vite`"
+    end
+
+    # On the disk: `Igniter.Test` has read every file before, and Igniter treats those otherwise.
+    test "and a Hello.tsx of its own keeps that too", %{new: new} do
+      files = put(own_vite(new), "assets/solid/Hello.tsx", "// mine\n")
+
+      Shapes.in_app(named_gizzard(files), fn ->
+        %{issues: [], rewrite: rewrite} = igniter_install(Igniter.new())
+        changed = for source <- rewrite, Rewrite.Source.updated?(source), do: source.path
+        assert "assets/js/app.js" in changed
+        refute "assets/solid/Hello.tsx" in changed
+      end)
     end
 
     test "has the packages installed, and again after an install that failed (5)", %{new: new} do
@@ -354,9 +366,21 @@ defmodule Gizzard.InstallerShapesTest do
     end
   end
 
-  # What Phoenix 1.7 wrote in the places that 1.8 writes differently.
+  # What `mix phx.new` 1.7.21 writes in the places that the installer reads or changes and 1.8 writes differently.
+  # `phx_new` 1.7 cannot be a dependency beside 1.8. Its Tailwind is 3, which the tests below decide on.
   defp phoenix_1_7(new) do
     new
+    |> Map.delete("assets/tsconfig.json")
+    |> Shapes.replace(@app_js, ~r/^import .* from "phoenix-colocated.*\n/m, "")
+    |> Shapes.replace(@app_js, ",\n  hooks: {...colocatedHooks},\n", "\n")
+    |> Shapes.replace(@app_js, ~r/^const (?=csrfToken|liveSocket)/m, "let ")
+    |> Shapes.replace(
+      "mix.exs",
+      ~r/deps: deps\(\),\n.*compilers: .*\n.*listeners: .*\n/,
+      "deps: deps()\n"
+    )
+    |> Shapes.replace("mix.exs", ~r/^ *\{:daisyui,.*?\},\n/ms, "")
+    |> Shapes.replace("mix.exs", ~r/\{:lazy_html, .*\}/, ~s|{:floki, ">= 0.30.0", only: :test}|)
     |> Shapes.replace(@layout, "/assets/js/app.js", "/assets/app.js")
     |> Shapes.replace(@layout, "/assets/css/app.css", "/assets/app.css")
     |> Shapes.replace(
@@ -373,9 +397,15 @@ defmodule Gizzard.InstallerShapesTest do
       result = Shapes.install(files)
 
       assert result.files[@layout] == files[@layout]
-      assert [warning] = result.warnings
+      # It has none of these, and each is as in a new application of 1.8.
+      assert result.files["assets/tsconfig.json"] =~ ~s|"jsxImportSource": "@solidjs/web"|
+      assert result.files["mix.exs"] =~ "Mix.compilers() ++ [:gizzard]"
+      assert result.files[@app_js] =~ "hooks: {...islands}"
+
+      # The first is of `phoenix_vite`, for a package that 1.7 does not have.
+      assert ["Failed to remove dependency :daisyui" <> _, warning] = result.warnings
       assert warning =~ "#{@layout}, which loads /assets/app.js, a file that Vite does not write"
-      assert printed(result) =~ "Gizzard is not installed completely. One step is left for you"
+      assert printed(result) =~ "Gizzard is not installed completely. 2 steps are left for you"
 
       # Done as it says, the application is complete.
       [tags] = Regex.run(~r/<PhoenixVite.*\/>/s, warning)
@@ -412,6 +442,23 @@ defmodule Gizzard.InstallerShapesTest do
         "assets/css/app.css is for Tailwind 3"
       )
     end
+  end
+
+  # On the disk, because `Igniter.Test` adds a .gitignore.
+  test "an application without a .gitignore, tsconfig.json or package.json gets them", %{new: new} do
+    files = Map.drop(own_vite(new), [".gitignore", "assets/tsconfig.json", @package])
+
+    Shapes.in_app(named_gizzard(files), fn ->
+      %{issues: [], rewrite: rewrite} = igniter_install(Igniter.new())
+      content = &(rewrite |> Rewrite.source!(&1) |> Rewrite.Source.get(:content))
+
+      assert content.(".gitignore") == "/priv/ssr/\n"
+
+      assert {:ok, %{"include" => ["js/**/*" | _]}} =
+               JSON.decode(content.("assets/tsconfig.json"))
+
+      assert {:ok, %{"dependencies" => %{"gizzard" => _}}} = JSON.decode(content.(@package))
+    end)
   end
 
   describe "an application that builds its assets its own way is refused (3)" do
@@ -522,17 +569,81 @@ defmodule Gizzard.InstallerShapesTest do
 
       assert_refused(files, "GZ704", "found no endpoint with `plug MyAppWeb.Router`")
     end
+  end
 
-    # As a command, and not composed as above: Igniter prints the refusal, and Mix would exit with 0.
-    test "with exit status 1", %{new: new} do
+  # The tests above read the issues, in Igniter's test mode. A command prints them, and Igniter would exit with 0.
+  describe "an install that fails:" do
+    setup %{new: new} do
+      %{files: Map.delete(new, @router), refusal: ~r/\Agizzard GZ704: .* found no Phoenix router/}
+    end
+
+    # As `mix igniter.install` calls the installer. `test/install/` runs that command.
+    defp igniter_install(igniter),
+      do: Install.igniter(%{igniter | args: Install.parse_argv(["--yes"])})
+
+    test "a refusal ends `mix igniter.install` with an error", %{files: files, refusal: refusal} do
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error, refusal, fn -> igniter_install(Igniter.new()) end
+      end)
+    end
+
+    test "a refusal ends `mix gizzard.install` with an error", %{files: files, refusal: refusal} do
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error, refusal, fn -> Install.run(["--yes"]) end
+      end)
+    end
+
+    test "a refusal prints the issues of the installers before it too", %{files: files} do
+      earlier =
+        Igniter.new()
+        |> Igniter.add_issue("another package refuses")
+        |> Igniter.add_issue(%RuntimeError{message: "with an exception"})
+
+      Shapes.in_app(files, fn ->
+        assert_raise Mix.Error,
+                     ~r/\Aanother package refuses\n\nwith an exception\n\ngizzard GZ704/,
+                     fn -> igniter_install(earlier) end
+      end)
+    end
+
+    test "a refusal is an issue where another task composes the installer", %{files: files} do
+      Shapes.in_app(files, fn ->
+        composed = igniter_install(%{Igniter.new() | parent: "other.install"})
+        assert ["gizzard GZ704" <> _] = composed.issues
+      end)
+    end
+
+    # Outside test mode Igniter takes the application's name from this project.
+    defp named_gizzard(files) do
+      name = &(&1 |> String.replace("my_app", "gizzard") |> String.replace("MyApp", "Gizzard"))
+      Map.new(files, fn {path, content} -> {name.(path), name.(content)} end)
+    end
+
+    test "an issue of another installer does not end this one", %{new: new} do
+      Shapes.in_app(named_gizzard(new), fn ->
+        igniter = igniter_install(Igniter.add_issue(Igniter.new(), "another package refuses"))
+        assert igniter.issues == ["another package refuses"]
+        assert Enum.any?(igniter.notices, &(&1 =~ "Gizzard is installed"))
+      end)
+    end
+
+    test "a file that cannot be written ends `mix gizzard.install` with status 1", %{new: new} do
+      run = fn ->
+        Shapes.in_app(named_gizzard(new), fn ->
+          # Permissions would not stop root, and then the installer would run npm.
+          File.mkdir_p!("assets/solid")
+          File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
+          assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+        end)
+      end
+
+      # Igniter 0.6 prints it on standard output, and 0.9 on standard error.
       printed =
-        Shapes.in_app(Map.delete(new, @router), fn ->
-          ExUnit.CaptureIO.capture_io(:stderr, fn ->
-            assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
-          end)
+        ExUnit.CaptureIO.capture_io(fn ->
+          IO.write(ExUnit.CaptureIO.capture_io(:stderr, run))
         end)
 
-      assert printed =~ "gizzard GZ704: `mix gizzard.install` found no Phoenix router"
+      assert printed =~ "could not write to file \"assets/solid/Hello.tsx\""
     end
   end
 

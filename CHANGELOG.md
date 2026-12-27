@@ -13,10 +13,13 @@ the API.
 - The documentation of `Gizzard.SSR` shows the plug without a nonce first, and says what `nonce:` needs.
 - The pages in the guides on streams, forms and Ash no longer use an island that only the example application has.
 - The Dockerfile of the deployment guide no longer names a requirement that Hex cannot resolve.
-- `mix gizzard.install` exits with status 1 when it refuses an application (`GZ703`, `GZ704`). `mix igniter.install`
-  still exits with 0 then, as for every package: check with `mix gizzard.doctor`.
-- A refusal no longer says that nothing was written. It says that `mix igniter.install` has added `gizzard` and
-  `phoenix_vite`, and how to take them out again.
+- `mix igniter.install gizzard` and `mix gizzard.install` exit with status 1 when the installer refuses an application
+  (`GZ703`, `GZ704`). They exited with 0.
+- A refusal no longer says that nothing was written. It says that `mix igniter.install` may have added `gizzard` and
+  `phoenix_vite` before, and how to undo that.
+- The installer no longer crashes with a `SyntaxError` in an application without `assets/tsconfig.json`, which Phoenix
+  1.7 does not write, or without a `.gitignore`.
+- The installer keeps an `assets/solid/Hello.tsx` that is there already. It replaced it with the example.
 
 ## 0.1.0-alpha.1 (2026-12-27)
 
