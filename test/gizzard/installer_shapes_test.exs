@@ -879,6 +879,37 @@ defmodule Gizzard.InstallerShapesTest do
       end)
     end
 
+    # A shell that takes a file away once Igniter says what it is about to do, after GZ705 found nothing.
+    defmodule LateShell do
+      @moduledoc false
+      def info(message) do
+        if IO.iodata_to_binary(IO.ANSI.format(message, false)) =~ "files will be moved" do
+          File.mkdir_p!("assets/solid")
+          File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
+        end
+      end
+
+      def error(_message), do: :ok
+      def cmd(command, _options \\ []), do: raise("no task runs after a failed write: #{command}")
+    end
+
+    test "a write that fails all the same ends `mix gizzard.install` with status 1", %{new: new} do
+      shell = Mix.shell()
+      on_exit(fn -> Mix.shell(shell) end)
+      Mix.shell(LateShell)
+
+      Shapes.in_app(named_gizzard(new), fn ->
+        # Some versions of Igniter print it past the shell.
+        ExUnit.CaptureIO.capture_io(fn ->
+          ExUnit.CaptureIO.capture_io(:stderr, fn ->
+            assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+          end)
+        end)
+
+        assert {:ok, _} = File.read_link("assets/solid/Hello.tsx")
+      end)
+    end
+
     # What is there when a write fails all the same: no file is moved or deleted, and one file is as it was.
     test "a run after one that stopped halfway does not call the application complete", %{
       new: new
