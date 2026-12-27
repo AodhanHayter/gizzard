@@ -6,7 +6,9 @@ defmodule Gizzard.InstallerShapesTest do
   # Not async: compiling an application defines `MyAppWeb` modules, and `mix phx.new` prints through the shell.
   use ExUnit.Case, async: false
 
+  alias Gizzard.Doctor.Assets
   alias Gizzard.Shapes
+  alias Mix.Tasks.Gizzard.Doctor
   alias Mix.Tasks.Gizzard.Install
 
   # What compiles with the packages that this repository has. `test/install/` compiles the default application.
@@ -731,24 +733,52 @@ defmodule Gizzard.InstallerShapesTest do
       end
     end
 
-    # Its configuration is in the umbrella's own config/. At the root, `test/gizzard/` has no project to run in.
+    @umbrella """
+    defmodule Umbrella.MixProject do
+      use Mix.Project
+      def project, do: [apps_path: "apps", version: "0.1.0", deps: []]
+    end
+    """
+
+    defp assert_no_umbrella(fun) do
+      error = assert_raise Mix.Error, ~r/\Agizzard GZ704: .*does not support umbrellas yet/, fun
+      assert error.message =~ "in the umbrella's root"
+      # It fails there too.
+      refute error.message =~ "phoenix_vite.install"
+    end
+
+    # Its configuration is in the umbrella's own config/, whatever its mix.exs looks like.
     test "in an umbrella", %{new: new} do
+      files = Map.new(named_gizzard(new), fn {path, content} -> {"apps/web/#{path}", content} end)
+
+      Shapes.in_app(put(files, "mix.exs", @umbrella), fn ->
+        File.cd!("apps/web", fn ->
+          assert_no_umbrella(fn -> igniter_install(Igniter.new()) end)
+        end)
+      end)
+    end
+
+    # Igniter would refuse here itself, and `mix igniter.install` would exit with 0.
+    test "at the root of an umbrella, where the doctor does not run either" do
+      Shapes.in_app(%{"mix.exs" => @umbrella}, fn ->
+        Mix.Project.in_project(:gizzard_umbrella, ".", fn _ ->
+          assert_no_umbrella(fn -> Install.run(["--yes"]) end)
+          assert_raise Mix.Error, ~r/\Agizzard GZ828: /, fn -> Doctor.run([]) end
+        end)
+      end)
+    end
+
+    # Two projects side by side can share one.
+    test "but not for a lock file in the directory above", %{new: new} do
       files =
-        new
-        |> Shapes.replace(
+        Shapes.replace(
+          new,
           "mix.exs",
           ~s|version: "0.1.0",|,
-          ~s|version: "0.1.0",\n      config_path: "../../config/config.exs",\n      lockfile: "../../mix.lock",|
+          ~s|version: "0.1.0",\n      lockfile: "../mix.lock",|
         )
-        |> Map.reject(fn {path, _} -> String.starts_with?(path, "config/") end)
 
-      issue = assert_refused(files, "GZ704", "an application of an umbrella")
-      assert issue =~ "does not support umbrellas yet"
-      assert issue =~ "in the umbrella's root"
-      # It fails there too.
-      refute issue =~ "phoenix_vite.install"
-      # Else Igniter refuses at the root before this does, and exits with 0.
-      assert Install.supports_umbrella?()
+      assert Shapes.install(files).issues == []
     end
 
     test "without a router", %{new: new} do

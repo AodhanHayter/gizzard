@@ -48,10 +48,17 @@ defmodule Gizzard.Setup.Installer do
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
-    # An application of an umbrella has the lock file and the configuration of the umbrella.
-    if Mix.Project.umbrella?() or read(igniter, "mix.exs") =~ ~r/^\s*lockfile:\s*"\.\.\//m,
+    if Mix.Project.umbrella?() or in_umbrella?(),
       do: umbrella(igniter),
       else: application(igniter, options)
+  end
+
+  # Its configuration is that of the umbrella.
+  defp in_umbrella? do
+    case File.read("../../mix.exs") do
+      {:ok, content} -> content =~ ~r/\bapps_path:/
+      _ -> false
+    end
   end
 
   defp umbrella(igniter) do
