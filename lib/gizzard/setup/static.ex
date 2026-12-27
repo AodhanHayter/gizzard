@@ -116,12 +116,13 @@ defmodule Gizzard.Setup.Static do
     end
   end
 
-  # Nothing without git, or outside a repository. What git says beside the paths goes to the terminal.
+  # Nothing without git, outside a repository, or in an application that git ignores as a whole. What git says beside
+  # the paths goes to the terminal.
   defp ignored do
     git = System.find_executable("git")
     arguments = ~w(ls-files -z --others --ignored --exclude-standard -- #{@static})
 
-    if git && repository?(File.cwd!()) do
+    if git && repository?(File.cwd!()) && not ignored_whole?(git) do
       case System.cmd(git, arguments) do
         {paths, 0} ->
           paths = String.split(paths, <<0>>, trim: true)
@@ -134,6 +135,11 @@ defmodule Gizzard.Setup.Static do
     else
       {:ok, MapSet.new()}
     end
+  end
+
+  defp ignored_whole?(git) do
+    {_, status} = System.cmd(git, ~w(check-ignore -q mix.exs), stderr_to_stdout: true)
+    status == 0
   end
 
   defp repository?(directory) do

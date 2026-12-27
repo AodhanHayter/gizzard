@@ -803,6 +803,20 @@ defmodule Gizzard.InstallerShapesTest do
       assert message =~ "until `git status` works here"
     end
 
+    # Such as a scratch directory of another project. Else its own logo would be named.
+    test "the installer, on an application that git ignores as a whole", %{new: new} do
+      files = Map.new(named_gizzard(new), fn {path, content} -> {"tmp/app/#{path}", content} end)
+
+      Shapes.in_app(put(files, ".gitignore", "/tmp/\n"), fn ->
+        {_, 0} = System.cmd("git", ["init", "-q"])
+
+        File.cd!("tmp/app", fn ->
+          assert %{issues: [], moves: moves} = igniter_install(Igniter.new())
+          assert moves["priv/static/images/logo.svg"]
+        end)
+      end)
+    end
+
     test "the installer, without git", %{new: new} do
       Shapes.in_app(named_gizzard(static(new, ["uploads/a.png"])), fn ->
         with_uploads_ignored()
