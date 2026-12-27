@@ -50,7 +50,9 @@ keeps its meaning across releases.
 | Code or symptom | What to do |
 |---|---|
 | `GZ702` | The installer added nothing to a file, and printed what to add. Or it printed what to run |
-| `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand). `mix igniter.install` may have added `gizzard` and `phoenix_vite` before: to undo that, restore `mix.exs` and `mix.lock` from version control |
+| `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand). `mix igniter.install` may have added `gizzard` and `phoenix_vite` before: to undo that, remove the two from `deps` in `mix.exs` and run `mix deps.unlock --unused`, or restore both files from version control, if you had committed them |
 | `GZ704` | The message says what your application lacks. If the installer stopped, add it and run the installer again, or undo what was added as for `GZ703` |
+| `GZ705` | Make the files and directories that the message names writable, and run the installer again |
+| `GZ826` | Move the files that the doctor names to the same path under `assets/public/` before the next build with Vite deletes them |
 | `GZ701` | Write `gizzard(solid)` in the Vite configuration, with `import solid from "@solidjs/vite-plugin"` |
 | `mix test` fails for want of `.vite/manifest.json` | Give the test endpoint a `:vite` watcher, as [testing](testing.md) shows |

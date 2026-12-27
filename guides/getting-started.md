@@ -68,8 +68,9 @@ What it does with the assets depends on what builds them:
 | Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703` and exit status 1, says what it found and changes no file. `mix igniter.install` may have added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` before |
 
 In the last case move the build to Vite in `assets/` first and run the installer again, or
-[set Gizzard up by hand](#set-it-up-by-hand). To undo what was added instead, restore `mix.exs` and `mix.lock` from
-version control.
+[set Gizzard up by hand](#set-it-up-by-hand). To undo what was added instead, remove `gizzard` and `phoenix_vite`
+from `deps` in `mix.exs` and run `mix deps.unlock --unused`. Or restore both files from version control, if you had
+committed them.
 
 Vite's build empties `priv/static/` and fills it from `assets/public/`, so the installer moves your files there. It stops
 with `GZ703` and names the files if it cannot: dotfiles such as `.well-known/`, your own files in

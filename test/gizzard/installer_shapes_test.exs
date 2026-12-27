@@ -50,7 +50,7 @@ defmodule Gizzard.InstallerShapesTest do
     assert issue =~ "stopped and changed no file"
     assert issue =~ found
     assert issue =~ "may have added gizzard and phoenix_vite to mix.exs and mix.lock"
-    assert issue =~ "restore the two files from version control"
+    assert issue =~ "remove the two from `deps` in mix.exs and run `mix deps.unlock --unused`"
     issue
   end
 

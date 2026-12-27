@@ -24,7 +24,8 @@ steps are left for you. A second run on a complete application changes nothing.
 
 It says what it found, changes no file and exits with status 1. If `mix igniter.install` ran it, the other packages of
 that command are not set up either. That command may have added packages to `mix.exs` and `mix.lock` before, such as
-`gizzard` and `phoenix_vite`. To undo that, restore the two files from version control.
+`gizzard` and `phoenix_vite`. To undo that, remove the two from `deps` in `mix.exs` and run
+`mix deps.unlock --unused`. Or restore both files from version control, if you had committed them.
 
 ## Options
 

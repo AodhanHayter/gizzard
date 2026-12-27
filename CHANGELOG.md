@@ -19,6 +19,7 @@ the API.
   It keeps a `topbar.js` that you changed, and says that `app.js` now loads the npm package.
 - The installer creates a missing `.gitignore` in an application of Phoenix 1.8 too, which it refused without a code. An
   `islands.ex` or a `hello_live.ex` with another module in it is refused with `GZ704` and what to do.
+- What a refusal says about undoing works in an application that is not committed yet, and leaves nothing in `mix.lock`.
 - The installer says that Gizzard is installed only if the tasks that it runs, such as `npm install`, do not fail.
 - The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
   not. Before, `mix igniter.install` left the application half changed and exited with 0.
