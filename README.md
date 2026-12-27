@@ -5,8 +5,7 @@ Gizzard is an Elixir library that puts [SolidJS](https://www.solidjs.com) 2 comp
 changes, and Solid updates only the parts of the DOM that changed. Events are typed and checked at compile time, a
 form stays a LiveView form, a stream stays a LiveView stream, and pages can be rendered on the server.
 
-> **Pre-release.** Gizzard is not on Hex yet, and its API can change. To use a checkout of it, run `npm ci` and
-> `npm run build` there, and install it with `mix igniter.install gizzard@path:../gizzard`.
+> **Alpha.** Gizzard is at 0.1.0-alpha.1, and its API can change before 0.1.0.
 
 ## Install
 

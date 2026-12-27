@@ -163,7 +163,7 @@ These are the steps of the installer, for an application that it refuses or a fi
 assets must be built by Vite 8 with `assets/` as its root, since the plugin reads `solid/gizzard.gen.ts` there and
 writes the server bundle to `../priv/ssr`. The root layout must load the entry file with `type="module"`.
 
-1. Add `{:gizzard, "~> 0.1"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
+1. Add `{:gizzard, "~> 0.1.0-alpha.1"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
 
 <!-- code: examples/demo/mix.exs#compilers -->
 ```elixir

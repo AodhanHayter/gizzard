@@ -3,9 +3,9 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
-## 0.1.0 (not yet released)
+## 0.1.0-alpha.1 (2026-12-27)
 
-The first release.
+The first release, an alpha: the API can still change before 0.1.0.
 
 - Islands declared in Elixir with `use Gizzard`: `attr` widened to the types of a browser, `event` with typed
   replies, `push`, `slot` and `solid`. A declaration is the list of what may leave the server.

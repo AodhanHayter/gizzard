@@ -1,6 +1,6 @@
 # Releasing
 
-Nothing has been published yet. These are the steps for a release, run inside `devenv shell`.
+These are the steps for a release, run inside `devenv shell`.
 
 1. Set the version in `mix.exs` and in `package.json`. They must be the same: `mix gizzard.doctor` compares the two
    in an application, and a test compares them here.
@@ -16,7 +16,7 @@ Nothing has been published yet. These are the steps for a release, run inside `d
 4. Build the package and look at what it holds: `mix hex.build --unpack -o tmp/package`. The alias runs `npm ci`
    and `npm run build` first, so `priv/static/` has the JavaScript and its type declarations. Delete `tmp/package`
    afterwards.
-5. Commit, tag the version as `v0.1.0`, and push both to
+5. Commit, tag the version with a `v` before it, as `v0.1.0-alpha.1`, and push both to
    [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard). The documentation and the package link to
    the files of that tag.
 6. Publish: `mix hex.publish`. The alias builds the JavaScript again first. Do not publish with another command.

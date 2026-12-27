@@ -1,6 +1,6 @@
 {
   "name": "gizzard",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "SolidJS 2 islands in Phoenix LiveView",
   "license": "MIT",
   "repository": {

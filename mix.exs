@@ -1,7 +1,7 @@
 defmodule Gizzard.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.1.0-alpha.1"
   @source_url "https://github.com/AodhanHayter/gizzard"
 
   # `GIZZARD_LIVE_VIEW=main` runs everything against the `main` branch of LiveView, and `GIZZARD_DEPS=oldest` against
