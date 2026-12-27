@@ -289,9 +289,9 @@ defmodule Gizzard.Install.DoctorTest do
     assert_broken(
       app,
       "deps/gizzard/package.json",
-      replaced(~s|"version": "0.1.0-alpha.2"|, ~s|"version": "0.0.9"|),
+      replaced(~s|"version": "0.1.0-alpha.3"|, ~s|"version": "0.0.9"|),
       "GZ805",
-      "is version 0.0.9, and the dependency is 0.1.0-alpha.2",
+      "is version 0.0.9, and the dependency is 0.1.0-alpha.3",
       "npm --prefix assets install"
     )
 
