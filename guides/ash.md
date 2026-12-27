@@ -8,6 +8,12 @@ says what to load.
 Gizzard needs Ash 3.33.10 and AshPhoenix 2.3.27, or later. Ash before 3.24 gives a forbidden field of an embedded
 resource its real value, and an older AshPhoenix mixes up the rows of a list that are moved or removed.
 
+> #### Use Ash 3.43.0 or later if you can {: .warning}
+>
+> Before Ash 3.43.0, the records that `Ash.update_many` returns can hold a field that a policy hides
+> (CVE-2026-155842). If you put those records in a prop, Gizzard sends the field to the browser. Older versions have
+> other advisories too: `mix hex.audit` lists those that concern your application.
+
 ## Forms with AshPhoenix
 
 The [signup island](forms-and-uploads.md) takes an `AshPhoenix.Form` as it takes a changeset:
