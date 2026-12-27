@@ -531,9 +531,15 @@ defmodule Gizzard.InstallerShapesTest do
           {"a watcher of its own", "config/dev.exs", "  watchers: [",
            ~s|  watchers: [\n    sass: {DartSass, :install_and_run, [:default, ~w(--watch)]},|,
            "config/dev.exs has the watcher :sass"},
-          {"an address of its own for static files", "config/dev.exs", "  watchers: [",
-           ~s|  static_url: [host: "cdn.local"],\n  watchers: [|,
-           "config/dev.exs sets static_url"},
+          # So the names of chunks need not be known in priv/static/.
+          {"chunks of esbuild", "config/config.exs", "--alias:@=.)", "--alias:@=. --splitting)",
+           "the esbuild profile :my_app has the argument --splitting"},
+          {"chunks in the watcher", "config/dev.exs", "--sourcemap=inline --watch)",
+           "--sourcemap=inline --watch --splitting)",
+           "the esbuild watcher in config/dev.exs has the argument --splitting"},
+          {"chunks in an alias", "mix.exs", ~s|"esbuild my_app --minify"|,
+           ~s|"esbuild my_app --minify --splitting"|,
+           ~s|the alias :"assets.deploy" in mix.exs runs "esbuild my_app --minify --splitting"|},
           {"a step of its own in an alias", "mix.exs", ~s|"phx.digest"|,
            ~s|"phx.digest",\n        "sitemap.generate"|,
            ~s|the alias :"assets.deploy" in mix.exs runs "sitemap.generate"|},
@@ -545,6 +551,16 @@ defmodule Gizzard.InstallerShapesTest do
         files = Shapes.replace(new, unquote(path), unquote(Macro.escape(from)), unquote(to))
         assert_refused(files, "GZ703", unquote(found))
       end
+    end
+
+    test "with a static_url of its own, which is all that has to go", %{new: new} do
+      from = "  watchers: ["
+      to = ~s|  static_url: [host: "cdn.local"],\n  watchers: [|
+      files = Shapes.replace(new, "config/dev.exs", from, to)
+
+      issue = assert_refused(files, "GZ703", "config/dev.exs sets static_url")
+      assert issue =~ "Remove that line"
+      refute issue =~ "Move the build to Vite"
     end
 
     for path <- ~w(vite.config.ts vite.config.mjs package.json) do
@@ -629,28 +645,43 @@ defmodule Gizzard.InstallerShapesTest do
 
     test "a file that is in assets/public/ too", %{new: new} do
       files = put(new, "assets/public/robots.txt", "mine\n")
-      assert_kept(files, ["priv/static/robots.txt, and assets/public/robots.txt is there too"])
+      message = assert_kept(files, ["priv/static/robots.txt"])
+      assert message =~ "These are in assets/public/ too, at the same path. Delete one of the two"
+    end
+
+    test "priv/static/ itself, where it is a link", %{new: new} do
+      message =
+        assert_kept(new, ["priv/static"], fn ->
+          File.rename!("priv/static", "shared")
+          File.ln_s!("../shared", "priv/static")
+        end)
+
+      assert message =~ "Put a directory in place of the link"
     end
 
     test "a file in priv/ssr/, with a Vite setup of its own too", %{new: new} do
       for files <- [new, own_vite(new)] do
         message = assert_kept(put(files, "priv/ssr/mine.js", ""), ["priv/ssr/mine.js"])
-        assert message =~ "Move those of priv/ssr/ to another directory"
+        assert message =~ "Move them to another directory"
       end
     end
 
-    test "but not for what a build and the system wrote, or an empty directory", %{new: new} do
-      digest = String.duplicate("0a", 16)
+    # Whatever file of Vite's configuration has the plugin.
+    test "but not what Gizzard's own build wrote in priv/ssr/", %{new: new} do
+      files =
+        own_vite(new)
+        |> put("assets/solid/gizzard.gen.ts", "")
+        |> put("priv/ssr/server.mjs", "")
 
+      Shapes.in_app(named_gizzard(files), fn ->
+        assert igniter_install(Igniter.new()).issues == []
+      end)
+    end
+
+    test "but not for what a build and the system wrote, or an empty directory", %{new: new} do
       built =
-        for path <-
-              ~w(app.js app.css js/app.js js/app.js.map js/app.css css/app.css css/app.css.gz js/chunk-ABCDEF23.js
-                 js/app-#{digest}.js js/app-#{digest}.js.gz js/app-#{digest}.js.map img/logo-#{digest}.svg),
-            into: %{
-              "priv/static/cache_manifest.json" =>
-                ~s|{"digests": {"assets/img/logo-#{digest}.svg": {}}, "latest": {}}|,
-              "priv/static/.DS_Store" => ""
-            },
+        for path <- ~w(app.js app.css js/app.js js/app.js.map js/app.css css/app.css),
+            into: %{"priv/static/.DS_Store" => ""},
             do: {"priv/static/assets/#{path}", ""}
 
       Shapes.in_app(named_gizzard(Map.merge(new, built)), fn ->
@@ -666,6 +697,122 @@ defmodule Gizzard.InstallerShapesTest do
         assert %{issues: [], moves: moves} = igniter_install(Igniter.new())
         assert moves == %{}
       end)
+    end
+  end
+
+  # A file of the user, by what happens to it when the installer runs: `phoenix_vite` moves it, or the installer stops
+  # for it. Many are named as a build names files.
+  @yours %{
+    "fonts/Inter-SemiBold.woff2" => :moved,
+    "images/photo-1024x768.jpg" => :moved,
+    "images/IMG-20240615.jpg" => :moved,
+    "docs/invoice-2024-001.pdf" => :moved,
+    "docs/annual report.pdf" => :moved,
+    "js/sdk-VERSION2.js" => :moved,
+    ".well-known/assetlinks.json" => :named,
+    "assets/sdk-VERSION2.js" => :named,
+    "assets/vendor/jquery-3.7.1.min.js" => :named,
+    # Its directory is in .gitignore.
+    "uploads/avatar-DK3x9aB2.png" => :ignored
+  }
+
+  # What tools leave in priv/static/, as real applications had it.
+  @esbuild ~w(assets/css/app.css assets/js/app.js)
+  @digest String.duplicate("0a", 16)
+  @digested ~w(cache_manifest.json assets/css/app-#{@digest}.css assets/css/app-#{@digest}.css.gz assets/css/app.css.gz
+               assets/js/app-#{@digest}.js assets/js/app-#{@digest}.js.gz assets/js/app.js.gz
+               favicon-#{@digest}.ico images/logo-#{@digest}.svg images/logo-#{@digest}.svg.gz images/logo.svg.gz
+               robots-#{@digest}.txt robots-#{@digest}.txt.gz robots.txt.gz)
+  # `mix assets.deploy` writes the same as `mix assets.build` then.
+  @vite ~w(.vite/manifest.json assets/Hello-CA675vGb.js assets/app-C1JOZcRU.js assets/app-DDI3lk9G.css
+           assets/web-ZFItmU_D.js favicon.ico images/logo.svg robots.txt)
+  @vite_manifest JSON.encode!(%{
+                   "js/app.js" => %{
+                     "file" => "assets/app-C1JOZcRU.js",
+                     "css" => ["assets/app-DDI3lk9G.css"]
+                   },
+                   "solid/Hello.tsx" => %{"file" => "assets/Hello-CA675vGb.js"},
+                   "_web.js" => %{"file" => "assets/web-ZFItmU_D.js"}
+                 })
+
+  describe "no file of the user is called safe that a build deletes, and no other is named:" do
+    defp static(files, paths, content \\ ""),
+      do: Enum.reduce(paths, files, &put(&2, "priv/static/#{&1}", content))
+
+    defp yours(kinds), do: for({path, kind} <- Enum.sort(@yours), kind in kinds, do: path)
+
+    defp with_uploads_ignored do
+      File.write!(".gitignore", File.read!(".gitignore") <> "/priv/static/uploads/\n")
+      {_, 0} = System.cmd("git", ["init", "-q"])
+      :ok
+    end
+
+    for {state, built} <- [{"a new application", []}, {"after esbuild", @esbuild}] do
+      test "the installer, on #{state}", %{new: new} do
+        files = static(new, unquote(built))
+        named = Enum.map(yours([:named]) ++ yours([:ignored]), &"priv/static/#{&1}")
+
+        message =
+          assert_kept(static(files, Map.keys(@yours), "mine"), named, &with_uploads_ignored/0)
+
+        # `phoenix_vite` would let browsers keep them for a year in assets/, and publish the uploads.
+        assert message =~ "another directory there, such as assets/public/fonts/"
+        assert message =~ "git ignores these"
+        assert message =~ "outside priv/static/"
+
+        Shapes.in_app(named_gizzard(static(files, yours([:moved]))), fn ->
+          with_uploads_ignored()
+          assert %{issues: [], moves: moves} = igniter_install(Igniter.new())
+          for path <- yours([:moved]), do: assert(moves["priv/static/#{path}"])
+        end)
+      end
+    end
+
+    # `phoenix_vite` would move the copies, and a browser would get robots.txt.gz after an edit of robots.txt.
+    test "the installer, after `mix phx.digest`", %{new: new} do
+      files = static(new, @esbuild ++ @digested ++ Map.keys(@yours))
+      message = assert_kept(files, ["priv/static/cache_manifest.json"])
+      assert message =~ "mix phx.digest.clean --all"
+    end
+
+    # In place of the applications above, once it is installed: its public files are in assets/public/ too.
+    defp installed(paths) do
+      public =
+        for path <- ~w(favicon.ico images/logo.svg robots.txt), do: {"assets/public/#{path}", ""}
+
+      %{"assets/vite.config.mjs" => ""}
+      |> Map.merge(Map.new(public))
+      |> static(paths)
+      |> Shapes.in_app(fn ->
+        # What `phoenix_vite` writes, as far as this check reads it.
+        File.write!(
+          "assets/vite.config.mjs",
+          ~s|export default { build: { manifest: true, outDir: "../priv/static", emptyOutDir: true } }|
+        )
+
+        if ".vite/manifest.json" in paths,
+          do: File.write!("priv/static/.vite/manifest.json", @vite_manifest)
+
+        Enum.find(Assets.checks(), &(&1.code == "GZ826"))
+      end)
+    end
+
+    for {state, built, found} <- [
+          {"after the install", [], :fail},
+          # Of alpha.2, which moved the other copies and left these.
+          {"after the install of a digested application",
+           @esbuild ++ Enum.filter(@digested, &String.starts_with?(&1, "assets/")), :fail},
+          {"after a build with Vite", @vite, :skip}
+        ] do
+      test "the doctor, #{state}" do
+        assert %{status: :ok, message: message} = installed(unquote(built))
+        assert message =~ "is in assets/public/ too, or has a name that a build writes"
+
+        check = installed(unquote(built) ++ Map.keys(@yours))
+        assert check.status == unquote(found)
+        for path <- Map.keys(@yours), do: assert(check.message =~ "priv/static/#{path}")
+        for path <- unquote(built), do: refute(check.message =~ "priv/static/#{path}")
+      end
     end
   end
 
@@ -935,6 +1082,12 @@ defmodule Gizzard.InstallerShapesTest do
       igniter = run.(Map.merge(halfway, Map.take(new, ["config/dev.exs"])))
       assert length(igniter.warnings) == 2
       assert Enum.any?(igniter.warnings, &(&1 =~ "vite: {PhoenixVite.Npm, :run"))
+
+      # After a build it cannot know who wrote a file, and that is no step that is left.
+      igniter = run.(put(halfway, "priv/static/.vite/manifest.json", "{}"))
+      assert igniter.warnings == []
+      assert Enum.any?(igniter.notices, &(&1 =~ "    priv/static/robots.txt"))
+      refute Enum.any?(igniter.notices, &(&1 =~ "not installed completely"))
 
       # Complete, and with the example taken out.
       igniter = run.(complete)

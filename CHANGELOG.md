@@ -5,15 +5,17 @@ the API.
 
 ## Unreleased
 
-- **The installer no longer loses files.** Vite's build empties `priv/static/`, and dotfiles such as
+- **The installer stops before files of yours are lost.** Vite's build empties `priv/static/`, and dotfiles such as
   `.well-known/assetlinks.json` and your own files in `priv/static/assets/` were not moved out of it. Files behind a
-  link were taken out of the directory that it leads to, and files in `priv/ssr/` were deleted too. The installer now
-  stops with `GZ703` before it changes anything, names these files and says where to move them. If you installed an earlier
-  version, run `mix gizzard.doctor` before the next build, and look for lost files in version control or a backup.
-- `mix gizzard.doctor` names the files in `priv/static/` that the next build with Vite deletes (`GZ826`), and an endpoint
-  that still starts esbuild or Tailwind in place of Vite (`GZ827`).
-- A second run of the installer no longer calls an application complete that an earlier run left half changed. It names
-  the files that were not moved, the old watchers and a missing route.
+  link were taken out of the directory that it leads to, files in `priv/ssr/` were deleted too, and uploads that git
+  ignores were moved to where it does not. The installer now stops with `GZ703` before it changes a file, names these files
+  and says what to do with each. It also stops after `mix phx.digest`, whose copies it moved for good. If you installed an
+  earlier version, run `mix gizzard.doctor` before the next build, and look for lost files in version control or a backup.
+- `mix gizzard.doctor` names the files in `priv/static/` that the next build with Vite deletes (`GZ826`). After a build
+  it cannot tell them from files that a plugin of Vite writes, so it names both and does not fail. It also finds an
+  endpoint that still starts esbuild or Tailwind in place of the Vite that its layout asks for (`GZ827`).
+- A second run of the installer names what an earlier run that stopped halfway has left: files that were not moved, old
+  watchers and a missing route. It called such an application installed.
 - `mix gizzard.install` says that `phoenix_vite` is missing (`GZ703`). It crashed with a `FunctionClauseError`.
 - The installer works in an application without `assets/vendor/topbar.js`, where it stopped halfway with a `File.Error`.
   It keeps a `topbar.js` that you changed, and says that `app.js` now loads the npm package.
@@ -27,7 +29,8 @@ the API.
 - What a refusal says about undoing works in an application that is not committed yet, and leaves nothing in `mix.lock`.
 - The installer says that Gizzard is installed only if the tasks that it runs, such as `npm install`, do not fail.
 - The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
-  not. Before, `mix igniter.install` left the application half changed and exited with 0.
+  not. Before, `mix igniter.install` left the application half changed and exited with 0. It still does where a write
+  fails for another reason, such as a full disk.
 
 ## 0.1.0-alpha.2 (2026-12-27)
 

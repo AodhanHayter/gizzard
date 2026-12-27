@@ -53,6 +53,6 @@ keeps its meaning across releases.
 | `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand). `mix igniter.install` may have added `gizzard` and `phoenix_vite` before: to undo that, remove the two from `deps` in `mix.exs` and run `mix deps.unlock --unused`, or restore both files from version control, if you had committed them |
 | `GZ704` | The message says what your application lacks. If the installer stopped, add it and run the installer again, or undo what was added as for `GZ703` |
 | `GZ705` | Make the files and directories that the message names writable, and run the installer again |
-| `GZ826` | Move the files that the doctor names to the same path under `assets/public/` before the next build with Vite deletes them |
+| `GZ826` | Before the next build with Vite, move the files that the doctor names to `assets/public/`, or outside `priv/static/` if your application writes them. Leave those that a plugin of Vite writes |
 | `GZ701` | Write `gizzard(solid)` in the Vite configuration, with `import solid from "@solidjs/vite-plugin"` |
 | `mix test` fails for want of `.vite/manifest.json` | Give the test endpoint a `:vite` watcher, as [testing](testing.md) shows |

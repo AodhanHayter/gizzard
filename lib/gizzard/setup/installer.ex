@@ -192,24 +192,39 @@ defmodule Gizzard.Setup.Installer do
   # `mix phx.new` writes. A Vite configuration in `assets/` stays, whoever wrote it.
   defp vite(igniter, context) do
     config = config(igniter)
-    root_package? = read(igniter, "package.json") != nil and read(igniter, @package) == nil
+    refused = if config, do: refuse_vite(igniter), else: refuse_generated(igniter, context)
+    groups = lost(igniter, config)
 
     cond do
-      config && root_package? ->
-        {:stop,
-         own_build(igniter, "there is package.json in the project's root, and none in assets/")}
+      refused -> {:stop, refused}
+      groups != [] -> {:stop, own_files(igniter, groups)}
+      config -> {:present, igniter}
+      true -> add_vite(igniter)
+    end
+  end
 
-      own = config == nil && Build.own(&read(igniter, &1), context.web) ->
-        {:stop, own_build(igniter, own)}
+  defp refuse_vite(igniter) do
+    if read(igniter, "package.json") != nil and read(igniter, @package) == nil,
+      do: own_build(igniter, "there is package.json in the project's root, and none in assets/")
+  end
 
-      (files = lost(igniter, config)) != [] ->
-        {:stop, own_files(igniter, files)}
+  defp refuse_generated(igniter, context) do
+    own = Build.own(&read(igniter, &1), context.web)
 
-      config ->
-        {:present, igniter}
+    cond do
+      own ->
+        own_build(igniter, own)
+
+      Build.static_url?(read(igniter, "config/dev.exs")) ->
+        Igniter.add_issue(
+          igniter,
+          "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because config/dev.exs sets " <>
+            "static_url, which has to be the address of Vite's server. Remove that line and run the installer " <>
+            "again. #{Project.undo()}"
+        )
 
       true ->
-        add_vite(igniter)
+        nil
     end
   end
 
@@ -217,22 +232,25 @@ defmodule Gizzard.Setup.Installer do
   defp lost(%{assigns: %{test_mode?: true}}, _config), do: []
 
   defp lost(igniter, config) do
-    # Once the plugin is there, priv/ssr/ holds what it built.
-    server = if config && read(igniter, config) =~ "gizzard/vite", do: [], else: Static.server()
-    if(config, do: [], else: Static.left_behind()) ++ server
+    # Once Gizzard has written its types, priv/ssr/ holds what it built.
+    gizzard? = Igniter.exists?(igniter, "assets/solid/gizzard.gen.ts")
+    if(config, do: [], else: Static.left_behind()) ++ if(gizzard?, do: [], else: Static.server())
   end
 
-  defp own_files(igniter, files) do
+  defp own_files(igniter, groups) do
     Igniter.add_issue(
       igniter,
-      "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because a build with Vite could delete " <>
-        "files of yours. It empties priv/static/ and fills it from assets/public/, and priv/ssr/ is for the server " <>
-        "bundle:\n\n" <>
-        Enum.map_join(files, "\n", &"    #{&1}") <>
-        "\n\nMove each to the same path under assets/public/, from where Vite copies it to priv/static/. Move those " <>
-        "of priv/ssr/ to another directory. Delete what you do not need, and where a file is in both places, one of " <>
-        "the two. Then run the installer again. #{Project.undo()}"
+      "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because it cannot move all your files out " <>
+        "of the way of Vite, whose build empties priv/static/ and fills it from assets/public/.\n\n" <>
+        Enum.map_join(groups, fn {advice, files} -> "#{advice}\n\n#{listed(files)}\n\n" end) <>
+        "Or delete what you do not need. Then run the installer again. #{Project.undo()}"
     )
+  end
+
+  defp listed(files) do
+    {named, more} = Enum.split(files, 20)
+    more = if more == [], do: [], else: ["and #{length(more)} more"]
+    Enum.map_join(named ++ more, "\n", &"    #{&1}")
   end
 
   @no_phoenix_vite "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because the `phoenix_vite` " <>
@@ -542,17 +560,22 @@ defmodule Gizzard.Setup.Installer do
 
   defp doomed(igniter, vite) do
     case Static.doomed(vite) do
-      none when none in [nil, []] ->
-        igniter
-
-      files ->
+      {:certain, [_ | _] = files} ->
         Igniter.add_warning(
           igniter,
           "gizzard GZ702: `mix gizzard.install` did not move these files, which the next build with Vite deletes, " <>
-            "since it empties priv/static/:\n\n" <>
-            Enum.map_join(files, "\n", &"    #{&1}") <>
-            "\n\n#{Static.rescue_them()} #{Static.halfway()}"
+            "since it empties priv/static/:\n\n#{listed(files)}\n\n#{Static.rescue_them(:certain)}"
         )
+
+      {:unclear, [_ | _] = files} ->
+        Igniter.add_notice(
+          igniter,
+          "The next build with Vite empties priv/static/, and whether it writes these files again is not " <>
+            "known:\n\n#{listed(files)}\n\n#{Static.rescue_them(:unclear)}"
+        )
+
+      _ ->
+        igniter
     end
   end
 

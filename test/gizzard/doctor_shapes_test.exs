@@ -350,7 +350,7 @@ defmodule Gizzard.DoctorShapesTest do
   @empties String.replace(
              @vite,
              "defineConfig({",
-             ~s|defineConfig({\n  build: { outDir: "../priv/static", emptyOutDir: true },|
+             ~s|defineConfig({\n  build: { manifest: true, outDir: "../priv/static", emptyOutDir: true },|
            )
 
   describe "GZ826, the files that a build with Vite deletes" do
@@ -375,15 +375,13 @@ defmodule Gizzard.DoctorShapesTest do
       assert check.fix =~ "uploads"
     end
 
-    test "passes for what esbuild left, and for what Vite and its plugins wrote" do
-      assert [%{status: :ok}] =
-               doomed(~w(priv/static/assets/js/app.js priv/static/assets/css/app.css))
-
+    # `test/gizzard/installer_shapes_test.exs` has the names of more files, by the state of the application.
+    test "after a build skips what Vite's manifest lacks, which a plugin may write" do
       manifest =
         ~s|{"js/app.js": {"file": "assets/entry.js", "css": ["assets/entry.css"], "assets": ["assets/a.svg"]}}|
 
-      built = ~w(assets/entry.js assets/entry.js.map assets/entry.js.gz assets/entry.css
-                 assets/a.svg assets/worker-Dk3_x-9a.js robots.txt robots.txt.br .vite/license.md)
+      built = ~w(assets/entry.js assets/entry.js.map assets/entry.css assets/a.svg robots.txt
+                 .vite/license.md)
 
       files =
         Map.new(built, &{"priv/static/#{&1}", ""})
@@ -395,8 +393,43 @@ defmodule Gizzard.DoctorShapesTest do
 
       assert status(assets(files), "GZ826") == :ok
 
-      uploaded = Map.put(files, "priv/static/uploads/cat.png", "")
-      assert status(assets(uploaded), "GZ826") == :fail
+      for path <- ~w(sw.js manifest.webmanifest assets/entry.js.gz uploads/cat.png) do
+        checks = assets(Map.put(files, "priv/static/#{path}", ""))
+        assert status(checks, "GZ826") == :skip
+        check = Enum.find(checks, &(&1.code == "GZ826"))
+        assert check.message =~ "priv/static/#{path}"
+        assert check.fix =~ "If a plugin of Vite writes them, leave them"
+      end
+    end
+
+    test "skips the files of a build whose configuration asks for no manifest" do
+      vite = String.replace(@empties, "manifest: true, ", "")
+      assert [%{status: :skip}] = doomed(~w(priv/static/assets/main.js), vite)
+    end
+
+    test "names a file that was changed after it was copied from assets/public/" do
+      files = %{
+        "assets/vite.config.mjs" => @empties,
+        "assets/public/robots.txt" => "old",
+        "priv/static/robots.txt" => "new"
+      }
+
+      check = fn older, more ->
+        @app
+        |> Map.merge(files)
+        |> Map.merge(more)
+        |> Shapes.in_app(fn ->
+          File.touch!(older, System.os_time(:second) - 60)
+          Enum.find(Assets.checks(), &(&1.code == "GZ826"))
+        end)
+      end
+
+      built = %{"priv/static/.vite/manifest.json" => "{}"}
+      assert %{status: :skip, message: message} = check.("assets/public/robots.txt", built)
+      assert message =~ "priv/static/robots.txt"
+      # Changed where it belongs, since the last build. Without one, it is no copy.
+      assert check.("priv/static/robots.txt", built).status == :ok
+      assert check.("priv/static/robots.txt", %{}).status == :fail
     end
 
     test "says nothing where the configuration does not say that a build empties the directory" do

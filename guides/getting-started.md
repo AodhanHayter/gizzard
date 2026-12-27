@@ -77,9 +77,10 @@ committed them.
 
 Vite's build empties `priv/static/` and fills it from `assets/public/`, so the installer moves your files there. It stops
 with `GZ703` and names the files if it cannot: dotfiles such as `.well-known/`, your own files in
-`priv/static/assets/`, links, and anything in `priv/ssr/`, where the server bundle goes. Move them as the message says
-and run it again. Afterwards put static files in `assets/public/`, and let your application write uploads to a directory
-outside `priv/static/`.
+`priv/static/assets/`, files that git ignores, such as uploads, links, what `mix phx.digest` wrote, and anything in
+`priv/ssr/`, where the server bundle goes. Do what the message says and run it again. Afterwards put static files in
+`assets/public/`, and let your application write uploads to a directory outside `priv/static/`: each build deletes what
+else is there.
 
 Then start the server and open `/gizzard`:
 
@@ -190,10 +191,21 @@ writes the server bundle to `../priv/ssr`. The root layout must load the entry f
      not cover. Then go on as with Tailwind 4, and look at your pages at the end.
    - **Anything else:** move the build to Vite yourself.
 
-   **Before you run the commands,** move some files yourself, or the first build deletes them, since it empties
-   `priv/static/`. The commands move the files of `priv/static/` to `assets/public/`, but not dotfiles such as
-   `.well-known/assetlinks.json`, and nothing in `priv/static/assets/`, which git ignores. Move those of your own to the
-   same path under `assets/public/`. Replace links by what they lead to, and move your own files out of `priv/ssr/`.
+   **Before you run the commands,** look at `priv/static/`. The commands move its files to `assets/public/`, and the first
+   build then deletes what is left there:
+
+   - If there is a `cache_manifest.json`, run `mix phx.digest.clean --all`. The commands would move the digested copies
+     too, and browsers would get old ones.
+   - Move uploads, and what else your application writes itself, to a directory outside `priv/static/`, and let the
+     application write them there. In `assets/public/` git may no longer ignore them, and each build copies them.
+   - Move dotfiles such as `.well-known/assetlinks.json` to the same path under `assets/public/`. The commands pass over
+     them.
+   - Move your own files in `priv/static/assets/` to another directory in `assets/public/`, such as `fonts/`, name it in
+     `static_paths/0` and change their links. The commands pass over them too, and let browsers keep what is under
+     `/assets/` for a year.
+   - Replace links by what they lead to, or the commands take the files out of the directory behind them.
+   - Move your own files out of `priv/ssr/`, which is for the server bundle.
+   - Remove a `static_url` from `config/dev.exs`. The commands replace it.
 
    The commands write `assets/package.json` and `assets/vite.config.mjs`. They ask for Vite 6, which step 3 raises to 8.
 

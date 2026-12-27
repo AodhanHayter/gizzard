@@ -74,6 +74,10 @@ defmodule Gizzard.Setup.ViteConfig do
       not (code =~ ~r/\bpublicDir\b/)
   end
 
+  @doc "Whether a build writes the manifest at its usual place, so that without one there was no build."
+  @spec writes_manifest?(binary()) :: boolean()
+  def writes_manifest?(content), do: Source.js(content).code =~ ~r/\bmanifest:\s*true\b/
+
   defp plugins(source, config) do
     imports = Source.imports(source)
     solid = default_import(imports, @solid)

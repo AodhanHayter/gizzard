@@ -20,22 +20,39 @@ defmodule Gizzard.Doctor.Assets do
       nil ->
         []
 
-      [] ->
-        [Check.ok("GZ826", "a build with Vite deletes no file of yours in priv/static/")]
+      {_, []} ->
+        [
+          Check.ok(
+            "GZ826",
+            "each file in priv/static/ is in assets/public/ too, or has a name that a build writes"
+          )
+        ]
 
-      files ->
-        {named, more} = Enum.split(files, 10)
-        more = if more == [], do: "", else: " and #{length(more)} more"
-
+      {:certain, files} ->
         [
           Check.fail(
             "GZ826",
-            "the next build with Vite empties priv/static/ and deletes #{Enum.join(named, ", ")}#{more}",
-            "#{Static.rescue_them()} #{Static.halfway()}",
+            "the next build with Vite empties priv/static/ and deletes #{named(files)}",
+            Static.rescue_them(:certain),
             file: hd(files)
           )
         ]
+
+      {:unclear, files} ->
+        [
+          Check.skip(
+            "GZ826",
+            "the next build with Vite empties priv/static/, and whether it writes these again is not known: " <>
+              named(files),
+            Static.rescue_them(:unclear)
+          )
+        ]
     end
+  end
+
+  defp named(files) do
+    {named, more} = Enum.split(files, 20)
+    Enum.join(named, ", ") <> if(more == [], do: "", else: " and #{length(more)} more")
   end
 
   @doc "The content of the Vite configuration, or `nil`."
