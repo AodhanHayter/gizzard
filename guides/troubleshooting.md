@@ -50,6 +50,7 @@ keeps its meaning across releases.
 | Code or symptom | What to do |
 |---|---|
 | `GZ702` | The installer added nothing to a file, and printed what to add. Or it printed what to run |
-| `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand) |
+| `GZ703` | The installer stopped, and says what it found. Move your asset build to Vite in `assets/` first, or [set Gizzard up by hand](getting-started.md#set-it-up-by-hand). If you ran `mix igniter.install`, it has added `gizzard` and `phoenix_vite` to `mix.exs`, and `mix igniter.remove gizzard phoenix_vite` takes them out |
+| `GZ704` | The message says what your application lacks. If the installer stopped, add it and run the installer again, or take the two packages out as for `GZ703` |
 | `GZ701` | Write `gizzard(solid)` in the Vite configuration, with `import solid from "@solidjs/vite-plugin"` |
 | `mix test` fails for want of `.vite/manifest.json` | Give the test endpoint a `:vite` watcher, as [testing](testing.md) shows |
