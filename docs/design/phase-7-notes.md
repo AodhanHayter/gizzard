@@ -259,6 +259,13 @@ that `peerDependencies` allows. `package_test.exs` fails when the table and a re
 applications and a copy of the example application get these versions in their `mix.lock`, which Hex does not change,
 so there Gizzard's real requirements are tested.
 
+Run one after another on the machine above, each with exit status 0:
+
+| Command | With the newest | With `GIZZARD_DEPS=oldest` |
+|---|---|---|
+| `mix test.all` | 578 Elixir tests, 984 browser tests in three engines, 11 tests and 12 browser tests of the example | The same counts |
+| `mix test.install` | 19 tests | 19 tests |
+
 Each floor is the oldest version that passes everything, or a newer one for the reason given. "Fails below" names
 what a run of the version below it showed.
 
