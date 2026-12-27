@@ -775,6 +775,43 @@ defmodule Gizzard.InstallerShapesTest do
       assert message =~ "mix phx.digest.clean --all"
     end
 
+    defp with_env(name, value) do
+      before = System.get_env(name)
+
+      on_exit(fn ->
+        if before, do: System.put_env(name, before), else: System.delete_env(name)
+      end)
+
+      System.put_env(name, value)
+    end
+
+    test "the installer, where git prints more than the files", %{new: new} do
+      with_env("GIT_TRACE", "1")
+      files = static(new, ["uploads/a.png"])
+      assert_kept(files, ["priv/static/uploads/a.png"], &with_uploads_ignored/0)
+    end
+
+    test "the installer, where git fails in a repository", %{new: new} do
+      message =
+        assert_kept(static(new, ["uploads/a.png"]), ["priv/static"], fn ->
+          with_uploads_ignored()
+          with_env("GIT_CONFIG_COUNT", "broken")
+        end)
+
+      assert message =~ "git did not say which files it ignores"
+      assert message =~ "It answered: error: bogus count in GIT_CONFIG_COUNT"
+      assert message =~ "until `git status` works here"
+    end
+
+    test "the installer, without git", %{new: new} do
+      Shapes.in_app(named_gizzard(static(new, ["uploads/a.png"])), fn ->
+        with_uploads_ignored()
+        with_env("PATH", "")
+        assert %{issues: [], moves: moves} = igniter_install(Igniter.new())
+        assert moves["priv/static/uploads/a.png"]
+      end)
+    end
+
     # The command deletes each file of that name, whoever wrote it.
     test "the installer, for a .gz that `mix phx.digest.clean --all` would delete", %{new: new} do
       manifest =

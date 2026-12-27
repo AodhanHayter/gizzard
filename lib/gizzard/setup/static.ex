@@ -45,13 +45,22 @@ defmodule Gizzard.Setup.Static do
           ]
 
       true ->
-        ignored = ignored()
-
-        own()
-        |> Enum.group_by(&advice(&1, ignored), &"#{@static}/#{&1}")
-        |> Map.delete(nil)
-        |> Enum.sort_by(&elem(&1, 1))
+        left_behind(ignored())
     end
+  end
+
+  defp left_behind({:error, answer}) do
+    [
+      {"git did not say which files it ignores here, and in assets/public/ it could see uploads that it ignores now. " <>
+         "It answered: #{answer} Do what it says until `git status` works here.", [@static]}
+    ]
+  end
+
+  defp left_behind({:ok, ignored}) do
+    own()
+    |> Enum.group_by(&advice(&1, ignored), &"#{@static}/#{&1}")
+    |> Map.delete(nil)
+    |> Enum.sort_by(&elem(&1, 1))
   end
 
   # `mix phx.digest.clean --all` deletes the .gz of each digested file. One that does not hold that file is not the
@@ -107,16 +116,29 @@ defmodule Gizzard.Setup.Static do
     end
   end
 
-  # Nothing without git, or outside a repository.
+  # Nothing without git, or outside a repository. What git says beside the paths goes to the terminal.
   defp ignored do
+    git = System.find_executable("git")
     arguments = ~w(ls-files -z --others --ignored --exclude-standard -- #{@static})
 
-    with git when git != nil <- System.find_executable("git"),
-         {paths, 0} <- System.cmd(git, arguments, stderr_to_stdout: true) do
-      for path <- String.split(paths, <<0>>, trim: true), do: Path.relative_to(path, @static)
+    if git && repository?(File.cwd!()) do
+      case System.cmd(git, arguments) do
+        {paths, 0} ->
+          paths = String.split(paths, <<0>>, trim: true)
+          {:ok, MapSet.new(paths, &Path.relative_to(&1, @static))}
+
+        _ ->
+          {answer, _} = System.cmd(git, arguments, stderr_to_stdout: true)
+          {:error, answer |> String.split() |> Enum.join(" ")}
+      end
     else
-      _ -> []
+      {:ok, MapSet.new()}
     end
+  end
+
+  defp repository?(directory) do
+    above = Path.dirname(directory)
+    exists?(Path.join(directory, ".git")) or (above != directory and repository?(above))
   end
 
   @doc "The same for the directory of the server bundle, before Gizzard has built one."
