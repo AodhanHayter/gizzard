@@ -5,21 +5,49 @@ instead of building it again. `Gizzard.SSR` is a plug that fills the islands of 
 component and no call site changes. `mix igniter.install gizzard --ssr` sets it up, and it can be added to an
 application later by the same command.
 
-The plug goes into the pipeline of your pages, and does nothing until `config :gizzard, :ssr` names an adapter.
+To set it up by hand, begin with `deps` in `mix.exs`. The plug reads your pages with `lazy_html` in every environment,
+and `mix phx.new` writes that dependency with `only: :test`. Remove the `only:`, or add the line if you have none, and
+run `mix deps.get`:
 
-**In development**, the Vite development server renders, with your components as they are now:
-
-<!-- code: examples/demo/config/dev.exs#dev_ssr -->
+<!-- code: examples/demo/mix.exs#lazy_html -->
 ```elixir
-config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:#{vite_port}"}
+{:lazy_html, ">= 0.1.0"},
 ```
 <!-- /code -->
 
-When pages come from Phoenix and modules from Vite on a port of its own, Vite must know its origin
-(`server.origin`), or an island with a `lazy()` part renders again in the browser. The development server answers
-only requests from its own machine.
+The plug goes last into the pipeline of your pages, in the router. The other lines are those of `mix phx.new`:
 
-**In a release**, a pool of Node processes runs the server bundle:
+<!-- code: test/support/plain_router.ex#pipeline -->
+```elixir
+pipeline :browser do
+  plug :accepts, ["html"]
+  plug :fetch_session
+  plug :fetch_live_flash
+  plug :put_root_layout, html: {DemoWeb.Layouts, :root}
+  plug :protect_from_forgery
+  plug :put_secure_browser_headers
+  plug Gizzard.SSR
+end
+```
+<!-- /code -->
+
+It does nothing until `config :gizzard, :ssr` names an adapter.
+
+**In development**, the Vite development server renders, with your components as they are now. In `config/dev.exs`:
+
+<!-- code: examples/demo/config/dev.exs#dev_ssr -->
+```elixir
+# The port is that of `server` in assets/vite.config.mjs.
+config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:5173"}
+```
+<!-- /code -->
+
+When pages come from Phoenix and modules from Vite on a port of its own, Vite must know its origin, or an island with
+a `lazy()` part renders again in the browser. Write that address, `http://localhost:5173`, as `origin:` of `server` in
+the Vite configuration. The development server answers only requests from its own machine.
+
+**In a release**, a pool of Node processes runs the server bundle. In `config/prod.exs`, with the name of your
+application in place of `:demo`:
 
 <!-- code: examples/demo/config/prod.exs#prod_ssr -->
 ```elixir

@@ -43,7 +43,7 @@ defmodule Demo.MixProject do
   defp deps do
     [
       {:phoenix_vite, "~> 0.6"},
-      # An application writes {:gizzard, "~> 0.1"}. This one lives in Gizzard's repository.
+      # An application names a version from Hex. This one lives in Gizzard's repository.
       {:gizzard, path: "../..", override: true},
       {:ecto, "~> 3.15"},
       {:phoenix_ecto, "~> 4.7"},
@@ -53,7 +53,9 @@ defmodule Demo.MixProject do
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.0"},
+      # region: lazy_html
       {:lazy_html, ">= 0.1.0"},
+      # endregion
       {:heroicons,
        github: "tailwindlabs/heroicons",
        tag: "v2.2.0",

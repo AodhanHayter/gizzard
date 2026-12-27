@@ -1,10 +1,16 @@
 import Config
+
+# region: dev_ssr
+# The port is that of `server` in assets/vite.config.mjs.
+config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:5173"}
+# endregion
+
 # `VITE_PORT` moves the Vite development server, so that the tests can run beside another one.
 vite_port = String.to_integer(System.get_env("VITE_PORT", "5173"))
 
-# region: dev_ssr
-config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:#{vite_port}"}
-# endregion
+if vite_port != 5173 do
+  config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:#{vite_port}"}
+end
 
 # For development, we disable any cache and enable
 # debugging and code reloading.
