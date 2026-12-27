@@ -3,6 +3,15 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
+## Unreleased
+
+- The steps to set Gizzard up by hand are complete: how to get Vite, commands for the npm packages, a whole islands
+  module, a page with its route, the test endpoint's watcher and `translate_error`.
+- The server rendering guide says that `lazy_html` must be a dependency without `only: :test` and where the plug goes,
+  and its line for `config/dev.exs` compiles when it is copied.
+- The pages in the guides on streams, forms and Ash no longer use an island that only the example application has.
+- The Dockerfile of the deployment guide no longer names a requirement that Hex cannot resolve.
+
 ## 0.1.0-alpha.1 (2026-12-27)
 
 The first release, an alpha: the API can still change before 0.1.0.
