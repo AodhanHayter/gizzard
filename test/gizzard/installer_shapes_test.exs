@@ -377,6 +377,17 @@ defmodule Gizzard.InstallerShapesTest do
       [tags] = Regex.run(~r/<PhoenixVite.*\/>/s, warning)
       Shapes.assert_parses(result.files, files)
 
+      # The getting started guide shows the same ones, with the names of the example application.
+      shown =
+        "test/support/layout_tags.html.heex"
+        |> File.read!()
+        |> String.replace(
+          ["DemoWeb", ":demo"],
+          &%{"DemoWeb" => "MyAppWeb", ":demo" => ":my_app"}[&1]
+        )
+
+      assert String.split(shown) == String.split(tags)
+
       result.files
       |> Shapes.replace(@layout, ~r/<link phx-track-static.*?<\/script>/s, tags)
       |> Shapes.assert_compiles()

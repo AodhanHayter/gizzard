@@ -15,6 +15,10 @@ mix archive.install hex igniter_new
 mix igniter.install phoenix_vite
 # endregion
 
+# region: tailwind_forms
+(cd assets && npm install --save-dev @tailwindcss/forms)
+# endregion
+
 # region: by_hand_packages
 mix deps.get
 (cd assets && npm install --save-dev vite@8 @solidjs/vite-plugin@3 typescript@7)
