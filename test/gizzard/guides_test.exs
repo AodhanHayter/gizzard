@@ -28,19 +28,27 @@ defmodule Gizzard.GuidesTest do
 
   test "each requirement of gizzard is the one for the version in mix.exs" do
     {paths, 0} =
-      System.cmd("git", ~w(ls-files README.md guides usage-rules.md usage-rules examples))
+      System.cmd(
+        "git",
+        ~w(ls-files README.md guides usage-rules.md usage-rules examples lib docs)
+      )
+
+    # In `deps`, and as `mix igniter.install` and npm take a version.
+    spellings = ~r/\{:gizzard,\s*"([^"]*)"|\bgizzard@((?:~>\s*)?\d[\w.+-]*\w)/
+    version = Mix.Project.config()[:version]
 
     found =
       for path <- String.split(paths, "\n", trim: true),
-          [requirement] <-
-            Regex.scan(~r/\{:gizzard,\s*"([^"]*)"/, File.read!(path), capture: :all_but_first),
-          do: {path, requirement}
+          match <- Regex.scan(spellings, File.read!(path), capture: :all_but_first),
+          do: {path, List.last(match)}
 
     # `~> 0.1` does not take a pre-release, so Hex would find no version.
-    expected = "~> #{Mix.Project.config()[:version]}"
+    expected = "~> #{version}"
 
     assert {"guides/getting-started.md", expected} in found
-    assert Enum.reject(found, fn {_, requirement} -> requirement == expected end) == []
+
+    # After `@` the version can stand alone.
+    assert Enum.reject(found, fn {_, asked} -> asked in [expected, version] end) == []
   end
 
   test "no document uses the navigation of the example application, which none defines" do
@@ -86,6 +94,26 @@ defmodule Gizzard.GuidesTest do
     assert rendered =~ ~r/```elixir\ndefmodule DemoWeb.Islands do\n.*  use Gizzard\n\n  @doc/s
     assert rendered =~ "  solid :hello\nend\n```"
     refute rendered =~ "LineItem"
+  end
+
+  @tag :tmp_dir
+  test "another name that is there twice, or a region inside itself, fails the build", %{
+    tmp_dir: directory
+  } do
+    once = "# region: a\nx = 1\n# endregion\n"
+    path = Path.join(directory, "twice.ex")
+    marker = &"<!-- code: #{path}##{&1} -->\n<!-- /code -->\n"
+
+    File.write!(path, once <> once)
+    assert_raise_matching("more than one region a", fn -> Guides.render(marker.("a")) end)
+
+    for name <- ["a", "module"] do
+      File.write!(path, "# region: #{name}\n# region: #{name}\nx = 1\n# endregion\n# endregion\n")
+
+      assert_raise_matching("region #{name} is inside itself", fn ->
+        Guides.render(marker.(name))
+      end)
+    end
   end
 
   test "typed code is found" do

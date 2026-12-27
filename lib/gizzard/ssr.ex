@@ -2,17 +2,23 @@ defmodule Gizzard.SSR do
   @moduledoc """
   A plug that renders the islands of a finished HTML response on the server.
 
-      # in a router pipeline
-      plug Gizzard.SSR, nonce: :csp_nonce
+      # last in the router pipeline of your pages
+      plug Gizzard.SSR
 
       # config/prod.exs
       config :gizzard, :ssr, {Gizzard.SSR.Node, bundle: {:my_app, "priv/ssr/server.mjs"}}
+
+  It needs `lazy_html` in `deps` without `only: :test`, which `mix phx.new` writes.
 
   It registers a callback that runs before the response is sent. The callback finds the islands in the page,
   renders them in one call to the adapter, and writes each island's HTML into its host. Every other byte of the
   page stays as it was. A LiveView's updates go over its socket and never pass through it.
 
-  Option: `nonce:`, the conn assign that holds the Content-Security-Policy nonce, for the inline scripts.
+  With a Content-Security-Policy, name the conn assign that holds the nonce for the inline scripts:
+
+      plug Gizzard.SSR, nonce: :csp_nonce
+
+  Another plug of yours sets that assign. Without it, pages are sent without server rendering and `GZ610` is logged.
 
   A response is left as it is when no adapter is configured, when it is not HTML, when it is chunked, sent with
   `send_file` or already compressed, and when no island in it asks for server rendering. `ssr: false` on the

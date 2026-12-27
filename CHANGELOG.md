@@ -6,9 +6,11 @@ the API.
 ## 0.1.0-alpha.2 (2026-12-27)
 
 - The steps to set Gizzard up by hand are complete: how to get Vite, commands for the npm packages, a whole islands
-  module, a page with its route, the test endpoint's watcher and `translate_error`.
+  module, a page with its route, the test endpoint's watcher and `translate_error`. They also say what an application
+  from Phoenix 1.7 needs, with Tailwind 3 or 4, and what to do with a `tsconfig.json` of your own.
 - The server rendering guide says that `lazy_html` must be a dependency without `only: :test` and where the plug goes,
   and its line for `config/dev.exs` compiles when it is copied.
+- The documentation of `Gizzard.SSR` shows the plug without a nonce first, and says what `nonce:` needs.
 - The pages in the guides on streams, forms and Ash no longer use an island that only the example application has.
 - The Dockerfile of the deployment guide no longer names a requirement that Hex cannot resolve.
 - `mix gizzard.install` exits with status 1 when it refuses an application (`GZ703`, `GZ704`). `mix igniter.install`

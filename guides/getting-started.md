@@ -167,9 +167,19 @@ that of the example application. Write the names of your application in place of
 Your assets must be built by Vite 8 with `assets/` as its root, since the plugin reads `solid/gizzard.gen.ts` there and
 writes the server bundle to `../priv/ssr`. The root layout must load the entry file with `type="module"`.
 
-1. If your application still has the assets that `mix phx.new` writes, move them to Vite with `phoenix_vite`. It writes
-   `assets/package.json` and `assets/vite.config.mjs`, and changes the root layout. It asks for Vite 6, which step 3
-   raises to 8. Move any other build to Vite yourself.
+1. If Vite does not build your assets yet, move them to it. What to do depends on what wrote them:
+
+   - **Phoenix 1.8:** run the commands below.
+   - **Phoenix 1.7, with Tailwind 4:** run the commands. They leave the root layout as it is, so the pages have no
+     JavaScript until you put the tags below in place of its script and stylesheet tags.
+   - **Phoenix 1.7, with Tailwind 3:** upgrade to Tailwind 4 first, since the commands install that version. In `app.css`
+     write `@import "tailwindcss";` and `@config "../tailwind.config.js";` in place of the three lines that load Tailwind,
+     so that it still reads your configuration. Tailwind 4 also renamed classes and changed defaults. Change yours as
+     [its upgrade guide](https://tailwindcss.com/docs/upgrade-guide) says, which can be much work and which this page does
+     not cover. Then go on as with Tailwind 4, and look at your pages at the end.
+   - **Anything else:** move the build to Vite yourself.
+
+   The commands write `assets/package.json` and `assets/vite.config.mjs`. They ask for Vite 6, which step 3 raises to 8.
 
 <!-- code: examples/demo/commands.sh#vite -->
 ```sh
@@ -178,7 +188,33 @@ mix igniter.install phoenix_vite
 ```
 <!-- /code -->
 
-2. Add `{:gizzard, "~> 0.1.0-alpha.2"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
+   The tags for a layout of Phoenix 1.7:
+
+<!-- code: test/support/layout_tags.html.heex -->
+```heex
+<PhoenixVite.Components.assets
+  names={["js/app.js", "css/app.css"]}
+  manifest={{:demo, "priv/static/.vite/manifest.json"}}
+  dev_server={PhoenixVite.Components.has_vite_watcher?(DemoWeb.Endpoint)}
+  to_url={fn p -> static_url(@conn, p) end}
+/>
+```
+<!-- /code -->
+
+   In the templates of Phoenix 1.7, also write the path of an image as `static_url(DemoWeb.Endpoint, ~p"/images/logo.svg")`.
+   The commands move the files of `priv/static/` to `assets/public/`, and in development only Vite serves them.
+
+   If `app.css` or `tailwind.config.js` names a plugin from npm, add its package to `assets/package.json`. Phoenix 1.7
+   names `@tailwindcss/forms`, which was built into the Tailwind program that it ran:
+
+<!-- code: examples/demo/commands.sh#tailwind_forms -->
+```sh
+(cd assets && npm install --save-dev @tailwindcss/forms)
+```
+<!-- /code -->
+
+2. Add `{:gizzard, "~> 0.1.0-alpha.2"}` to `deps` in `mix.exs`, unless the installer has done it. Add Gizzard's compiler
+   to `compilers:` in `project/0`. Phoenix 1.7 did not write that line, so add the whole of it:
 
 <!-- code: examples/demo/mix.exs#compilers -->
 ```elixir
@@ -186,7 +222,9 @@ compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:gizzard],
 ```
 <!-- /code -->
 
-3. Fetch Gizzard, and add the npm packages to `assets/package.json`. Gizzard's own comes from `deps/`:
+3. Fetch Gizzard, and add the npm packages to `assets/package.json`. Gizzard's own comes from `deps/`. If your
+   application has TypeScript already, leave out `typescript@7`. If your package manager is not npm, add the same
+   packages with yours, and `gizzard` as `file:../deps/gizzard`:
 
 <!-- code: examples/demo/commands.sh#by_hand_packages -->
 ```sh
@@ -277,7 +315,11 @@ live "/gizzard", HelloLive
 ```
 <!-- /code -->
 
-12. Let TypeScript check the components. This is the whole of `assets/tsconfig.json`:
+12. Let TypeScript check the components, in `assets/tsconfig.json`. If you have no such file, or the one that
+    `mix phx.new` wrote, this is the whole of it. If the file is your own, keep it, and add the options that it lacks and
+    `solid/**/*` in `include`. If its `jsxImportSource` or `jsx` is for another library, leave those as they are, and give
+    `assets/solid/` a `tsconfig.json` of its own with these options and `"include": ["**/*"]`. If yours then reports errors in
+    `solid/`, it follows the imports of `app.js`: add `js/app.js` to its `exclude`.
 
 <!-- code: examples/demo/assets/tsconfig.json -->
 ```json
@@ -308,7 +350,8 @@ import gizzard from "gizzard/vite";
 <!-- /code -->
 
 14. In `assets/js/app.js` import the hooks, give them to the `LiveSocket` and wait for `ready`, as in
-    [what the installer connects](#what-the-installer-connects).
+    [what the installer connects](#what-the-installer-connects). Leave out `...colocatedHooks` if your file does not
+    import it, as that of Phoenix 1.7 does not.
 
 15. If `app.css` imports Tailwind with `source(none)`, tell it of the components:
 
