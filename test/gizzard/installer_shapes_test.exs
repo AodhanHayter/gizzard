@@ -638,6 +638,22 @@ defmodule Gizzard.InstallerShapesTest do
       assert warning =~ "it creates no LiveSocket"
     end
 
+    test "without `phoenix_vite`, which `mix igniter.install` brings", %{new: new} do
+      # As in a project that does not have it: there is no such task.
+      loaded = Mix.Tasks.PhoenixVite.Install
+      path = loaded |> :code.which() |> Path.dirname() |> String.to_charlist()
+      on_exit(fn -> :code.add_pathz(path) end)
+      :code.del_path(path)
+      :code.purge(loaded)
+      :code.delete(loaded)
+
+      result = Shapes.install(new)
+      assert result.changed == []
+      assert [issue] = result.issues
+      assert issue =~ "gizzard GZ703"
+      assert issue =~ "Add {:phoenix_vite, \"~> 0.6\"} to deps"
+    end
+
     test "whose endpoint `phoenix_vite` cannot change", %{new: new} do
       files =
         Shapes.replace(

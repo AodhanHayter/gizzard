@@ -209,20 +209,35 @@ defmodule Gizzard.Setup.Installer do
     )
   end
 
+  @no_phoenix_vite "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because the `phoenix_vite` " <>
+                     "package is not installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and " <>
+                     "run it again."
+
   defp add_vite(igniter) do
-    {:added,
-     Igniter.compose_task(igniter, "phoenix_vite.install", [], fn igniter ->
-       Igniter.add_issue(
-         igniter,
-         "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because the `phoenix_vite` package " <>
-           "is not installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and run it again."
-       )
-     end)}
+    composed =
+      Igniter.compose_task(
+        igniter,
+        "phoenix_vite.install",
+        [],
+        &Igniter.add_issue(&1, @no_phoenix_vite)
+      )
+
+    case composed.issues -- igniter.issues do
+      [] -> {:added, composed}
+      [@no_phoenix_vite] -> {:stop, composed}
+      issues -> {:stop, vite_fails(igniter, Enum.map_join(issues, " ", &message/1))}
+    end
   rescue
     # It raises where it does not find what `mix phx.new` writes.
-    error ->
-      message = error |> Exception.message() |> String.split() |> Enum.join(" ")
-      {:stop, own_build(igniter, "`mix phoenix_vite.install` fails with `#{message}`")}
+    error -> {:stop, vite_fails(igniter, message(error))}
+  end
+
+  defp message(issue) when is_exception(issue), do: Exception.message(issue)
+  defp message(issue), do: issue
+
+  defp vite_fails(igniter, message) do
+    message = message |> String.split() |> Enum.join(" ")
+    own_build(igniter, "`mix phoenix_vite.install` fails with `#{message}`")
   end
 
   defp own_build(igniter, found) do

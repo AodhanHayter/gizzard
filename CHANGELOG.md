@@ -14,6 +14,7 @@ the API.
   that still starts esbuild or Tailwind in place of Vite (`GZ827`).
 - A second run of the installer no longer calls an application complete that an earlier run left half changed. It names
   the files that were not moved, the old watchers and a missing route.
+- `mix gizzard.install` says that `phoenix_vite` is missing (`GZ703`). It crashed with a `FunctionClauseError`.
 - The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
   not. Before, `mix igniter.install` left the application half changed and exited with 0.
 
