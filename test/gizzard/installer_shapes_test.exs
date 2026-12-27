@@ -184,9 +184,16 @@ defmodule Gizzard.InstallerShapesTest do
       assert printed(result) =~ "mix.exs has `phoenix_vite`"
     end
 
+    # On the disk: `Igniter.Test` has read every file before, and Igniter treats those otherwise.
     test "and a Hello.tsx of its own keeps that too", %{new: new} do
-      result = install!(put(own_vite(new), "assets/solid/Hello.tsx", "// mine\n"))
-      assert result.files["assets/solid/Hello.tsx"] == "// mine\n"
+      files = put(own_vite(new), "assets/solid/Hello.tsx", "// mine\n")
+
+      Shapes.in_app(named_gizzard(files), fn ->
+        %{issues: [], rewrite: rewrite} = igniter_install(Igniter.new())
+        changed = for source <- rewrite, Rewrite.Source.updated?(source), do: source.path
+        assert "assets/js/app.js" in changed
+        refute "assets/solid/Hello.tsx" in changed
+      end)
     end
 
     test "has the packages installed, and again after an install that failed (5)", %{new: new} do
@@ -372,6 +379,7 @@ defmodule Gizzard.InstallerShapesTest do
       ~r/deps: deps\(\),\n.*compilers: .*\n.*listeners: .*\n/,
       "deps: deps()\n"
     )
+    |> Shapes.replace("mix.exs", ~r/^ *\{:daisyui,.*?\},\n/ms, "")
     |> Shapes.replace("mix.exs", ~r/\{:lazy_html, .*\}/, ~s|{:floki, ">= 0.30.0", only: :test}|)
     |> Shapes.replace(@layout, "/assets/js/app.js", "/assets/app.js")
     |> Shapes.replace(@layout, "/assets/css/app.css", "/assets/app.css")
@@ -394,9 +402,10 @@ defmodule Gizzard.InstallerShapesTest do
       assert result.files["mix.exs"] =~ "Mix.compilers() ++ [:gizzard]"
       assert result.files[@app_js] =~ "hooks: {...islands}"
 
-      assert [warning] = result.warnings
+      # The first is of `phoenix_vite`, for a package that 1.7 does not have.
+      assert ["Failed to remove dependency :daisyui" <> _, warning] = result.warnings
       assert warning =~ "#{@layout}, which loads /assets/app.js, a file that Vite does not write"
-      assert printed(result) =~ "Gizzard is not installed completely. One step is left for you"
+      assert printed(result) =~ "Gizzard is not installed completely. 2 steps are left for you"
 
       # Done as it says, the application is complete.
       [tags] = Regex.run(~r/<PhoenixVite.*\/>/s, warning)

@@ -11,6 +11,7 @@ the API.
   `phoenix_vite` before, and how to undo that.
 - The installer no longer crashes with a `SyntaxError` in an application without `assets/tsconfig.json`, which Phoenix
   1.7 does not write, or without a `.gitignore`.
+- The installer keeps an `assets/solid/Hello.tsx` that is there already. It replaced it with the example.
 
 ## 0.1.0-alpha.1 (2026-12-27)
 

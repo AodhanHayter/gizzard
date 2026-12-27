@@ -258,10 +258,16 @@ defmodule Gizzard.Setup.Project do
     """)
   end
 
+  # Not `on_exists: :skip`, which replaces the content of a file that Igniter has not read yet.
   defp create_component(igniter) do
+    path = "assets/solid/Hello.tsx"
+    if Igniter.exists?(igniter, path), do: igniter, else: create_component(igniter, path)
+  end
+
+  defp create_component(igniter, path) do
     Igniter.create_new_file(
       igniter,
-      "assets/solid/Hello.tsx",
+      path,
       """
       import { createSignal } from "solid-js";
 
@@ -278,8 +284,7 @@ defmodule Gizzard.Setup.Project do
           </section>
         );
       }
-      """,
-      on_exists: :skip
+      """
     )
   end
 
