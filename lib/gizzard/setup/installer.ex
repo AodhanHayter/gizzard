@@ -18,6 +18,7 @@ defmodule Gizzard.Setup.Installer do
   alias Gizzard.Setup.Static
   alias Gizzard.Setup.Step
   alias Gizzard.Setup.ViteConfig
+  alias Gizzard.Setup.Writable
   alias Igniter.Libs.Phoenix
   alias Igniter.Project.Application, as: ProjectApplication
   alias Igniter.Project.Deps
@@ -138,6 +139,25 @@ defmodule Gizzard.Setup.Installer do
         |> Project.setup(context)
         |> assets(entry, context)
         |> notices(context)
+        |> writable()
+    end
+  end
+
+  defp writable(%{assigns: %{test_mode?: true}} = igniter), do: igniter
+
+  defp writable(igniter) do
+    case Writable.obstacles(igniter) do
+      [] ->
+        igniter
+
+      paths ->
+        Igniter.add_issue(
+          igniter,
+          "gizzard GZ705: `mix gizzard.install` stopped and changed no file, because it cannot write to:\n\n" <>
+            Enum.map_join(paths, "\n", &"    #{&1}") <>
+            "\n\nIt has to change these files, or files in these directories. Make them writable, remove a link that " <>
+            "leads nowhere, and run the installer again. #{@undo}"
+        )
     end
   end
 

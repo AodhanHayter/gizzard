@@ -10,6 +10,8 @@ the API.
   link were taken out of the directory that it leads to, and files in `priv/ssr/` were deleted too. The installer now
   stops with `GZ703` before it changes anything, names these files and says where to move them. If you installed an earlier
   version, look for them in version control or a backup.
+- The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
+  not. Before, `mix igniter.install` left the application half changed and exited with 0.
 
 ## 0.1.0-alpha.2 (2026-12-27)
 

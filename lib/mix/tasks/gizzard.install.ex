@@ -11,8 +11,9 @@ again, for example to add `--ssr`, run the same command again. In a project that
 
 An application with the assets that `mix phx.new` generates is moved to Vite by `mix phoenix_vite.install`, which
 this runs first. An application that already has a Vite configuration and a `package.json` in `assets/` keeps them.
-With any other asset build it stops with `GZ703`, because something of that build would be lost. Without a router, an
-endpoint, a LiveView socket or an entry file it stops with `GZ704`.
+With any other asset build it stops with `GZ703`, because something of that build would be lost, and also where a build
+with Vite could delete files of yours. Without a router, an endpoint, a LiveView socket or an entry file it stops with
+`GZ704`, and where it cannot write to a file or a directory with `GZ705`.
 
 It changes Elixir files through their syntax tree, and `package.json` and `tsconfig.json` as data. In `app.js`, the
 Vite configuration, `app.css` and `.gitignore` it adds lines only where it finds the text that they go beside.
@@ -74,8 +75,8 @@ if Code.ensure_loaded?(Igniter) do
     defp text(issue) when is_exception(issue), do: Exception.message(issue)
     defp text(issue), do: issue
 
-    # For a file that cannot be written, after the others were. Igniter prints it and returns `:issues`, which Mix
-    # takes for success. `mix igniter.install` does not call this.
+    # For a write that fails although GZ705 found nothing, such as on a full disk. Igniter prints it and returns
+    # `:issues`, which Mix takes for success. `mix igniter.install` does not call this.
     @impl Mix.Task
     def run(argv) do
       with :issues <- super(argv), do: exit({:shutdown, 1})

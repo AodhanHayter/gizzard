@@ -718,23 +718,41 @@ defmodule Gizzard.InstallerShapesTest do
       end)
     end
 
-    test "a file that cannot be written ends `mix gizzard.install` with status 1", %{new: new} do
-      run = fn ->
-        Shapes.in_app(named_gizzard(new), fn ->
-          # Permissions would not stop root, and then the installer would run npm.
-          File.mkdir_p!("assets/solid")
-          File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
-          assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
-        end)
-      end
+    # Igniter writes one file after the other, stops at the first that fails, and `mix igniter.install` exits with 0.
+    test "what cannot be written is found before anything is", %{new: new} do
+      Shapes.in_app(named_gizzard(new), fn ->
+        File.mkdir_p!("assets/solid")
+        File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
+        # A file where the directory of a new one goes.
+        File.write!("lib/gizzard_web/live", "")
+        assert obstacles() == ["assets/solid/Hello.tsx", "lib/gizzard_web/live"]
+      end)
+    end
 
-      # Igniter 0.6 prints it on standard output, and 0.9 on standard error.
-      printed =
-        ExUnit.CaptureIO.capture_io(fn ->
-          IO.write(ExUnit.CaptureIO.capture_io(:stderr, run))
-        end)
+    # Nothing is read-only to root.
+    @tag skip: System.cmd("id", ["-u"]) == {"0\n", 0}
+    test "so are read-only files, and directories where a file is made, moved or deleted", %{
+      new: new
+    } do
+      read_only = ~w(assets/vendor lib/gizzard_web lib/gizzard_web/router.ex priv/static/images)
 
-      assert printed =~ "could not write to file \"assets/solid/Hello.tsx\""
+      Shapes.in_app(named_gizzard(new), fn ->
+        modes = Map.new(read_only, &{&1, File.stat!(&1).mode})
+
+        try do
+          Enum.each(read_only, &File.chmod!(&1, Bitwise.band(modes[&1], 0o555)))
+          assert obstacles() == read_only
+        after
+          Enum.each(modes, fn {path, mode} -> File.chmod!(path, mode) end)
+        end
+      end)
+    end
+
+    defp obstacles do
+      error = assert_raise Mix.Error, fn -> igniter_install(Igniter.new()) end
+      assert error.message =~ "gizzard GZ705: `mix gizzard.install` stopped and changed no file"
+      assert error.message =~ "may have added gizzard and phoenix_vite"
+      for "    " <> path <- String.split(error.message, "\n"), do: path
     end
   end
 

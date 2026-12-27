@@ -55,8 +55,9 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ612` | router | `plug Gizzard.SSR` needs the `lazy_html` package, and the environment does not have it. `mix phx.new` asks for it in tests only |
 | `GZ701` | Vite configuration | `gizzard()` got no Solid plugin. Pass the default export of `@solidjs/vite-plugin`: `gizzard(solid)` |
 | `GZ702` | `mix gizzard.install`, warning | Gizzard added nothing to a file, or did not install the npm packages. The message gives the lines to add and where, or what to run |
-| `GZ703` | `mix gizzard.install` | The installer stopped and changed no file: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way, and not with Vite in `assets/`. The message says what it found. See [below](#when-the-installer-stops) |
+| `GZ703` | `mix gizzard.install` | The installer stopped and changed no file: Igniter or `phoenix_vite` is missing, the application builds its assets its own way, and not with Vite in `assets/`, or a build with Vite could delete files of yours in `priv/static/` or `priv/ssr/`. The message says what it found. See [below](#when-the-installer-stops) |
 | `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and changes no file: see [below](#when-the-installer-stops). Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
+| `GZ705` | `mix gizzard.install` | The installer stopped and changed no file: a file or a directory that it has to change is read-only, or a link leads nowhere. The message names each. See [below](#when-the-installer-stops) |
 | `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
 | `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2.18 |
 | `GZ803` | `mix gizzard.doctor` | The LiveView JavaScript client is not the server's version |
