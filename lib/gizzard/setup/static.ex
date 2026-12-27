@@ -54,7 +54,7 @@ defmodule Gizzard.Setup.Static do
   defp left_behind({:error, answer}) do
     [
       {"git did not say which files it ignores here, and in assets/public/ it could see uploads that it ignores now. " <>
-         "It answered: #{answer} Do what it says until `git status` works here.", [@static]}
+         "Do what it says until `git status` works here. It answered: #{answer}", [@static]}
     ]
   end
 
