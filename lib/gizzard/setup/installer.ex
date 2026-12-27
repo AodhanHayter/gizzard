@@ -258,7 +258,7 @@ defmodule Gizzard.Setup.Installer do
 
   defp gitignore(igniter) do
     igniter
-    |> Igniter.include_or_create_file(".gitignore", "")
+    |> include_or_create(".gitignore", "")
     |> edit(".gitignore", &Lines.gitignore/1)
   end
 
@@ -325,7 +325,7 @@ defmodule Gizzard.Setup.Installer do
   end
 
   defp merge(igniter, path, merge, empty) do
-    igniter = Igniter.include_or_create_file(igniter, path, empty <> "\n")
+    igniter = include_or_create(igniter, path, empty <> "\n")
     content = content(igniter, path)
 
     case merge.(content) do
@@ -342,6 +342,13 @@ defmodule Gizzard.Setup.Installer do
             Enum.map_join(lines, "\n", &"    #{&1}")
         )
     end
+  end
+
+  # Not `Igniter.include_or_create_file/3`: it creates every file as an Elixir one, and fails on what others hold.
+  defp include_or_create(igniter, path, content) do
+    if Igniter.exists?(igniter, path),
+      do: Igniter.include_existing_file(igniter, path),
+      else: Igniter.create_new_file(igniter, path, content)
   end
 
   # As `package.json` names a `file:` dependency: `../deps/gizzard` for a Hex package.

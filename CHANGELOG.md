@@ -9,6 +9,8 @@ the API.
   (`GZ703`, `GZ704`). They exited with 0.
 - A refusal no longer says that nothing was written. It says that `mix igniter.install` may have added `gizzard` and
   `phoenix_vite` before, and how to undo that.
+- The installer no longer crashes with a `SyntaxError` in an application without `assets/tsconfig.json`, which Phoenix
+  1.7 does not write, or without a `.gitignore`.
 
 ## 0.1.0-alpha.1 (2026-12-27)
 

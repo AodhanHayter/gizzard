@@ -184,6 +184,11 @@ defmodule Gizzard.InstallerShapesTest do
       assert printed(result) =~ "mix.exs has `phoenix_vite`"
     end
 
+    test "and a Hello.tsx of its own keeps that too", %{new: new} do
+      result = install!(put(own_vite(new), "assets/solid/Hello.tsx", "// mine\n"))
+      assert result.files["assets/solid/Hello.tsx"] == "// mine\n"
+    end
+
     test "has the packages installed, and again after an install that failed (5)", %{new: new} do
       first = install!(own_vite(new))
       npm = {"cmd", ["npm", "--prefix", "assets", "install"]}
@@ -354,9 +359,20 @@ defmodule Gizzard.InstallerShapesTest do
     end
   end
 
-  # What Phoenix 1.7 wrote in the places that 1.8 writes differently.
+  # What `mix phx.new` 1.7.21 writes in the places that the installer reads or changes and 1.8 writes differently.
+  # `phx_new` 1.7 cannot be a dependency beside 1.8. Its Tailwind is 3, which the tests below decide on.
   defp phoenix_1_7(new) do
     new
+    |> Map.delete("assets/tsconfig.json")
+    |> Shapes.replace(@app_js, ~r/^import .* from "phoenix-colocated.*\n/m, "")
+    |> Shapes.replace(@app_js, ",\n  hooks: {...colocatedHooks},\n", "\n")
+    |> Shapes.replace(@app_js, ~r/^const (?=csrfToken|liveSocket)/m, "let ")
+    |> Shapes.replace(
+      "mix.exs",
+      ~r/deps: deps\(\),\n.*compilers: .*\n.*listeners: .*\n/,
+      "deps: deps()\n"
+    )
+    |> Shapes.replace("mix.exs", ~r/\{:lazy_html, .*\}/, ~s|{:floki, ">= 0.30.0", only: :test}|)
     |> Shapes.replace(@layout, "/assets/js/app.js", "/assets/app.js")
     |> Shapes.replace(@layout, "/assets/css/app.css", "/assets/app.css")
     |> Shapes.replace(
@@ -373,6 +389,11 @@ defmodule Gizzard.InstallerShapesTest do
       result = Shapes.install(files)
 
       assert result.files[@layout] == files[@layout]
+      # It has none of these, and each is as in a new application of 1.8.
+      assert result.files["assets/tsconfig.json"] =~ ~s|"jsxImportSource": "@solidjs/web"|
+      assert result.files["mix.exs"] =~ "Mix.compilers() ++ [:gizzard]"
+      assert result.files[@app_js] =~ "hooks: {...islands}"
+
       assert [warning] = result.warnings
       assert warning =~ "#{@layout}, which loads /assets/app.js, a file that Vite does not write"
       assert printed(result) =~ "Gizzard is not installed completely. One step is left for you"
@@ -401,6 +422,23 @@ defmodule Gizzard.InstallerShapesTest do
         "assets/css/app.css is for Tailwind 3"
       )
     end
+  end
+
+  # On the disk, because `Igniter.Test` adds a .gitignore.
+  test "an application without a .gitignore, tsconfig.json or package.json gets them", %{new: new} do
+    files = Map.drop(own_vite(new), [".gitignore", "assets/tsconfig.json", @package])
+
+    Shapes.in_app(named_gizzard(files), fn ->
+      %{issues: [], rewrite: rewrite} = igniter_install(Igniter.new())
+      content = &(rewrite |> Rewrite.source!(&1) |> Rewrite.Source.get(:content))
+
+      assert content.(".gitignore") == "/priv/ssr/\n"
+
+      assert {:ok, %{"include" => ["js/**/*" | _]}} =
+               JSON.decode(content.("assets/tsconfig.json"))
+
+      assert {:ok, %{"dependencies" => %{"gizzard" => _}}} = JSON.decode(content.(@package))
+    end)
   end
 
   describe "an application that builds its assets its own way is refused (3)" do
