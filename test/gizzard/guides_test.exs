@@ -170,6 +170,21 @@ defmodule Gizzard.GuidesTest do
     assert Enum.map(checks, & &1.status) == [:ok, :ok], inspect(checks)
   end
 
+  test "the resources of the Ash guide are as `mix format` writes them in an Ash application" do
+    # As `mix igniter.install ash` configures it. Nothing else here uses that formatter.
+    Application.put_env(:spark, :formatter,
+      remove_parens?: true,
+      "Ash.Resource": [section_order: [:resource, :actions, :attributes]],
+      "Ash.Domain": [section_order: [:resources]]
+    )
+
+    on_exit(fn -> Application.delete_env(:spark, :formatter) end)
+
+    {rules, _} = Code.eval_file(Path.join(Mix.Project.deps_paths()[:ash], ".formatter.exs"))
+    source = File.read!("examples/demo/lib/demo/events.ex")
+    assert Spark.Formatter.format(source, [extension: ".ex"] ++ rules[:export]) == source
+  end
+
   test "the compiler's own documentation keeps LiveView's compiler" do
     path = "lib/mix/tasks/compile.gizzard.ex"
     [_, compilers] = Regex.run(~r/\[compilers: (.+), \.\.\.\]/, File.read!(path))

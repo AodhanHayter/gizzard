@@ -4,7 +4,7 @@ defmodule Demo.Events do
   use Ash.Domain, validate_config_inclusion?: false
 
   resources do
-    resource(Demo.Events.Rsvp)
+    resource Demo.Events.Rsvp
   end
 end
 
@@ -13,7 +13,7 @@ defmodule Demo.Events.Guest do
   use Ash.Resource, data_layer: :embedded
 
   attributes do
-    attribute(:name, :string, public?: true, allow_nil?: false)
+    attribute :name, :string, public?: true, allow_nil?: false
   end
 end
 
@@ -23,15 +23,15 @@ defmodule Demo.Events.Rsvp do
 
   actions do
     create :create do
-      accept([:email, :guests])
-      argument(:password, :string, sensitive?: true)
+      accept [:email, :guests]
+      argument :password, :string, sensitive?: true
     end
   end
 
   attributes do
-    uuid_primary_key(:id)
-    attribute(:email, :string, public?: true, allow_nil?: false)
-    attribute(:guests, {:array, Demo.Events.Guest}, public?: true, default: [])
+    uuid_primary_key :id
+    attribute :email, :string, public?: true, allow_nil?: false
+    attribute :guests, {:array, Demo.Events.Guest}, public?: true, default: []
   end
 end
 

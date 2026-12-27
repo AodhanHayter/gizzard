@@ -22,6 +22,7 @@ the API.
 - In an umbrella the installer says that it does not support one yet (`GZ704`), and exits with status 1 in the root too.
   It blamed the esbuild configuration and gave advice that failed. `mix gizzard.doctor` no longer crashes in the root.
 - A second run without `--ssr` no longer says that islands render in the browser where they render on the server.
+- The resources in the Ash guide are as `mix format` writes them in an Ash application.
 - What a refusal says about undoing works in an application that is not committed yet, and leaves nothing in `mix.lock`.
 - The installer says that Gizzard is installed only if the tasks that it runs, such as `npm install`, do not fail.
 - The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
