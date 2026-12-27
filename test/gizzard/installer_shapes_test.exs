@@ -649,14 +649,16 @@ defmodule Gizzard.InstallerShapesTest do
       assert message =~ "These are in assets/public/ too, at the same path. Delete one of the two"
     end
 
-    test "priv/static/ itself, where it is a link", %{new: new} do
-      message =
-        assert_kept(new, ["priv/static"], fn ->
-          File.rename!("priv/static", "shared")
-          File.ln_s!("../shared", "priv/static")
-        end)
+    for {link, target} <- [{"priv/static", "../shared"}, {"priv", "shared"}] do
+      test "#{link}/ itself, where it is a link", %{new: new} do
+        message =
+          assert_kept(new, [unquote(link)], fn ->
+            File.rename!(unquote(link), "shared")
+            File.ln_s!(unquote(target), unquote(link))
+          end)
 
-      assert message =~ "Put a directory in place of the link"
+        assert message =~ "Put a directory in place of the link"
+      end
     end
 
     test "a file in priv/ssr/, with a Vite setup of its own too", %{new: new} do
@@ -1164,6 +1166,12 @@ defmodule Gizzard.InstallerShapesTest do
       igniter = run.(Map.merge(halfway, Map.take(new, ["config/dev.exs"])))
       assert length(igniter.warnings) == 2
       assert Enum.any?(igniter.warnings, &(&1 =~ "vite: {PhoenixVite.Npm, :run"))
+
+      # It says nothing of watchers that may be right, which the doctor skips.
+      dev = Shapes.replace(new, "config/dev.exs", ~r/^    esbuild: .*\n/m, "    node: [],\n")
+      igniter = run.(Map.merge(complete, Map.take(dev, ["config/dev.exs"])))
+      assert igniter.warnings == []
+      refute Enum.any?(igniter.notices, &(&1 =~ "watchers of"))
 
       # After a build it cannot know who wrote a file, and that is no step that is left.
       igniter = run.(put(halfway, "priv/static/.vite/manifest.json", "{}"))

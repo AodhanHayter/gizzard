@@ -29,11 +29,13 @@ defmodule Gizzard.Setup.Static do
   """
   @spec left_behind() :: [{String.t(), [String.t()]}]
   def left_behind do
+    link = Enum.find([Path.dirname(@static), @static], &match?({:ok, _}, File.read_link(&1)))
+
     cond do
-      match?({:ok, _}, File.read_link(@static)) ->
+      link ->
         [
           {"This is a link, and its files would be taken out of the directory behind it. Put a directory in place of " <>
-             "the link.", [@static]}
+             "the link.", [link]}
         ]
 
       exists?(Path.join(@static, "cache_manifest.json")) ->

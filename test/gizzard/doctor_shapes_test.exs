@@ -468,6 +468,8 @@ defmodule Gizzard.DoctorShapesTest do
       assert watchers([:esbuild], "has_vite_watcher?(AdminWeb.Endpoint)") == []
       assert watchers([:esbuild], "has_vite_watcher?(Endpoint)") == [:skip]
       assert watchers([:esbuild], "has_vite_watcher?(@endpoint)") == [:skip]
+      # Its scripts may be of Vite, and its stylesheets of Tailwind's own program.
+      assert watchers([:tailwind], "has_vite_watcher?(MyAppWeb.Endpoint)") == [:skip]
       # It may be Vite, under a name of its own.
       assert watchers([:tailwind, :node], "has_vite_watcher?(MyAppWeb.Endpoint)") == [:skip]
     end

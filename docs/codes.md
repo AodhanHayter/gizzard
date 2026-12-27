@@ -82,7 +82,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ824` | `mix gizzard.doctor` | `--format` is neither `text` nor `json` |
 | `GZ825` | `mix gizzard.doctor` | `config/runtime.exs` raised, so what it sets was not checked. `skip` where it may only lack an environment variable of another machine |
 | `GZ826` | `mix gizzard.doctor` | The next build with Vite empties `priv/static/` and deletes files there that are not in `assets/public/`. `skip` where there was a build, since a plugin of Vite may have written them and may write them again |
-| `GZ827` | `mix gizzard.doctor` | The endpoint starts esbuild or Tailwind and not Vite, whose files the root layout loads. `skip` where that cannot be told from the layout and the watchers |
+| `GZ827` | `mix gizzard.doctor` | The endpoint starts esbuild or Tailwind and not Vite, whose files the root layout loads. `skip` where that cannot be told from the layout and the watchers, such as with Tailwind alone |
 | `GZ828` | `mix gizzard.doctor` | It ran in the root of an umbrella, and it checks one application |
 | `GZ901` | `mix gizzard.gen.island` | A name or a `name:type` argument is not one that it takes |
 | `GZ902` | `mix gizzard.gen.island` | The name is taken, by an island, a function or a component file. Nothing was written |

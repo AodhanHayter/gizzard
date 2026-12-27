@@ -10,12 +10,12 @@ the API.
   link were taken out of the directory that it leads to, files in `priv/ssr/` were deleted too, and uploads that git
   ignores were moved to where it does not. The installer now stops with `GZ703` before it changes a file, names these files
   and says what to do with each. It also stops after `mix phx.digest`, whose copies it moved for good, and names a `.gz` of
-  yours that `mix phx.digest.clean --all` would delete with them. It stops too where git fails
-  and cannot say what it ignores. If you installed an earlier version, run `mix gizzard.doctor` before the next build, and
+  yours that `mix phx.digest.clean --all` would delete with them. It stops too where git fails and
+  cannot say what it ignores. If you installed an earlier version, run `mix gizzard.doctor` before the next build, and
   look for lost files in version control or a backup.
 - `mix gizzard.doctor` names the files in `priv/static/` that the next build with Vite deletes (`GZ826`). After a build
   it cannot tell them from files that a plugin of Vite writes, so it names both and does not fail. It also finds an
-  endpoint that still starts esbuild or Tailwind in place of the Vite that its layout asks for (`GZ827`).
+  endpoint that still starts esbuild in place of the Vite that its layout asks for (`GZ827`).
 - A second run of the installer names what an earlier run that stopped halfway has left: files that were not moved, old
   watchers and a missing route. It called such an application installed.
 - `mix gizzard.install` says that `phoenix_vite` is missing (`GZ703`). It crashed with a `FunctionClauseError`.

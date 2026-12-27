@@ -171,7 +171,8 @@ defmodule Gizzard.Setup.Build do
 
   @doc """
   Whether the endpoint has watchers of esbuild or Tailwind, and none for the Vite that the layout asks for:
-  `:certain`, or `:unclear` where another of its watchers may be Vite, or the layout does not name the endpoint in full.
+  `:certain`, or `:unclear` where another of its watchers may be Vite, where only Tailwind is left, or where the layout
+  does not name the endpoint in full.
   """
   @spec old_watchers([atom()], String.t() | nil, module()) :: :certain | :unclear | nil
   def old_watchers(names, layout, endpoint) do
@@ -182,7 +183,7 @@ defmodule Gizzard.Setup.Build do
 
     cond do
       :vite in names or others == names -> nil
-      endpoint in asked and others == [] -> :certain
+      endpoint in asked and others == [] and :esbuild in names -> :certain
       endpoint in asked or Enum.any?(asked, &short?(&1, endpoint)) -> :unclear
       true -> nil
     end
