@@ -907,7 +907,7 @@ defmodule Gizzard.InstallerShapesTest do
 
     # Igniter would refuse here itself, and `mix igniter.install` would exit with 0.
     test "at the root of an umbrella, where the doctor does not run either" do
-      Shapes.in_app(%{"mix.exs" => @umbrella}, fn ->
+      Shapes.in_app(%{"mix.exs" => @umbrella, ".formatter.exs" => "[]"}, fn ->
         Mix.Project.in_project(:gizzard_umbrella, ".", fn _ ->
           assert_no_umbrella(fn -> Install.run(["--yes"]) end)
           assert_raise Mix.Error, ~r/\Agizzard GZ828: /, fn -> Doctor.run([]) end
