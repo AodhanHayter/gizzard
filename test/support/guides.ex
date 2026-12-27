@@ -9,8 +9,8 @@ defmodule Gizzard.Guides do
   # type-checked and driven in a browser, and the tests run, so a document cannot show code that does not work.
   # `mix guides` writes the documents, and `test/gizzard/guides_test.exs` fails if one is not as written.
   #
-  # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level. Regions of
-  # one name in a file are one after another in the document, so that a part of a module can be shown as a whole one.
+  # A region starts at a comment `region: name` and ends at the next `endregion` comment of its own level. A name is
+  # there once in a file, but for `module`: its regions are joined, so that a module can be shown without all it holds.
 
   @marker ~r/^<!-- code: (\S+?)(?:#([\w-]+))? -->\n.*?^<!-- \/code -->$/ms
   @begins ~r/^\s*(?:#|\/\/|\{?\/\*|<%!--)\s*region:\s*([\w-]+)/
@@ -110,7 +110,9 @@ defmodule Gizzard.Guides do
   defp region!(lines, path, name) do
     case regions(lines, path, name) do
       [] -> raise ArgumentError, "#{path} has no region #{name}"
-      regions -> Enum.concat(regions)
+      [region] -> region
+      regions when name == "module" -> Enum.concat(regions)
+      _ -> raise ArgumentError, "#{path} has more than one region #{name}"
     end
   end
 
@@ -126,10 +128,20 @@ defmodule Gizzard.Guides do
 
   defp upto_end([line | rest], path, name, depth, taken) do
     cond do
-      line =~ @ends and depth == 0 -> Enum.reverse(taken)
-      line =~ @ends -> upto_end(rest, path, name, depth - 1, [line | taken])
-      line =~ @begins -> upto_end(rest, path, name, depth + 1, [line | taken])
-      true -> upto_end(rest, path, name, depth, [line | taken])
+      match?([_, ^name], Regex.run(@begins, line)) ->
+        raise ArgumentError, "#{path}: region #{name} is inside itself"
+
+      line =~ @ends and depth == 0 ->
+        Enum.reverse(taken)
+
+      line =~ @ends ->
+        upto_end(rest, path, name, depth - 1, [line | taken])
+
+      line =~ @begins ->
+        upto_end(rest, path, name, depth + 1, [line | taken])
+
+      true ->
+        upto_end(rest, path, name, depth, [line | taken])
     end
   end
 
