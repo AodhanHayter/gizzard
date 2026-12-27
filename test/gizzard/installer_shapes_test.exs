@@ -477,6 +477,14 @@ defmodule Gizzard.InstallerShapesTest do
 
   # On the disk, because `Igniter.Test` adds a .gitignore.
   test "an application without a .gitignore, tsconfig.json or package.json gets them", %{new: new} do
+    # `phoenix_vite` needs a .gitignore too.
+    Shapes.in_app(named_gizzard(Map.delete(new, ".gitignore")), fn ->
+      %{issues: [], rewrite: rewrite} = igniter_install(Igniter.new())
+
+      assert Rewrite.Source.get(Rewrite.source!(rewrite, ".gitignore"), :content) ==
+               "/priv/ssr/\n"
+    end)
+
     files = Map.drop(own_vite(new), [".gitignore", "assets/tsconfig.json", @package])
 
     Shapes.in_app(named_gizzard(files), fn ->
@@ -695,6 +703,22 @@ defmodule Gizzard.InstallerShapesTest do
         )
 
       assert_refused(files, "GZ703", "`mix phoenix_vite.install` fails")
+    end
+
+    for {path, module} <- [
+          {"lib/my_app_web/islands.ex", "MyAppWeb.Islands"},
+          {"lib/my_app_web/live/hello_live.ex", "MyAppWeb.HelloLive"}
+        ] do
+      test "with #{path}, which has another module", %{new: new} do
+        issue =
+          assert_refused(
+            put(new, unquote(path), "defmodule MyAppWeb.Mine do\nend\n"),
+            "GZ704",
+            "because #{unquote(path)} exists without the module #{unquote(module)}"
+          )
+
+        assert issue =~ "Give the file another name"
+      end
     end
 
     test "without a router", %{new: new} do

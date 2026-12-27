@@ -31,6 +31,13 @@ defmodule Gizzard.Setup.Project do
   # Phoenix's default, and Gizzard's compiler after it.
   @reloadable "[:phoenix_live_view, :gettext, :elixir, :app, :gizzard]"
 
+  @doc "How to undo what `mix igniter.install` did before it ran the installer, which then refused."
+  @spec undo() :: String.t()
+  def undo do
+    "`mix igniter.install` may have added gizzard and phoenix_vite to mix.exs and mix.lock before. To undo that, " <>
+      "restore the two files from version control."
+  end
+
   @spec setup(term(), map()) :: term()
   def setup(igniter, context) do
     igniter
@@ -260,18 +267,41 @@ defmodule Gizzard.Setup.Project do
     )
   end
 
-  defp create_islands(igniter, islands) do
-    ProjectModule.create_module(igniter, islands, """
-    @moduledoc \"\"\"
-    The islands of this application: SolidJS components in `assets/solid/`. Declare one here, or run
-    `mix gizzard.gen.island`.
-    \"\"\"
-    use Gizzard
+  # Igniter would say no more than that the file exists.
+  defp create(igniter, path, module, create) do
+    if Igniter.exists?(igniter, path),
+      do:
+        Igniter.add_issue(
+          igniter,
+          "gizzard GZ704: `mix gizzard.install` stopped and changed no file, because #{path} exists without the " <>
+            "module #{inspect(module)}, which it would write there. Give the file another name, or write the module " <>
+            "in it, and run the installer again. #{undo()}"
+        ),
+      else: create.(igniter)
+  end
 
-    @doc "A greeting with a button. Renders assets/solid/Hello.tsx."
-    attr :name, :string, required: true
-    solid :hello
-    """)
+  defp create_islands(igniter, islands) do
+    path = ProjectModule.proper_location(igniter, islands)
+    create(igniter, path, islands, &create_islands(&1, islands, path))
+  end
+
+  defp create_islands(igniter, islands, path) do
+    ProjectModule.create_module(
+      igniter,
+      islands,
+      """
+      @moduledoc \"\"\"
+      The islands of this application: SolidJS components in `assets/solid/`. Declare one here, or run
+      `mix gizzard.gen.island`.
+      \"\"\"
+      use Gizzard
+
+      @doc "A greeting with a button. Renders assets/solid/Hello.tsx."
+      attr :name, :string, required: true
+      solid :hello
+      """,
+      path: path
+    )
   end
 
   # Not `on_exists: :skip`, which replaces the content of a file that Igniter has not read yet.
@@ -316,25 +346,28 @@ defmodule Gizzard.Setup.Project do
       )
     else
       path = "lib/#{Macro.underscore(context.web)}/live/hello_live.ex"
-
-      igniter
-      |> keep_at(path)
-      |> Igniter.create_new_file(path, """
-      defmodule #{inspect(page)} do
-        @moduledoc "A page with the example island of `mix gizzard.install`. Delete it when you have your own."
-        use #{inspect(context.web)}, :live_view
-
-        def mount(_params, _session, socket), do: {:ok, assign(socket, name: "Gizzard")}
-
-        def render(assigns) do
-          ~H\"\"\"
-          <.hello name={@name} />
-          \"\"\"
-        end
-      end
-      """)
-      |> route(context)
+      create(igniter, path, page, &create_page(&1, context, page, path))
     end
+  end
+
+  defp create_page(igniter, context, page, path) do
+    igniter
+    |> keep_at(path)
+    |> Igniter.create_new_file(path, """
+    defmodule #{inspect(page)} do
+      @moduledoc "A page with the example island of `mix gizzard.install`. Delete it when you have your own."
+      use #{inspect(context.web)}, :live_view
+
+      def mount(_params, _session, socket), do: {:ok, assign(socket, name: "Gizzard")}
+
+      def render(assigns) do
+        ~H\"\"\"
+        <.hello name={@name} />
+        \"\"\"
+      end
+    end
+    """)
+    |> route(context)
   end
 
   defp route(igniter, %{browser: true} = context) do

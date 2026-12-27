@@ -45,9 +45,6 @@ defmodule Gizzard.Setup.Installer do
               c186bf9ba9768708b78e4ddd4be2f4c7fdeab4b16a5c72b8d307287229f5cd7d
               69f4eb365f729bb4e2abd8bf7e349070befa7b6e205c68e284af1fd6bee47d50
               5683ab34a4fa482d9bc1227a539c445fd5dc934530a05b68f03d00cd97cae2a0)
-  # It adds those that the application does not have, before it runs this.
-  @undo "`mix igniter.install` may have added gizzard and phoenix_vite to mix.exs and mix.lock before. To undo that, " <>
-          "restore the two files from version control."
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
@@ -122,7 +119,7 @@ defmodule Gizzard.Setup.Installer do
     Igniter.add_issue(
       igniter,
       "gizzard GZ704: `mix gizzard.install` found #{what}, so it stopped and changed no file. Expected " <>
-        "#{expected}. #{@undo}"
+        "#{expected}. #{Project.undo()}"
     )
   end
 
@@ -163,7 +160,7 @@ defmodule Gizzard.Setup.Installer do
           "gizzard GZ705: `mix gizzard.install` stopped and changed no file, because it cannot write to:\n\n" <>
             Enum.map_join(paths, "\n", &"    #{&1}") <>
             "\n\nIt has to change these files, or files in these directories. Make them writable, remove a link that " <>
-            "leads nowhere, and run the installer again. #{@undo}"
+            "leads nowhere, and run the installer again. #{Project.undo()}"
         )
     end
   end
@@ -211,7 +208,7 @@ defmodule Gizzard.Setup.Installer do
         Enum.map_join(files, "\n", &"    #{&1}") <>
         "\n\nMove each to the same path under assets/public/, from where Vite copies it to priv/static/. Move those " <>
         "of priv/ssr/ to another directory. Delete what you do not need, and where a file is in both places, one of " <>
-        "the two. Then run the installer again. #{@undo}"
+        "the two. Then run the installer again. #{Project.undo()}"
     )
   end
 
@@ -220,9 +217,10 @@ defmodule Gizzard.Setup.Installer do
                      "run it again."
 
   defp add_vite(igniter) do
+    # `phoenix_vite` refuses an application without a .gitignore.
     composed =
       Igniter.compose_task(
-        igniter,
+        include_or_create(igniter, ".gitignore", ""),
         "phoenix_vite.install",
         [],
         &Igniter.add_issue(&1, @no_phoenix_vite)
@@ -283,7 +281,7 @@ defmodule Gizzard.Setup.Installer do
         "setup that `mix phx.new` writes, which it replaces by Vite. This is neither, and something of yours " <>
         "would be lost. Move the build to Vite in assets/, for which `mix phoenix_vite.install` can be a start, " <>
         "check it, and run the installer again. Or add Gizzard by hand: the getting started guide has every " <>
-        "step. #{@undo}"
+        "step. #{Project.undo()}"
     )
   end
 
