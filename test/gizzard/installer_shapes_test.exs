@@ -570,16 +570,19 @@ defmodule Gizzard.InstallerShapesTest do
     end
 
     test "a file that cannot be written ends `mix gizzard.install` with status 1", %{new: new} do
+      run = fn ->
+        Shapes.in_app(named_gizzard(new), fn ->
+          # Permissions would not stop root, and then the installer would run npm.
+          File.mkdir_p!("assets/solid")
+          File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
+          assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+        end)
+      end
+
+      # Igniter 0.6 prints it on standard output, and 0.9 on standard error.
       printed =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          ExUnit.CaptureIO.capture_io(fn ->
-            Shapes.in_app(named_gizzard(new), fn ->
-              # Permissions would not stop root, and then the installer would run npm.
-              File.mkdir_p!("assets/solid")
-              File.ln_s!("missing/Hello.tsx", "assets/solid/Hello.tsx")
-              assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
-            end)
-          end)
+        ExUnit.CaptureIO.capture_io(fn ->
+          IO.write(ExUnit.CaptureIO.capture_io(:stderr, run))
         end)
 
       assert printed =~ "could not write to file \"assets/solid/Hello.tsx\""
