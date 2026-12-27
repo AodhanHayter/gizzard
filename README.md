@@ -10,7 +10,9 @@ form stays a LiveView form, a stream stays a LiveView stream, and pages can be r
 
 ## Install
 
-It needs Elixir 1.20, LiveView 1.2 and Node 24. In a Phoenix application:
+It needs Elixir 1.20, LiveView 1.2.18, Phoenix 1.7.21 and Node 24, or later versions of them.
+[Getting started](guides/getting-started.md#versions) has the versions of Ecto, Ash and the rest. In a Phoenix
+application:
 
 <!-- code: examples/demo/commands.sh#install -->
 ```sh
@@ -105,10 +107,19 @@ and 4749 must be free, and for the example 4760 and 5176. Run these inside `deve
 | `npm run lint`, `npm run fmt` | Lint with type-checking, and format |
 
 `GIZZARD_LIVE_VIEW=main devenv shell -- mix test.all` runs everything against LiveView's `main` branch, with
-dependencies and builds of its own under `tmp/live_view_main/`. A failed property test of
-`test/browser/probe.spec.ts` prints its seed: set `GIZZARD_SEED` to it to run the same sequence again.
+dependencies and builds of its own under `tmp/live_view_main/`.
 
-`RELEASING.md` has the steps of a release. Nothing has been published.
+`GIZZARD_DEPS=oldest devenv shell -- mix test.all` runs everything with the oldest version that each requirement
+allows, and so does `GIZZARD_DEPS=oldest devenv shell -- mix test.install` for the installer. The versions are in one
+table in `mix.exs`, and the dependencies and builds under `tmp/oldest/`. Only `node_modules/` is shared: it has the
+oldest Solid and Vite until the run ends, so run `npm ci` after a run that failed. Run `mix test.all` once without the
+variable first, because lint reads the types of `deps/`.
+
+A failed property test of `test/browser/probe.spec.ts` prints its seed: set `GIZZARD_SEED` to it to run the same
+sequence again.
+
+The source is at [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard). `RELEASING.md` has the
+steps of a release. Nothing has been published.
 
 The design is in `docs/design/core.md`, and the notes of each phase beside it say what differs from it and what no
 test covers.

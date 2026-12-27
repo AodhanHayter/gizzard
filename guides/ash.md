@@ -5,6 +5,9 @@ An Ash resource may be used bare as a type, and sends its public attributes, or 
 that a field policy hides arrives as `null`. Encoding never loads data: a field that was not loaded raises, and
 says what to load.
 
+Gizzard needs Ash 3.33.10 and AshPhoenix 2.3.27, or later. Ash before 3.24 gives a forbidden field of an embedded
+resource its real value, and an older AshPhoenix mixes up the rows of a list that are moved or removed.
+
 ## Forms with AshPhoenix
 
 The [signup island](forms-and-uploads.md) takes an `AshPhoenix.Form` as it takes a changeset:

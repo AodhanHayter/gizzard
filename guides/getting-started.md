@@ -3,9 +3,36 @@
 Gizzard puts [SolidJS](https://www.solidjs.com) 2 components, called islands, inside Phoenix LiveView pages. The
 server owns the data, LiveView sends the changes, and Solid updates only the parts of the DOM that changed.
 
-You need Elixir 1.20, Phoenix LiveView 1.2 and Node 24. The Elixir and TypeScript code on these pages is taken from
-the example application in `examples/demo` of Gizzard's repository, and is compiled and tested there. The shell
-commands and the Dockerfile come from it too, and the test suite does not run them.
+You need Elixir 1.20, Phoenix LiveView 1.2.18 and Node 24, or later: see [Versions](#versions). The Elixir and
+TypeScript code on these pages is taken from the example application in `examples/demo` of Gizzard's repository, and
+is compiled and tested there. The shell commands and the Dockerfile come from it too, and the test suite does not run
+them.
+
+## Versions
+
+Gizzard's tests run with the newest of each of these and with the oldest:
+
+| | From | Below | Needed |
+|---|---|---|---|
+| Elixir | 1.20 | 2.0 | Always |
+| Phoenix | 1.7.21 | 2.0 | Always |
+| Phoenix LiveView | 1.2.18 | 2.0 | Always |
+| `phoenix_html` | 3.3 | 5.0 | Always. AshPhoenix and the files of `mix phx.new` need 4 |
+| `solid-js`, `@solidjs/web` | 2.0.0 | 3.0 | Always |
+| `@solidjs/vite-plugin` | 3.0.0 | 4.0 | Always |
+| Vite | 8.0 | 9.0 | Always |
+| Node | 24 | | To build, and to render on the server |
+| `lazy_html` | 0.1.13 | 0.2 | To render on the server, and for `Gizzard.Test` |
+| Ecto | 3.12 | 4.0 | If you use it |
+| Ash | 3.33.10 | 4.0 | If you use it. It asks for Ecto 3.14 itself |
+| AshPhoenix | 2.3.27 | 3.0 | If you use it |
+| Igniter | 0.6.18 | 1.0 | For the installer |
+
+If your `mix.lock` has an older version, Mix says that the lock is incompatible with `gizzard`. Update that package
+first, such as with `mix deps.update phoenix_live_view`, and install then.
+
+These are the oldest versions that Gizzard works with. Some of them have security
+advisories that concern an application with or without Gizzard: `mix hex.audit` lists those of yours.
 
 ## Install
 

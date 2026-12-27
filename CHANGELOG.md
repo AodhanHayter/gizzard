@@ -17,3 +17,6 @@ The first release.
   `mix gizzard.types` and `mix gizzard.list`.
 - `Gizzard.Test` for tests without a browser, and usage rules for coding agents.
 - Every error and warning has a stable `GZ` code.
+- Works with Phoenix from 1.7.21, LiveView from 1.2.18, Ecto from 3.12, Ash from 3.33.10 with AshPhoenix from 2.3.27,
+  Igniter from 0.6.18, `lazy_html` from 0.1.13, Solid from 2.0.0 and Vite from 8.0. The tests run with the oldest and
+  with the newest of each.

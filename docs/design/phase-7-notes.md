@@ -115,15 +115,12 @@ Elixir tests and the same browser and example counts, and `mix test.install` wit
 ## Before a first public release
 
 - **Name:** `gizzard` was not on Hex on 2026-12-25, and is not reserved.
-- **Links:** the package has no repository URL, because there is no remote. Add `links:` and `source_url` in
-  `mix.exs`.
-- **Versions to support:** Elixir 1.20, LiveView 1.2, Phoenix 1.8 (the installer was run with `phx_new` 1.8.19 only),
-  Solid 2.0.6, Node 24. Decide whether to support older ones, and what to do when LiveView 1.3 is released.
+- **Links:** the source is at <https://github.com/AodhanHayter/gizzard>. The package and the documentation link to the
+  tag `v<version>`, so push the tag before the package is published.
+- **Versions to support:** [the oldest versions that work](#the-oldest-versions-that-work) are decided. The installer
+  was run on what `phx_new` 1.8.19 writes only. Elixir 1.20 and Node 24 were not lowered. Decide what to do when
+  LiveView 1.3 is released.
 - **Unverified:** real Safari, mobile browsers, x86_64, Windows.
-- **Requirements that force upgrades:** `igniter ~> 0.9`, `ash ~> 3.42` and `ecto ~> 3.15` are stricter than the code
-  needs. Decide on them with [the oldest versions that work](#the-oldest-versions-that-work).
-- **Absolute paths** of the author's machine are left in `core.md`, in `arena/task.md` and in four files under
-  `docs/research/experiments/`. None is in the package.
 - **Upstream, to report:** Igniter 0.9.0's `get_deps!` raises before its own repair of an `only:` conflict;
   `phoenix_vite` 0.6.1's `runtime.exs` line makes `mix assets.deploy` fail on a clean checkout, and its layout makes
   tests fail until the assets are built. Nothing was reported.
@@ -256,14 +253,58 @@ files from `priv/static/` (`phoenix_vite` moves them to `assets/public/`, which 
 
 ### The oldest versions that work
 
-From a scratch copy, compiled and tested on Elixir 1.20.5 and OTP 28, before these fixes. No requirement was changed.
+The requirements were loosened on 2026-12-26, on branch `loosen-deps`. `GIZZARD_DEPS=oldest` runs the suites with the
+oldest version of everything that `mix.exs` has a requirement for, from the table `@oldest` there, and with the oldest
+that `peerDependencies` allows. `package_test.exs` fails when the table and a requirement disagree. The generated
+applications and a copy of the example application get these versions in their `mix.lock`, which Hex does not change,
+so there Gizzard's real requirements are tested.
 
-| Package | Asked for | Oldest that works | What sets it |
+Each floor is the oldest version that passes everything, or a newer one for the reason given. "Fails below" names
+what a run of the version below it showed.
+
+| Dependency | Before | Now | Evidence for the floor |
 |---|---|---|---|
-| `igniter` | `~> 0.9` | 0.6.16 | LiveView 1.2 asks for it. The functions that Gizzard calls are in 0.6.0 |
-| `ash` | `~> 3.42` | 3.30.1 | Before 3.27.0 a forbidden field of an embedded resource **reaches the browser**, and to 3.29.1 reading a list of them raises. From 3.33.10 nested form errors work with the newest `ash_phoenix` |
-| `ecto` | `~> 3.15` | 3.12.0 | The shape of a parameterized type. The newer Ash versions ask for 3.14 or 3.15 themselves |
-| `lazy_html` | `~> 0.1` | 0.1.1 | 0.1.0 drops the children of `<template>`. The versions before 0.1.13 have a known escaping hole |
-| `ash_phoenix`, tests | `~> 2.3` | 2.3.22 | An empty entry of a list in a form |
-| `phoenix_ecto`, tests | `~> 4.7` | 4.4.3 | `phoenix_html` 4 |
-| `usage_rules`, development | `~> 1.3` | 1.3.0 | `mix usage_rules.validate`. Read, not run |
+| `phoenix` | `~> 1.8` | `~> 1.7 and >= 1.7.21` | Fails below: with 1.7.20, 20 browser tests, all about a rejoin. Its client drops a connect that follows a disconnect at once, which 1.7.21 fixed. 1.8.0 passes in Chromium too |
+| `phoenix_live_view` | `~> 1.2` | `~> 1.2 and >= 1.2.18` | **Raised.** Fails below 1.2.12: a slot in a locked form stops the page (4 tests). With 1.2.5, `Link` and `<.link>` also disagree on a URL. 1.2.12 and 1.2.17 pass in Chromium. 1.2.14 to 1.2.17 fix a way around `on_mount`, script injection and an upload that uses up the memory. 1.2.18 is one day newer than 1.2.17, and the one that every LiveView behaviour in these notes was checked on |
+| `phoenix_html` | Not declared | `~> 3.3 or ~> 4.0` | LiveView's own range, so nobody is refused. 3.3.0 passes. 4.0.0 has no `action` in its form, for which LiveView's own `to_form(form, action: ...)` raises |
+| `plug` | Not declared | `~> 1.15` | LiveView's own range |
+| `lazy_html` | `~> 0.1` | `~> 0.1.13` | CVE-2026-92106, see below |
+| `telemetry` | `~> 1.0` | The same | 1.0.0 passes |
+| `decimal` | `~> 2.0 or ~> 3.0` | The same | 2.0.0 passes. See below for CVE-2026-32686 |
+| `igniter` | `~> 0.9` | `~> 0.6 and >= 0.6.18` | Fails below: `mix igniter.install` never ends with 0.6.16. `igniter_new` 0.5.35 calls `Igniter.CopiedTasks`, which 0.6.18 added, and starts anew when it is not there. The tests in memory pass with 0.6.16 |
+| `ecto` | `~> 3.15` | `~> 3.12` | Fails below: with 3.11.2 the type of a parameterized column, such as an `Ecto.Enum`, is not found (2 tests). Ash asks for 3.14 itself |
+| `ash` | `~> 3.42` | `~> 3.33 and >= 3.33.10` | Fails below: 3.33.9 loses the row of an error in a list of a form. See below for the field policies |
+| `ash_phoenix` | `~> 2.3`, tests only | `~> 2.3 and >= 2.3.27`, optional | Fails below: with 2.3.26, rows of a list that are moved or removed get mixed up, without an error (4 browser tests). So an application must not have it unnoticed, and it is a requirement of the package now |
+| `phoenix_ecto`, tests | `~> 4.7` | `~> 4.4 and >= 4.4.3` | 4.4.3 passes. Older ones were not run |
+| `solid-js`, `@solidjs/web` | `^2.0.6` | `^2.0.0` | 2.0.0 passes, also with `@solidjs/signals` and `@solidjs/compiler` 2.0.0 |
+| `@solidjs/vite-plugin` | `^3.0.1` | `^3.0.0` | 3.0.0 passes |
+| `vite` | `^8.0.0` | The same | 8.0.0 passes. `@solidjs/vite-plugin` 3 takes no older one |
+
+`bandit` from 1.0.0, `simple_sat` from 0.1.1, `phoenix_vite` from 0.6.0, `ex_doc` from 0.40.0 and `usage_rules` from
+1.3.0 pass too. `credo` and `phx_new` ask for the version in use: no application gets them from Gizzard.
+
+**What a floor promises.** Many versions in these ranges have security advisories. A floor is raised for one where
+Gizzard would break its own promise, that only what a declaration names leaves the server, or where the operator set
+it. The rest concern an application with or without Gizzard, and `mix deps.get` and `mix hex.audit` print them. Only
+the newest Ash, 3.43.0, has none.
+
+**Ash and field policies.** The browser gets a forbidden field of an embedded resource, in plain, with Ash 3.21.0,
+3.21.3, 3.22.2 and 3.23.1. With 3.24.7 and newer the tests find no such value. 3.27.0 applies field policies to every
+composite type, and is the limit that no later change may go below. Up to 3.29.3 a read of a list of embedded
+resources by an actor who may not see all of it raises. 3.30.0 fixes that. `Ash.Query.Aggregate.aggregate_type/2` is
+in every version from 3.21.0 with the same arguments and result, and `Ash.Info.Manifest`, which is in 3.27.0 and not
+in 3.24.0, is not used by Gizzard. Three later fixes are near this: records that `Ash.update_many` returns can hold a
+field that a policy hides (CVE-2026-155842, fixed in 3.43.0), as can those of other bulk actions for private
+attributes (CVE-2026-140865) and of a `:struct` type (CVE-2026-154312). The last two concern private attributes, which
+Gizzard never sends. An application that puts what `Ash.update_many` returns in a prop needs 3.43.0.
+
+**`lazy_html` and CVE-2026-92106.** The hole is real: before 0.1.13, `LazyHTML.to_html/2` writes the text of a
+`<style>` or `<script>` in SVG or MathML without escaping it, so that HTML which was parsed, filtered and written
+again can run a script. The SSR plug is not exposed: it reads tags and attributes with `to_tree/1`, and splices the
+islands into the bytes of the original response. `Gizzard.Test` calls `to_html/1` on a slot, for a test to compare,
+and no browser sees that. The floor protects the rest of the application, which has the same package.
+
+**`decimal` and CVE-2026-32686.** Before 3.0.0 a number such as `1e1000000000` is parsed, and writing it out uses up
+the memory. Gizzard writes a decimal with `Decimal.to_string(value, :normal)`, as HEEx does, so a form field of that
+type is exposed as it is without an island: with 2.0.0 both wrote 10 MB for the 10 characters `1e10000000`. A floor of
+3.0 would refuse every application with Ecto before 3.13.6, so it was not raised.

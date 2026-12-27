@@ -17,6 +17,7 @@ MIX_ENV=prod mix release
 and `phoenix_vite` makes it read the manifest that the command builds. The second line above avoids it.
 
 The machine that runs the release needs Node 24 or later on `PATH` if it renders on the server.
+[Getting started](getting-started.md#versions) has the other versions.
 
 <!-- code: examples/demo/commands.sh#run_release -->
 ```sh

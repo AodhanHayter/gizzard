@@ -1,5 +1,7 @@
 # Ash resources in islands
 
+- Gizzard needs `ash` 3.33.10 and `ash_phoenix` 2.3.27 or later. Do not override them with older ones: a forbidden field
+  could reach the browser, and rows of a list could be mixed up.
 - A resource used bare sends its public attributes. Prefer `{Resource, [:field, rel: [:field]]}`, so that a newly
   public attribute is not sent by accident.
 - Load what the type names before you assign it: encoding never loads, and raises with the `load:` to add.
