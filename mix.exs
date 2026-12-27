@@ -100,7 +100,7 @@ defmodule Gizzard.MixProject do
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       # Validates the usage rules that applications' agents read.
-      {:usage_rules, "~> 1.3", only: :dev, runtime: false}
+      {:usage_rules, "~> 1.3 and >= 1.3.1", only: :dev, runtime: false}
     ]
   end
 
@@ -125,7 +125,7 @@ defmodule Gizzard.MixProject do
     phoenix_vite: "0.6.0",
     credo: "1.7.19",
     ex_doc: "0.40.0",
-    usage_rules: "1.3.0"
+    usage_rules: "1.3.1"
   ]
 
   def oldest, do: @oldest

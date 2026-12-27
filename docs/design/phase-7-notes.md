@@ -281,7 +281,7 @@ what a run of the version below it showed.
 | `vite` | `^8.0.0` | The same | 8.0.0 passes. `@solidjs/vite-plugin` 3 takes no older one |
 
 `bandit` from 1.0.0, `simple_sat` from 0.1.1, `phoenix_vite` from 0.6.0, `ex_doc` from 0.40.0 and `usage_rules` from
-1.3.0 pass too. `credo` and `phx_new` ask for the version in use: no application gets them from Gizzard.
+1.3.1 pass too. `usage_rules` 1.3.0 does not find `ex_doc`, so its validation fails. `credo` and `phx_new` ask for the version in use: no application gets them from Gizzard.
 
 **What a floor promises.** Many versions in these ranges have security advisories. A floor is raised for one where
 Gizzard would break its own promise, that only what a declaration names leaves the server, or where the operator set
