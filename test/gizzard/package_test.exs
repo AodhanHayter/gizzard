@@ -4,7 +4,7 @@ defmodule Gizzard.PackageTest do
 
   alias Gizzard.MixProject
 
-  test "the Elixir and npm packages have one version and one licence" do
+  test "the Elixir and npm packages have one version, one licence and one repository" do
     npm = JSON.decode!(File.read!("package.json"))
     config = Mix.Project.config()
 
@@ -14,6 +14,8 @@ defmodule Gizzard.PackageTest do
     assert File.read!("LICENSE") =~ "MIT License\n\nCopyright (c) 2026 Aodhan Hayter\n"
     assert "LICENSE" in config[:package][:files]
     assert npm["private"]
+    assert npm["repository"]["url"] == "git+#{config[:source_url]}.git"
+    assert config[:package][:links]["GitHub"] == config[:source_url]
   end
 
   # `GIZZARD_DEPS=oldest` would otherwise prove versions that are not the oldest an application can have.

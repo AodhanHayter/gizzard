@@ -2,6 +2,7 @@ defmodule Gizzard.MixProject do
   use Mix.Project
 
   @version "0.1.0"
+  @source_url "https://github.com/AodhanHayter/gizzard"
 
   # `GIZZARD_LIVE_VIEW=main` runs everything against the `main` branch of LiveView, and `GIZZARD_DEPS=oldest` against
   # the versions in `@oldest`. Each has dependencies, a build and a lock file of its own, all under `tmp/`.
@@ -26,6 +27,7 @@ defmodule Gizzard.MixProject do
         deps: deps(),
         docs: docs(),
         description: "SolidJS 2 islands in Phoenix LiveView",
+        source_url: @source_url,
         package: package()
       ]
   end
@@ -163,7 +165,10 @@ defmodule Gizzard.MixProject do
   defp package do
     [
       licenses: ["MIT"],
-      links: %{},
+      links: %{
+        "GitHub" => @source_url,
+        "Changelog" => "#{@source_url}/blob/v#{@version}/CHANGELOG.md"
+      },
       files: ~w(lib priv/static mix.exs package.json .formatter.exs README.md CHANGELOG.md LICENSE
                 usage-rules.md usage-rules)
     ]
@@ -175,6 +180,7 @@ defmodule Gizzard.MixProject do
   defp docs do
     [
       main: "readme",
+      source_ref: "v#{@version}",
       extras:
         ["README.md"] ++
           Enum.map(@guides, &"guides/#{&1}.md") ++ ["docs/codes.md", "CHANGELOG.md", "LICENSE"],

@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "SolidJS 2 islands in Phoenix LiveView",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AodhanHayter/gizzard.git"
+  },
   "private": true,
   "type": "module",
   "exports": {
