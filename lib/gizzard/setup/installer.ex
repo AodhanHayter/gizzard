@@ -48,6 +48,22 @@ defmodule Gizzard.Setup.Installer do
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
+    # An application of an umbrella has the lock file and the configuration of the umbrella.
+    if Mix.Project.umbrella?() or read(igniter, "mix.exs") =~ ~r/^\s*lockfile:\s*"\.\.\//m,
+      do: umbrella(igniter),
+      else: application(igniter, options)
+  end
+
+  defp umbrella(igniter) do
+    Igniter.add_issue(
+      igniter,
+      "gizzard GZ704: `mix gizzard.install` stopped and changed no file, because this is an umbrella or an " <>
+        "application of an umbrella. The installer does not support umbrellas yet, and the guides have no steps for " <>
+        "one. #{Project.undo(" in the umbrella's root")}"
+    )
+  end
+
+  defp application(igniter, options) do
     {igniter, router} = Phoenix.select_router(igniter)
     web = Phoenix.web_module(igniter)
     {web?, igniter} = ProjectModule.module_exists(igniter, web)

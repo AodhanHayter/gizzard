@@ -32,6 +32,13 @@ defmodule Mix.Tasks.Gizzard.Doctor do
     {options, []} = OptionParser.parse!(args, strict: [format: :string])
     format = format(options[:format] || "text")
 
+    if Mix.Project.umbrella?(),
+      do:
+        Mix.raise(
+          "gizzard GZ828: `mix gizzard.doctor` checks one application, and this is the root of an umbrella. Run it " <>
+            "in the directory of the web application. `mix gizzard.install` does not support umbrellas yet."
+        )
+
     checks = quietly(&checks/0)
     Mix.shell().info(format.(checks))
 

@@ -32,10 +32,10 @@ defmodule Gizzard.Setup.Project do
   @reloadable "[:phoenix_live_view, :gettext, :elixir, :app, :gizzard]"
 
   @doc "How to undo what `mix igniter.install` did before it ran the installer, which then refused."
-  @spec undo() :: String.t()
-  def undo do
+  @spec undo(String.t()) :: String.t()
+  def undo(where \\ "") do
     "`mix igniter.install` may have added gizzard and phoenix_vite to mix.exs and mix.lock before. To undo that, " <>
-      "remove the two from `deps` in mix.exs and run `mix deps.unlock --unused`. Or restore both files from version " <>
+      "remove the two from `deps` in mix.exs and run `mix deps.unlock --unused`#{where}. Or restore both files from version " <>
       "control, if you had committed them."
   end
 

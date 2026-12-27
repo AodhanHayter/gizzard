@@ -56,7 +56,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ701` | Vite configuration | `gizzard()` got no Solid plugin. Pass the default export of `@solidjs/vite-plugin`: `gizzard(solid)` |
 | `GZ702` | `mix gizzard.install`, warning | Gizzard added nothing to a file, or did not install the npm packages. The message gives the lines to add and where, or what to run |
 | `GZ703` | `mix gizzard.install` | The installer stopped and changed no file: Igniter or `phoenix_vite` is missing, the application builds its assets its own way, and not with Vite in `assets/`, or a build with Vite could delete files of yours in `priv/static/` or `priv/ssr/`. The message says what it found. See [below](#when-the-installer-stops) |
-| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and changes no file: see [below](#when-the-installer-stops). Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
+| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file, in an umbrella, or where a file of yours has the place of one that it writes, the installer stops and changes no file: see [below](#when-the-installer-stops). Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
 | `GZ705` | `mix gizzard.install` | The installer stopped and changed no file: a file or a directory that it has to change is read-only, or a link leads nowhere. The message names each. See [below](#when-the-installer-stops) |
 | `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
 | `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2.18 |
@@ -83,6 +83,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ825` | `mix gizzard.doctor` | `config/runtime.exs` raised, so what it sets was not checked. `skip` where it may only lack an environment variable of another machine |
 | `GZ826` | `mix gizzard.doctor` | The next build with Vite empties `priv/static/` and deletes files there that are not in `assets/public/` |
 | `GZ827` | `mix gizzard.doctor` | The endpoint starts esbuild or Tailwind and not Vite, whose files the root layout loads |
+| `GZ828` | `mix gizzard.doctor` | It ran in the root of an umbrella, and it checks one application |
 | `GZ901` | `mix gizzard.gen.island` | A name or a `name:type` argument is not one that it takes |
 | `GZ902` | `mix gizzard.gen.island` | The name is taken, by an island, a function or a component file. Nothing was written |
 | `GZ903` | `mix gizzard.gen.island` | There is no islands module to write to, or more than one: name it with `--module` |

@@ -721,6 +721,26 @@ defmodule Gizzard.InstallerShapesTest do
       end
     end
 
+    # Its configuration is in the umbrella's own config/. At the root, `test/gizzard/` has no project to run in.
+    test "in an umbrella", %{new: new} do
+      files =
+        new
+        |> Shapes.replace(
+          "mix.exs",
+          ~s|version: "0.1.0",|,
+          ~s|version: "0.1.0",\n      config_path: "../../config/config.exs",\n      lockfile: "../../mix.lock",|
+        )
+        |> Map.reject(fn {path, _} -> String.starts_with?(path, "config/") end)
+
+      issue = assert_refused(files, "GZ704", "an application of an umbrella")
+      assert issue =~ "does not support umbrellas yet"
+      assert issue =~ "in the umbrella's root"
+      # It fails there too.
+      refute issue =~ "phoenix_vite.install"
+      # Else Igniter refuses at the root before this does, and exits with 0.
+      assert Install.supports_umbrella?()
+    end
+
     test "without a router", %{new: new} do
       assert_refused(Map.delete(new, @router), "GZ704", "found no Phoenix router")
     end
