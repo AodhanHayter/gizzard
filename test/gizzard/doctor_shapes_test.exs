@@ -411,23 +411,56 @@ defmodule Gizzard.DoctorShapesTest do
     end
   end
 
-  test "GZ827 fails an endpoint that starts esbuild beside a layout that asks for Vite" do
-    layout =
-      "<PhoenixVite.Components.assets dev_server={PhoenixVite.Components.has_vite_watcher?(E)} />"
+  describe "GZ827, an endpoint that starts esbuild beside a layout that asks for Vite" do
+    defp watchers(names, asks) do
+      layout = "<PhoenixVite.Components.assets dev_server={PhoenixVite.Components.#{asks}} />"
 
-    old = [{MyAppWeb.Endpoint, watchers: [esbuild: {Esbuild, :install_and_run, []}]}]
-
-    watchers = fn endpoints, layout ->
       Shapes.in_app(%{"lib/my_app_web/root.html.heex" => layout}, fn ->
-        Project.watchers(endpoints)
+        [{MyAppWeb.Endpoint, watchers: Enum.map(names, &{&1, {Esbuild, :run, []}})}]
+        |> Project.watchers()
+        |> Enum.map(& &1.status)
       end)
     end
 
-    assert [%{code: "GZ827", status: :fail, file: "config/dev.exs"}] = watchers.(old, layout)
-    assert watchers.(old, "<script src={~p\"/assets/js/app.js\"}></script>") == []
-    assert watchers.([{MyAppWeb.Endpoint, watchers: [vite: {}, tailwind: {}]}], layout) == []
-    # Built files, without a server of Vite.
-    assert watchers.([{MyAppWeb.Endpoint, watchers: []}], layout) == []
+    test "fails if the layout asks for a watcher of this endpoint" do
+      assert watchers([:esbuild], "has_vite_watcher?(MyAppWeb.Endpoint)") == [:fail]
+      assert watchers([:tailwind, :esbuild], "has_vite_watcher?( MyAppWeb.Endpoint )") == [:fail]
+      assert watchers([:vite, :tailwind], "has_vite_watcher?(MyAppWeb.Endpoint)") == []
+      # Built files, without a server of Vite.
+      assert watchers([], "has_vite_watcher?(MyAppWeb.Endpoint)") == []
+      assert watchers([:esbuild], "other()") == []
+    end
+
+    test "does not where the layout asks for another endpoint's, or that is not known" do
+      assert watchers([:esbuild], "has_vite_watcher?(AdminWeb.Endpoint)") == []
+      assert watchers([:esbuild], "has_vite_watcher?(Endpoint)") == [:skip]
+      assert watchers([:esbuild], "has_vite_watcher?(@endpoint)") == [:skip]
+      # It may be Vite, under a name of its own.
+      assert watchers([:tailwind, :node], "has_vite_watcher?(MyAppWeb.Endpoint)") == [:skip]
+    end
+
+    test "is among the checks of the project" do
+      before = Application.get_env(:gizzard, Gizzard.TestApp.Endpoint)
+
+      on_exit(fn ->
+        if before,
+          do: Application.put_env(:gizzard, Gizzard.TestApp.Endpoint, before),
+          else: Application.delete_env(:gizzard, Gizzard.TestApp.Endpoint)
+      end)
+
+      Application.put_env(:gizzard, Gizzard.TestApp.Endpoint,
+        code_reloader: true,
+        watchers: [esbuild: {Esbuild, :run, []}]
+      )
+
+      files = %{
+        "mix.exs" => "",
+        "lib/root.html.heex" => "{has_vite_watcher?(Gizzard.TestApp.Endpoint)}"
+      }
+
+      checks = Shapes.in_app(files, fn -> Project.checks(:gizzard) end)
+      assert status(checks, "GZ827") == :fail
+    end
   end
 
   @own_names "export default { build: { rollupOptions: { output: { entryFileNames: \"assets/js/app.js\" } } } };"

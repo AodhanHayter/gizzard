@@ -168,12 +168,28 @@ defmodule Gizzard.Setup.Build do
     end)
   end
 
-  @doc "Whether the endpoint still has a watcher of esbuild or Tailwind, and none for the Vite that the layout asks for."
-  @spec old_watchers?([atom()], String.t() | nil) :: boolean()
-  def old_watchers?(names, layout) do
-    :vite not in names and Enum.any?(names, &(&1 in [:esbuild, :tailwind])) and
-      to_string(layout) =~ "has_vite_watcher?"
+  @doc """
+  Whether the endpoint has watchers of esbuild or Tailwind, and none for the Vite that the layout asks for:
+  `:certain`, or `:unclear` where another of its watchers may be Vite, or the layout does not name the endpoint in full.
+  """
+  @spec old_watchers([atom()], String.t() | nil, module()) :: :certain | :unclear | nil
+  def old_watchers(names, layout, endpoint) do
+    endpoint = inspect(endpoint)
+    calls = Regex.scan(~r/has_vite_watcher\?\(\s*([\w.@]+)/, to_string(layout))
+    asked = Enum.map(calls, &List.last/1)
+    others = names -- [:esbuild, :tailwind]
+
+    cond do
+      :vite in names or others == names -> nil
+      endpoint in asked and others == [] -> :certain
+      endpoint in asked or Enum.any?(asked, &short?(&1, endpoint)) -> :unclear
+      true -> nil
+    end
   end
+
+  # An alias of the endpoint, or an assign.
+  defp short?("@" <> _, _endpoint), do: true
+  defp short?(name, endpoint), do: String.ends_with?(endpoint, "." <> name)
 
   @doc "The names of the watchers in the text of `config/dev.exs`."
   @spec watcher_names(String.t() | nil) :: [atom()]

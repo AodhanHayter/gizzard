@@ -521,11 +521,12 @@ defmodule Gizzard.Setup.Installer do
   defp unfinished(igniter, context) do
     layout = read(igniter, Build.layout(context.web))
     names = Build.watcher_names(read(igniter, "config/dev.exs"))
+    old = Build.old_watchers(names, layout, context.endpoint)
 
     igniter
     |> doomed(read(igniter, config(igniter)))
     |> then(fn igniter ->
-      if Build.old_watchers?(names, layout),
+      if old == :certain,
         do:
           Igniter.add_warning(
             igniter,

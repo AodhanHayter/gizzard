@@ -76,14 +76,25 @@ defmodule Gizzard.Doctor.Project do
     layouts = "lib/**/root.html.heex" |> Path.wildcard() |> Enum.map_join(&File.read!/1)
 
     for {endpoint, config} <- endpoints,
-        Build.old_watchers?(Keyword.keys(config[:watchers] || []), layouts) do
-      Check.fail(
-        "GZ827",
-        "#{inspect(endpoint)} starts esbuild or Tailwind and not Vite, whose files the root layout loads",
+        old = Build.old_watchers(Keyword.keys(config[:watchers] || []), layouts, endpoint) do
+      fix =
         "Write watchers: [vite: {PhoenixVite.Npm, :run, [:vite, ~w(dev)]}] for it in config/dev.exs. " <>
-          Static.halfway(),
-        file: "config/dev.exs"
-      )
+          Static.halfway()
+
+      if old == :certain,
+        do:
+          Check.fail(
+            "GZ827",
+            "#{inspect(endpoint)} starts esbuild or Tailwind and not Vite, whose files the root layout loads",
+            fix,
+            file: "config/dev.exs"
+          ),
+        else:
+          Check.skip(
+            "GZ827",
+            "#{inspect(endpoint)} starts esbuild or Tailwind, and whether its root layout needs Vite is not known",
+            "If its pages load what Vite builds: #{fix}"
+          )
     end
   end
 
