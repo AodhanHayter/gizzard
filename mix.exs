@@ -243,10 +243,15 @@ defmodule Gizzard.MixProject do
       "hex.publish": package ++ ["hex.publish"],
       # The npm packages and the bundles come first: the Elixir tests type-check generated files with `tsc`, and
       # render islands with the test application's server bundle.
+      # The lint of `npm run test:browser` reads the types that the example application imports.
       "test.all":
         ["deps.get"] ++
           npm() ++
           ["cmd npm run build", "cmd npm run build:test-app", "test"] ++
+          [
+            "cmd --cd examples/demo env GIZZARD_LIVE_VIEW= GIZZARD_DEPS= MIX_ENV=dev mix deps.get",
+            "cmd --cd examples/demo/assets npm ci"
+          ] ++
           browser ++
           [
             "test.example",
