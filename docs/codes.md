@@ -95,3 +95,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 `mix igniter.install` may have added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` before. To undo that,
 remove the two from `deps` in `mix.exs` and run `mix deps.unlock --unused`. Or restore both files from version control,
 if you had committed them.
+
+If another package stops `mix igniter.install`, or one that runs Gizzard's installer inside its own, that command exits
+with status 0 although nothing was installed. So a script should run `mix gizzard.doctor` after it, which then exits
+with 1.

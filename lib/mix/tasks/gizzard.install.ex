@@ -28,6 +28,9 @@ that command are not set up either. That command may have added packages to `mix
 `gizzard` and `phoenix_vite`. To undo that, remove the two from `deps` in `mix.exs` and run
 `mix deps.unlock --unused`. Or restore both files from version control, if you had committed them.
 
+If another package stops `mix igniter.install`, or one that runs this installer inside its own, that command exits with
+status 0 although nothing was installed. So a script should run `mix gizzard.doctor` after it, which then exits with 1.
+
 ## Options
 
 * `--ssr` - render islands on the server: `plug Gizzard.SSR` and an adapter for development and for production.

@@ -89,7 +89,9 @@ mix phx.server
 ```
 <!-- /code -->
 
-If something does not work, ask the doctor. It says which part of the setup is wrong and how to fix it:
+If something does not work, ask the doctor. It says which part of the setup is wrong and how to fix it, and exits with
+status 1 then. A script should run it after the install, since `mix igniter.install` exits with 0 when another package
+stops it:
 
 <!-- code: examples/demo/commands.sh#doctor -->
 ```sh
