@@ -66,7 +66,7 @@ memory on many more, in the normal `mix test`.
 |---|---|
 | The `igniter_new` archive adds Igniter for one command and removes it again. The application was then left with Gizzard modules compiled against it, and **did not compile** | The installer's modules compile with or without Igniter. Running it again takes the same `mix igniter.install` command |
 | A module body expands the macros of both branches of an `if`, so `use Igniter.Mix.Task` failed where Igniter was absent | Two whole modules, and `__mix_recompile__?/0` |
-| `phoenix_vite.install` cannot run twice, and replaces the asset build | It runs only for the build that `mix phx.new` writes, which [`Gizzard.Setup.Build`](../../lib/gizzard/setup/build.ex) recognises by its configuration, watchers and aliases. For another build without Vite in `assets/`, the installer stops and writes nothing (`GZ703`) |
+| `phoenix_vite.install` cannot run twice, and replaces the asset build | It runs only for the build that `mix phx.new` writes, which [`Gizzard.Setup.Build`](../../lib/gizzard/setup/build.ex) recognises by its configuration, watchers and aliases. For another build without Vite in `assets/`, the installer stops and changes no file (`GZ703`) |
 | `phoenix_vite` replaces the root layout's tags only where they are as `mix phx.new` wrote them, and says nothing otherwise | The installer reads the layout afterwards and prints the tags to write (`GZ702`) |
 
 What it cannot do, and prints instead: any line of `app.js`, the Vite configuration or `app.css` whose anchor is not
@@ -202,7 +202,7 @@ Each defect was run on the code before the fix, with the tests below, and all 18
 | 10 | `gizzard()` and `plugins` in shorthand passed as set up | The argument is needed, and only `plugins` of the exported object counts | Shapes: "with an empty `gizzard()`" and the three after it. Doctor shapes: "GZ807" |
 | 11 | `const { ready } = ...` was declared twice, and `{...options}` replaced the hooks | A name that is used at all is taken, and options with a spread are not edited | Shapes: "an app.js that Gizzard's lines do not fit" |
 | 12 | `app.ts` without Vite gave a message of Igniter's | `GZ703` | Shapes: "with app.ts" |
-| 13 | "Changed nothing" was not always true | "Added nothing to" a file, "stopped and wrote nothing", and what `mix igniter.install` had added before | Shapes: `assert_refused` in every refusal |
+| 13 | "Changed nothing" was not always true | "Added nothing to" a file, "stopped and changed no file", and what `mix igniter.install` had added before | Shapes: `assert_refused` in every refusal |
 | 14 | `GZ812` failed `:gizzard` before `:elixir` | The place is not checked | Project: "passes :gizzard listed before :elixir" |
 | 15 | The generator took `node` and `def` | `GZ901`, with another name | `generator_test.exs`: "refuses an island with a name that Elixir has" |
 | 16 | A failed `mix gizzard.types` ended in a `MatchError` | `GZ904` says which files were written | Project: "whose types cannot be written" |

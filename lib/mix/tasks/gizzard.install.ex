@@ -11,13 +11,23 @@ again, for example to add `--ssr`, run the same command again. In a project that
 
 An application with the assets that `mix phx.new` generates is moved to Vite by `mix phoenix_vite.install`, which
 this runs first. An application that already has a Vite configuration and a `package.json` in `assets/` keeps them.
-With any other asset build it stops with `GZ703`, says what it found and writes nothing: something of that build
-would be lost.
+With any other asset build it stops with `GZ703`, because something of that build would be lost. Without a router, an
+endpoint, a LiveView socket or an entry file it stops with `GZ704`.
 
 It changes Elixir files through their syntax tree, and `package.json` and `tsconfig.json` as data. In `app.js`, the
 Vite configuration, `app.css` and `.gitignore` it adds lines only where it finds the text that they go beside.
 Where it does not, it adds nothing to the file and prints the lines and where they go, and says at the end that
 steps are left for you. A second run on a complete application changes nothing.
+
+## When it stops
+
+It says what it found and changes no file. `mix igniter.install` has added `gizzard` and `phoenix_vite` to `mix.exs`
+and `mix.lock` by then, and they stay there. To take them out again, run
+`mix igniter.remove gizzard phoenix_vite`, without a package that you had already.
+
+`mix gizzard.install` then exits with status 1. `mix igniter.install` exits with 0, as it does for every package
+whose installer stops, so a script must not take that for success. Run `mix gizzard.doctor` after it, which exits
+with 1 while the setup is incomplete.
 
 ## Options
 
@@ -54,6 +64,13 @@ if Code.ensure_loaded?(Igniter) do
     @impl Igniter.Mix.Task
     def igniter(igniter) do
       Installer.run(igniter, ssr: igniter.args.options[:ssr])
+    end
+
+    # Igniter prints a refusal and returns `:issues`, which Mix takes for success. `mix igniter.install` calls
+    # `igniter/1` and not this, and drops that value.
+    @impl Mix.Task
+    def run(argv) do
+      with :issues <- super(argv), do: exit({:shutdown, 1})
     end
   end
 else

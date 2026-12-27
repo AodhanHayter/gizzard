@@ -37,6 +37,9 @@ defmodule Gizzard.Setup.Installer do
   @package "assets/package.json"
   # Package managers other than npm, by the files that they leave.
   @locks ~w(yarn.lock pnpm-lock.yaml bun.lock bun.lockb)
+  # `mix igniter.install` adds the packages to run this at all, so a refusal cannot say that nothing changed.
+  @undo "If `mix igniter.install` ran this, it had added gizzard and phoenix_vite to mix.exs and mix.lock before. " <>
+          "To take them out again, run `mix igniter.remove gizzard phoenix_vite`, without a package that you had already."
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
@@ -110,7 +113,8 @@ defmodule Gizzard.Setup.Installer do
   defp lacks(igniter, what, expected) do
     Igniter.add_issue(
       igniter,
-      "gizzard GZ704: `mix gizzard.install` found #{what}, so it stopped and wrote nothing. Expected #{expected}."
+      "gizzard GZ704: `mix gizzard.install` found #{what}, so it stopped and changed no file. Expected " <>
+        "#{expected}. #{@undo}"
     )
   end
 
@@ -163,7 +167,7 @@ defmodule Gizzard.Setup.Installer do
      Igniter.compose_task(igniter, "phoenix_vite.install", [], fn igniter ->
        Igniter.add_issue(
          igniter,
-         "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because the `phoenix_vite` package " <>
+         "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because the `phoenix_vite` package " <>
            "is not installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and run it again."
        )
      end)}
@@ -177,12 +181,12 @@ defmodule Gizzard.Setup.Installer do
   defp own_build(igniter, found) do
     Igniter.add_issue(
       igniter,
-      "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because #{found}. Expected a Vite " <>
+      "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because #{found}. Expected a Vite " <>
         "configuration and its package.json in assets/, which it keeps and adds to, or the esbuild and Tailwind 4 " <>
         "setup that `mix phx.new` writes, which it replaces by Vite. This is neither, and something of yours " <>
         "would be lost. Move the build to Vite in assets/, for which `mix phoenix_vite.install` can be a start, " <>
         "check it, and run the installer again. Or add Gizzard by hand: the getting started guide has every " <>
-        "step. If `mix igniter.install` ran this, it has already added gizzard and phoenix_vite to mix.exs."
+        "step. #{@undo}"
     )
   end
 
