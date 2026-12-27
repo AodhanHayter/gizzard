@@ -15,6 +15,7 @@ defmodule Gizzard.Setup.Installer do
   alias Gizzard.Setup.Layout
   alias Gizzard.Setup.Lines
   alias Gizzard.Setup.Project
+  alias Gizzard.Setup.Static
   alias Gizzard.Setup.Step
   alias Gizzard.Setup.ViteConfig
   alias Igniter.Libs.Phoenix
@@ -151,15 +152,40 @@ defmodule Gizzard.Setup.Installer do
         {:stop,
          own_build(igniter, "there is package.json in the project's root, and none in assets/")}
 
+      own = config == nil && Build.own(&read(igniter, &1), context.web) ->
+        {:stop, own_build(igniter, own)}
+
+      (files = lost(igniter, config)) != [] ->
+        {:stop, own_files(igniter, files)}
+
       config ->
         {:present, igniter}
-
-      own = Build.own(&read(igniter, &1), context.web) ->
-        {:stop, own_build(igniter, own)}
 
       true ->
         add_vite(igniter)
     end
+  end
+
+  # What is on the disk is not the application of a test.
+  defp lost(%{assigns: %{test_mode?: true}}, _config), do: []
+
+  defp lost(igniter, config) do
+    # Once the plugin is there, priv/ssr/ holds what it built.
+    server = if config && read(igniter, config) =~ "gizzard/vite", do: [], else: Static.server()
+    if(config, do: [], else: Static.left_behind()) ++ server
+  end
+
+  defp own_files(igniter, files) do
+    Igniter.add_issue(
+      igniter,
+      "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because a build with Vite could delete " <>
+        "files of yours. It empties priv/static/ and fills it from assets/public/, and priv/ssr/ is for the server " <>
+        "bundle:\n\n" <>
+        Enum.map_join(files, "\n", &"    #{&1}") <>
+        "\n\nMove each to the same path under assets/public/, from where Vite copies it to priv/static/. Move those " <>
+        "of priv/ssr/ to another directory. Delete what you do not need, and where a file is in both places, one of " <>
+        "the two. Then run the installer again. #{@undo}"
+    )
   end
 
   defp add_vite(igniter) do
@@ -438,8 +464,8 @@ defmodule Gizzard.Setup.Installer do
     Igniter.add_notice(
       igniter,
       "Vite, set up by `phoenix_vite`, has replaced the esbuild and Tailwind packages with their configuration, " <>
-        "watchers and aliases. The files of priv/static/ have moved to assets/public/, from where Vite copies them: " <>
-        "its build empties priv/static/ first."
+        "watchers and aliases. The files of priv/static/ move to assets/public/, from where Vite copies them. Each " <>
+        "build empties priv/static/ first, so keep nothing else there, such as uploads."
     )
   end
 

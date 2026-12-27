@@ -71,6 +71,12 @@ In the last case move the build to Vite in `assets/` first and run the installer
 [set Gizzard up by hand](#set-it-up-by-hand). To undo what was added instead, restore `mix.exs` and `mix.lock` from
 version control.
 
+Vite's build empties `priv/static/` and fills it from `assets/public/`, so the installer moves your files there. It stops
+with `GZ703` and names the files if it cannot: dotfiles such as `.well-known/`, your own files in
+`priv/static/assets/`, links, and anything in `priv/ssr/`, where the server bundle goes. Move them as the message says
+and run it again. Afterwards put static files in `assets/public/`, and let your application write uploads to a directory
+outside `priv/static/`.
+
 Then start the server and open `/gizzard`:
 
 <!-- code: examples/demo/commands.sh#run -->
@@ -178,6 +184,11 @@ writes the server bundle to `../priv/ssr`. The root layout must load the entry f
      not cover. Then go on as with Tailwind 4, and look at your pages at the end.
    - **Anything else:** move the build to Vite yourself.
 
+   **Before you run the commands,** move some files yourself, or the first build deletes them, since it empties
+   `priv/static/`. The commands move the files of `priv/static/` to `assets/public/`, but not dotfiles such as
+   `.well-known/assetlinks.json`, and nothing in `priv/static/assets/`, which git ignores. Move those of your own to the
+   same path under `assets/public/`. Replace links by what they lead to, and move your own files out of `priv/ssr/`.
+
    The commands write `assets/package.json` and `assets/vite.config.mjs`. They ask for Vite 6, which step 3 raises to 8.
 
 <!-- code: examples/demo/commands.sh#vite -->
@@ -201,7 +212,7 @@ mix igniter.install phoenix_vite
 <!-- /code -->
 
    In the templates of Phoenix 1.7, also write the path of an image as `static_url(DemoWeb.Endpoint, ~p"/images/logo.svg")`.
-   The commands move the files of `priv/static/` to `assets/public/`, and in development only Vite serves them.
+   In development only Vite serves the files of `assets/public/`.
 
    If `app.css` or `tailwind.config.js` names a plugin from npm, add its package to `assets/package.json`. Phoenix 1.7
    names `@tailwindcss/forms`, which was built into the Tailwind program that it ran:

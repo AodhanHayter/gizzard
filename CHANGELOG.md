@@ -3,6 +3,14 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
+## Unreleased
+
+- **The installer no longer loses files.** Vite's build empties `priv/static/`, and dotfiles such as
+  `.well-known/assetlinks.json` and your own files in `priv/static/assets/` were not moved out of it. Files behind a
+  link were taken out of the directory that it leads to, and files in `priv/ssr/` were deleted too. The installer now
+  stops with `GZ703` before it changes anything, names these files and says where to move them. If you installed an earlier
+  version, look for them in version control or a backup.
+
 ## 0.1.0-alpha.2 (2026-12-27)
 
 - The steps to set Gizzard up by hand are complete: how to get Vite, commands for the npm packages, a whole islands

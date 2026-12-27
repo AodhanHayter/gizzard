@@ -527,6 +527,97 @@ defmodule Gizzard.InstallerShapesTest do
     end
   end
 
+  # `phoenix_vite.install` moves the files of priv/static/, except these, and then Vite's build empties that directory.
+  # On the disk, because in memory there are no links and no files that are not text.
+  describe "an application with files that Vite's first build would delete is refused:" do
+    defp assert_kept(files, named, prepare \\ fn -> :ok end) do
+      Shapes.in_app(named_gizzard(files), fn ->
+        prepare.()
+        error = assert_raise Mix.Error, fn -> igniter_install(Igniter.new()) end
+        assert error.message =~ "gizzard GZ703: `mix gizzard.install` stopped and changed no file"
+        assert error.message =~ "may have added gizzard and phoenix_vite to mix.exs and mix.lock"
+        listed = for "    " <> path <- String.split(error.message, "\n"), do: path
+        assert listed == named
+        error.message
+      end)
+    end
+
+    test "a dotfile, and what is not of a build in priv/static/assets/", %{new: new} do
+      files =
+        new
+        |> put("priv/static/.well-known/assetlinks.json", "[]")
+        |> put("priv/static/assets/fonts/mine.woff2", <<255, 0, 1>>)
+        |> put("priv/static/assets/js/analytics.js", "")
+        |> put("priv/static/assets/data.json", "{}")
+        |> put("priv/static/assets/data.json.gz", <<31, 139>>)
+        # Named as `mix phx.digest` names files, and not by it.
+        |> put("priv/static/assets/theirs-#{String.duplicate("a", 32)}.js", "")
+        |> put("priv/static/docs/moved.pdf", <<255, 0, 1>>)
+
+      message =
+        assert_kept(files, [
+          "priv/static/.well-known/assetlinks.json",
+          "priv/static/assets/data.json",
+          "priv/static/assets/data.json.gz",
+          "priv/static/assets/fonts/mine.woff2",
+          "priv/static/assets/js/analytics.js",
+          "priv/static/assets/theirs-#{String.duplicate("a", 32)}.js"
+        ])
+
+      assert message =~ "Move each to the same path under assets/public/"
+    end
+
+    test "a link, behind which `phoenix_vite` would take the files away", %{new: new} do
+      assert_kept(new, ["priv/static/broken", "priv/static/shared"], fn ->
+        File.mkdir_p!("shared")
+        File.write!("shared/theirs.txt", "theirs")
+        File.ln_s!("../../shared", "priv/static/shared")
+        File.ln_s!("nowhere", "priv/static/broken")
+      end)
+    end
+
+    test "a file that is in assets/public/ too", %{new: new} do
+      files = put(new, "assets/public/robots.txt", "mine\n")
+      assert_kept(files, ["priv/static/robots.txt, and assets/public/robots.txt is there too"])
+    end
+
+    test "a file in priv/ssr/, with a Vite setup of its own too", %{new: new} do
+      for files <- [new, own_vite(new)] do
+        message = assert_kept(put(files, "priv/ssr/mine.js", ""), ["priv/ssr/mine.js"])
+        assert message =~ "Move those of priv/ssr/ to another directory"
+      end
+    end
+
+    test "but not for what a build and the system wrote, or an empty directory", %{new: new} do
+      digest = String.duplicate("0a", 16)
+
+      built =
+        for path <-
+              ~w(app.js app.css js/app.js js/app.js.map js/app.css css/app.css css/app.css.gz js/chunk-ABCDEF23.js
+                 js/app-#{digest}.js js/app-#{digest}.js.gz js/app-#{digest}.js.map img/logo-#{digest}.svg),
+            into: %{
+              "priv/static/cache_manifest.json" =>
+                ~s|{"digests": {"assets/img/logo-#{digest}.svg": {}}, "latest": {}}|,
+              "priv/static/.DS_Store" => ""
+            },
+            do: {"priv/static/assets/#{path}", ""}
+
+      Shapes.in_app(named_gizzard(Map.merge(new, built)), fn ->
+        File.mkdir_p!("priv/static/uploads")
+        assert igniter_install(Igniter.new()).issues == []
+      end)
+    end
+
+    test "but not with a Vite setup of its own, where nothing is moved", %{new: new} do
+      files = put(own_vite(new), "priv/static/.well-known/assetlinks.json", "[]")
+
+      Shapes.in_app(named_gizzard(files), fn ->
+        assert %{issues: [], moves: moves} = igniter_install(Igniter.new())
+        assert moves == %{}
+      end)
+    end
+  end
+
   describe "an application without what an Elixir change needs is refused:" do
     test "generated without assets" do
       assert_refused(Shapes.new(["--no-assets"]), "GZ704", "found no assets/js/app.js")
