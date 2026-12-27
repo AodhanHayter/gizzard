@@ -39,6 +39,12 @@ defmodule Gizzard.Setup.Installer do
   @package "assets/package.json"
   # Package managers other than npm, by the files that they leave.
   @locks ~w(yarn.lock pnpm-lock.yaml bun.lock bun.lockb)
+  @topbar "assets/vendor/topbar.js"
+  # The file as `mix phx.new` 1.6.0, 1.6.16, 1.7 and 1.8 wrote it.
+  @topbars ~w(cbc993ef9f81e9a40dd706a14ae08e193d3a40bd24fece98708ccc9c73c918b5
+              c186bf9ba9768708b78e4ddd4be2f4c7fdeab4b16a5c72b8d307287229f5cd7d
+              69f4eb365f729bb4e2abd8bf7e349070befa7b6e205c68e284af1fd6bee47d50
+              5683ab34a4fa482d9bc1227a539c445fd5dc934530a05b68f03d00cd97cae2a0)
   # It adds those that the application does not have, before it runs this.
   @undo "`mix igniter.install` may have added gizzard and phoenix_vite to mix.exs and mix.lock before. To undo that, " <>
           "restore the two files from version control."
@@ -223,13 +229,42 @@ defmodule Gizzard.Setup.Installer do
       )
 
     case composed.issues -- igniter.issues do
-      [] -> {:added, composed}
-      [@no_phoenix_vite] -> {:stop, composed}
-      issues -> {:stop, vite_fails(igniter, Enum.map_join(issues, " ", &message/1))}
+      [] ->
+        {:added, keep_topbar(composed, read(igniter, @topbar), read(igniter, "assets/js/app.js"))}
+
+      [@no_phoenix_vite] ->
+        {:stop, composed}
+
+      issues ->
+        {:stop, vite_fails(igniter, Enum.map_join(issues, " ", &message/1))}
     end
   rescue
     # It raises where it does not find what `mix phx.new` writes.
     error -> {:stop, vite_fails(igniter, message(error))}
+  end
+
+  # `phoenix_vite` deletes the file, and Igniter raises after it has written the others if it is not there.
+  defp keep_topbar(igniter, topbar, app_js) do
+    kept = %{igniter | rms: List.delete(igniter.rms, @topbar)}
+
+    cond do
+      topbar == nil ->
+        kept
+
+      Base.encode16(:crypto.hash(:sha256, topbar), case: :lower) in @topbars ->
+        igniter
+
+      app_js =~ "../vendor/topbar" ->
+        Igniter.add_warning(
+          kept,
+          "gizzard GZ702: `mix gizzard.install` kept #{@topbar}, which is not as Phoenix wrote it, and " <>
+            "assets/js/app.js now loads the npm package `topbar` in its place. If you need your changes, write the " <>
+            "file as a JavaScript module, which Vite asks for, and import it in app.js. If not, delete it."
+        )
+
+      true ->
+        kept
+    end
   end
 
   defp message(issue) when is_exception(issue), do: Exception.message(issue)
@@ -506,7 +541,6 @@ defmodule Gizzard.Setup.Installer do
     |> dockerfile(context)
   end
 
-  # Shown after every queued task has run without a failure.
   defp result(igniter, context) do
     ssr =
       if context.ssr,
@@ -519,11 +553,16 @@ defmodule Gizzard.Setup.Installer do
         do: " and open /gizzard to see an island"
 
     text =
-      case length(igniter.warnings) do
-        0 ->
+      case {length(igniter.warnings), igniter.tasks} do
+        {0, []} ->
           "Gizzard is installed. Start the server#{page}. #{ssr}"
 
-        left ->
+        # Which of the two comes first, and whether a task that fails ends the command, depends on Igniter.
+        {0, _tasks} ->
+          "Gizzard is installed if each task of this command, such as `npm install`, ends without an error. Then " <>
+            "start the server#{page}. #{ssr}"
+
+        {left, _tasks} ->
           "Gizzard is not installed completely. #{steps(left)} left for you, in the #{warnings(left)} above. Do " <>
             "#{if left == 1, do: "it", else: "them"}, then start the server#{page}. #{ssr}"
       end

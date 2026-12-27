@@ -70,7 +70,12 @@ defmodule Gizzard.InstallerShapesTest do
       )
 
       assert result.warnings == []
-      assert printed(result) =~ "Gizzard is installed. Start the server and open /gizzard"
+
+      # The first is printed before the tasks run, or after one failed, by some versions of Igniter.
+      assert printed(result) =~
+               "Gizzard is installed if each task of this command, such as `npm install`, ends without an error. " <>
+                 "Then start the server and open /gizzard"
+
       # What it took out is said.
       assert printed(result) =~ "has replaced the esbuild and Tailwind packages"
       assert {"assets.setup", []} in result.tasks
@@ -80,6 +85,32 @@ defmodule Gizzard.InstallerShapesTest do
       installed = put(result.files, "assets/node_modules/gizzard/package.json", "{}")
       again = Shapes.install(installed)
       assert {again.changed, again.warnings, again.tasks} == {[], [], []}
+      assert printed(again) =~ "Gizzard is installed. Start the server and open /gizzard"
+    end
+
+    # `phoenix_vite` deletes the file and loads the npm package in its place.
+    test "without topbar.js does not have it deleted, which would end the install", %{new: new} do
+      files =
+        new
+        |> Map.delete("assets/vendor/topbar.js")
+        |> Shapes.replace(@app_js, ~r/^.*topbar.*\n/m, "")
+
+      Shapes.in_app(named_gizzard(files), fn ->
+        assert %{issues: [], warnings: [], rms: []} = igniter_install(Igniter.new())
+      end)
+    end
+
+    test "with a topbar.js of its own keeps it, and is told that nothing loads it", %{new: new} do
+      files = Map.update!(new, "assets/vendor/topbar.js", &(&1 <> "// mine\n"))
+      result = install!(files)
+
+      assert result.files["assets/vendor/topbar.js"] == files["assets/vendor/topbar.js"]
+      assert [warning] = result.warnings
+      assert warning =~ "kept assets/vendor/topbar.js, which is not as Phoenix wrote it"
+      assert warning =~ "loads the npm package `topbar` in its place"
+
+      assert printed(result) =~
+               "One step is left for you, in the warning above. Do it, then start"
     end
 
     test "with --ssr gets the plug, the adapters and the origin", %{new: new} do
