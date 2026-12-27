@@ -346,6 +346,90 @@ defmodule Gizzard.DoctorShapesTest do
     end
   end
 
+  # As `phoenix_vite` writes it.
+  @empties String.replace(
+             @vite,
+             "defineConfig({",
+             ~s|defineConfig({\n  build: { outDir: "../priv/static", emptyOutDir: true },|
+           )
+
+  describe "GZ826, the files that a build with Vite deletes" do
+    defp doomed(files, vite \\ @empties) do
+      files
+      |> Map.new(fn path -> {path, "{}"} end)
+      |> Map.put("assets/vite.config.mjs", vite)
+      |> assets()
+      |> Enum.filter(&(&1.code == "GZ826"))
+    end
+
+    test "fails for those that are not in assets/public/, and says where to move them" do
+      assert [%{status: :fail} = check] =
+               doomed(~w(priv/static/.well-known/a.json priv/static/robots.txt
+                         priv/static/assets/my-awesome-mountain.jpg assets/public/robots.txt))
+
+      assert check.message =~
+               "priv/static/.well-known/a.json, priv/static/assets/my-awesome-mountain.jpg"
+
+      refute check.message =~ "robots"
+      assert check.fix =~ "Move each to the same path under assets/public/"
+      assert check.fix =~ "uploads"
+    end
+
+    test "passes for what esbuild left, and for what Vite and its plugins wrote" do
+      assert [%{status: :ok}] =
+               doomed(~w(priv/static/assets/js/app.js priv/static/assets/css/app.css))
+
+      manifest =
+        ~s|{"js/app.js": {"file": "assets/entry.js", "css": ["assets/entry.css"], "assets": ["assets/a.svg"]}}|
+
+      built = ~w(assets/entry.js assets/entry.js.map assets/entry.js.gz assets/entry.css
+                 assets/a.svg assets/worker-Dk3_x-9a.js robots.txt robots.txt.br .vite/license.md)
+
+      files =
+        Map.new(built, &{"priv/static/#{&1}", ""})
+        |> Map.merge(%{
+          "priv/static/.vite/manifest.json" => manifest,
+          "assets/public/robots.txt" => "",
+          "assets/vite.config.mjs" => @empties
+        })
+
+      assert status(assets(files), "GZ826") == :ok
+
+      uploaded = Map.put(files, "priv/static/uploads/cat.png", "")
+      assert status(assets(uploaded), "GZ826") == :fail
+    end
+
+    test "says nothing where the configuration does not say that a build empties the directory" do
+      for {from, to} <- [
+            {"emptyOutDir: true", "emptyOutDir: false"},
+            {"emptyOutDir: true", "// emptyOutDir: true\n"},
+            {"../priv/static", "../priv/static/vite"},
+            {"build:", "publicDir: \"static\", build:"}
+          ] do
+        assert doomed(["priv/static/robots.txt"], String.replace(@empties, from, to)) == []
+      end
+    end
+  end
+
+  test "GZ827 fails an endpoint that starts esbuild beside a layout that asks for Vite" do
+    layout =
+      "<PhoenixVite.Components.assets dev_server={PhoenixVite.Components.has_vite_watcher?(E)} />"
+
+    old = [{MyAppWeb.Endpoint, watchers: [esbuild: {Esbuild, :install_and_run, []}]}]
+
+    watchers = fn endpoints, layout ->
+      Shapes.in_app(%{"lib/my_app_web/root.html.heex" => layout}, fn ->
+        Project.watchers(endpoints)
+      end)
+    end
+
+    assert [%{code: "GZ827", status: :fail, file: "config/dev.exs"}] = watchers.(old, layout)
+    assert watchers.(old, "<script src={~p\"/assets/js/app.js\"}></script>") == []
+    assert watchers.([{MyAppWeb.Endpoint, watchers: [vite: {}, tailwind: {}]}], layout) == []
+    # Built files, without a server of Vite.
+    assert watchers.([{MyAppWeb.Endpoint, watchers: []}], layout) == []
+  end
+
   @own_names "export default { build: { rollupOptions: { output: { entryFileNames: \"assets/js/app.js\" } } } };"
 
   describe "GZ814, how the pages load what Vite builds (2)" do

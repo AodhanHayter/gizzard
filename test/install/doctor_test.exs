@@ -71,7 +71,7 @@ defmodule Gizzard.Install.DoctorTest do
 
     assert Enum.sort(Map.keys(checks)) ==
              ~w(GZ101 GZ201 GZ801 GZ802 GZ803 GZ804 GZ805 GZ806 GZ807 GZ808 GZ809 GZ810 GZ811 GZ812 GZ813 GZ814 GZ817
-                GZ818 GZ820)
+                GZ818 GZ820 GZ826)
 
     assert Enum.all?(Enum.concat(Map.values(checks)), &(&1["status"] == "ok")),
            inspect(checks, pretty: true)

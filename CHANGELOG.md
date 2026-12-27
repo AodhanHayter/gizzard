@@ -9,7 +9,11 @@ the API.
   `.well-known/assetlinks.json` and your own files in `priv/static/assets/` were not moved out of it. Files behind a
   link were taken out of the directory that it leads to, and files in `priv/ssr/` were deleted too. The installer now
   stops with `GZ703` before it changes anything, names these files and says where to move them. If you installed an earlier
-  version, look for them in version control or a backup.
+  version, run `mix gizzard.doctor` before the next build, and look for lost files in version control or a backup.
+- `mix gizzard.doctor` names the files in `priv/static/` that the next build with Vite deletes (`GZ826`), and an endpoint
+  that still starts esbuild or Tailwind in place of Vite (`GZ827`).
+- A second run of the installer no longer calls an application complete that an earlier run left half changed. It names
+  the files that were not moved, the old watchers and a missing route.
 - The installer checks that it can write to every file and directory that it changes, and stops with the new `GZ705` if
   not. Before, `mix igniter.install` left the application half changed and exited with 0.
 

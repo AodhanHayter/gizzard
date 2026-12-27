@@ -165,6 +165,19 @@ defmodule Gizzard.Setup.Build do
     end)
   end
 
+  @doc "Whether the endpoint still has a watcher of esbuild or Tailwind, and none for the Vite that the layout asks for."
+  @spec old_watchers?([atom()], String.t() | nil) :: boolean()
+  def old_watchers?(names, layout) do
+    :vite not in names and Enum.any?(names, &(&1 in [:esbuild, :tailwind])) and
+      to_string(layout) =~ "has_vite_watcher?"
+  end
+
+  @doc "The names of the watchers in the text of `config/dev.exs`."
+  @spec watcher_names(String.t() | nil) :: [atom()]
+  def watcher_names(dev) do
+    for {:watchers, list} when is_list(list) <- pairs(parse(dev)), {name, _} <- list, do: name
+  end
+
   # Each `config :tool, ...` of a file, as the arguments after the first.
   defp configs(ast, tool) do
     {_, found} =

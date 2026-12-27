@@ -6,12 +6,37 @@ defmodule Gizzard.Doctor.Assets do
   alias Gizzard.Doctor.Check
   alias Gizzard.Setup.Entry
   alias Gizzard.Setup.JsonFiles
+  alias Gizzard.Setup.Static
   alias Gizzard.Setup.ViteConfig
 
   @by_hand "Compare it with the getting started guide, and open a page with an island."
 
   @spec checks() :: [Check.t()]
-  def checks, do: [vite(), jsx()] ++ entry()
+  def checks, do: [vite()] ++ static(vite_config()) ++ [jsx()] ++ entry()
+
+  # Nothing is said where the configuration does not say that a build empties the directory.
+  defp static(vite_config) do
+    case vite_config && Static.doomed(vite_config) do
+      nil ->
+        []
+
+      [] ->
+        [Check.ok("GZ826", "a build with Vite deletes no file of yours in priv/static/")]
+
+      files ->
+        {named, more} = Enum.split(files, 10)
+        more = if more == [], do: "", else: " and #{length(more)} more"
+
+        [
+          Check.fail(
+            "GZ826",
+            "the next build with Vite empties priv/static/ and deletes #{Enum.join(named, ", ")}#{more}",
+            "#{Static.rescue_them()} #{Static.halfway()}",
+            file: hd(files)
+          )
+        ]
+    end
+  end
 
   @doc "The content of the Vite configuration, or `nil`."
   @spec vite_config() :: String.t() | nil

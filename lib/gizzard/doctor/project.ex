@@ -5,7 +5,9 @@ defmodule Gizzard.Doctor.Project do
   alias Gizzard.Doctor.Assets
   alias Gizzard.Doctor.Check
   alias Gizzard.Info
+  alias Gizzard.Setup.Build
   alias Gizzard.Setup.Layout
+  alias Gizzard.Setup.Static
   alias Gizzard.TypeScript.Stale
 
   @spec checks(atom()) :: [Check.t()]
@@ -13,7 +15,8 @@ defmodule Gizzard.Doctor.Project do
     islands = Info.compiled()
 
     [compilers(Mix.Project.config()[:compilers] || Mix.compilers())] ++
-      reloader(app) ++
+      reloader(endpoints(app)) ++
+      watchers(endpoints(app)) ++
       [generated(islands)] ++
       components(islands) ++
       [
@@ -59,13 +62,33 @@ defmodule Gizzard.Doctor.Project do
     |> Enum.find(&(File.read!(&1) =~ ~r/phoenix-colocated|Colocated(?:Hook|JS|CSS)\b/))
   end
 
-  # Only an endpoint that reloads code needs it.
-  defp reloader(app) do
-    app
-    |> modules(:__sockets__)
-    |> Enum.map(&{&1, Application.get_env(app, &1, [])})
-    |> Enum.filter(fn {_, config} -> config[:code_reloader] end)
-    |> Enum.map(fn {endpoint, config} ->
+  # Those of development, which reload code, with their configuration.
+  defp endpoints(app) do
+    for endpoint <- modules(app, :__sockets__),
+        config = Application.get_env(app, endpoint, []),
+        config[:code_reloader],
+        do: {endpoint, config}
+  end
+
+  @doc "The endpoints that start the old asset build beside a layout that asks for Vite's."
+  @spec watchers([{module(), keyword()}]) :: [Check.t()]
+  def watchers(endpoints) do
+    layouts = "lib/**/root.html.heex" |> Path.wildcard() |> Enum.map_join(&File.read!/1)
+
+    for {endpoint, config} <- endpoints,
+        Build.old_watchers?(Keyword.keys(config[:watchers] || []), layouts) do
+      Check.fail(
+        "GZ827",
+        "#{inspect(endpoint)} starts esbuild or Tailwind and not Vite, whose files the root layout loads",
+        "Write watchers: [vite: {PhoenixVite.Npm, :run, [:vite, ~w(dev)]}] for it in config/dev.exs. " <>
+          Static.halfway(),
+        file: "config/dev.exs"
+      )
+    end
+  end
+
+  defp reloader(endpoints) do
+    Enum.map(endpoints, fn {endpoint, config} ->
       Check.that(
         :gizzard in Keyword.get(config, :reloadable_compilers, []),
         "GZ813",

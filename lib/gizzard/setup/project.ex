@@ -224,7 +224,7 @@ defmodule Gizzard.Setup.Project do
       {igniter, source} = module_source(igniter, islands)
 
       if source =~ ~r/^\s*use Gizzard\b/m,
-        do: import_islands(igniter, context, islands),
+        do: igniter |> import_islands(context, islands) |> routed(context),
         else: taken(igniter, islands)
     else
       igniter
@@ -234,6 +234,22 @@ defmodule Gizzard.Setup.Project do
       |> import_islands(context, islands)
       |> Igniter.add_task("gizzard.types")
     end
+  end
+
+  # An earlier run may have stopped before it wrote the route, or the application's author took it out.
+  defp routed(igniter, context) do
+    page = Module.concat(context.web, HelloLive)
+    {exists?, igniter} = ProjectModule.module_exists(igniter, page)
+    {igniter, router} = module_source(igniter, context.router)
+
+    if exists? and not (router =~ ~r/\bHelloLive\b/),
+      do:
+        Igniter.add_notice(
+          igniter,
+          "#{inspect(page)}, the page with the example island, has no route. Unless you removed it on purpose, add " <>
+            "to a scope of your pages in the router:\n\n    live \"/gizzard\", #{inspect(page)}"
+        ),
+      else: igniter
   end
 
   defp taken(igniter, islands) do

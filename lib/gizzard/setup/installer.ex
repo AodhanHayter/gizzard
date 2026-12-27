@@ -138,6 +138,7 @@ defmodule Gizzard.Setup.Installer do
         igniter
         |> Project.setup(context)
         |> assets(entry, context)
+        |> unfinished(context)
         |> notices(context)
         |> writable()
     end
@@ -441,6 +442,46 @@ defmodule Gizzard.Setup.Installer do
             to_url={fn p -> static_url(@conn, p) end}
           />
       """
+  end
+
+  # The Vite configuration can be of an earlier run that stopped halfway, before `phoenix_vite` had moved the files.
+  defp unfinished(igniter, %{vite_added: true}), do: igniter
+
+  defp unfinished(igniter, context) do
+    layout = read(igniter, Build.layout(context.web))
+    names = Build.watcher_names(read(igniter, "config/dev.exs"))
+
+    igniter
+    |> doomed(read(igniter, config(igniter)))
+    |> then(fn igniter ->
+      if Build.old_watchers?(names, layout),
+        do:
+          Igniter.add_warning(
+            igniter,
+            "gizzard GZ702: `mix gizzard.install` did not change the watchers of esbuild and Tailwind in " <>
+              "config/dev.exs, beside which nothing starts Vite. Write in their place:\n\n    " <>
+              "vite: {PhoenixVite.Npm, :run, [:vite, ~w(dev)]}\n\n#{Static.halfway()}"
+          ),
+        else: igniter
+    end)
+  end
+
+  defp doomed(%{assigns: %{test_mode?: true}} = igniter, _vite), do: igniter
+
+  defp doomed(igniter, vite) do
+    case Static.doomed(vite) do
+      none when none in [nil, []] ->
+        igniter
+
+      files ->
+        Igniter.add_warning(
+          igniter,
+          "gizzard GZ702: `mix gizzard.install` did not move these files, which the next build with Vite deletes, " <>
+            "since it empties priv/static/:\n\n" <>
+            Enum.map_join(files, "\n", &"    #{&1}") <>
+            "\n\n#{Static.rescue_them()} #{Static.halfway()}"
+        )
+    end
   end
 
   defp notices(igniter, context) do

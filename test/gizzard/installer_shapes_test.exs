@@ -748,6 +748,46 @@ defmodule Gizzard.InstallerShapesTest do
       end)
     end
 
+    # What is there when a write fails all the same: no file is moved or deleted, and one file is as it was.
+    test "a run after one that stopped halfway does not call the application complete", %{
+      new: new
+    } do
+      # Its formatter cannot be told of Gizzard here, which is no dependency of this project.
+      complete = put(Shapes.install(new).files, ".formatter.exs", new[".formatter.exs"])
+      unmoved = Map.filter(new, fn {path, _} -> path =~ ~r/^priv\/static\// end)
+      halfway = complete |> Map.reject(&(elem(&1, 0) =~ "assets/public/")) |> Map.merge(unmoved)
+
+      run = fn files ->
+        Shapes.in_app(named_gizzard(files), fn -> igniter_install(Igniter.new()) end)
+      end
+
+      igniter = run.(Map.merge(halfway, Map.take(new, [@router])))
+      assert [warning] = igniter.warnings
+      assert warning =~ "which the next build with Vite deletes"
+      assert warning =~ "    priv/static/images/logo.svg\n    priv/static/robots.txt"
+      assert warning =~ "to the same path under assets/public/"
+      assert warning =~ "restore the application from version control"
+      assert Enum.any?(igniter.notices, &(&1 =~ "Gizzard is not installed completely"))
+      assert Enum.any?(igniter.notices, &(&1 =~ ~s|live "/gizzard", GizzardWeb.HelloLive|))
+
+      igniter = run.(Map.merge(halfway, Map.take(new, ["config/dev.exs"])))
+      assert length(igniter.warnings) == 2
+      assert Enum.any?(igniter.warnings, &(&1 =~ "vite: {PhoenixVite.Npm, :run"))
+
+      # Complete, and with the example taken out.
+      igniter = run.(complete)
+      assert igniter.warnings == []
+      refute Enum.any?(igniter.notices, &(&1 =~ "has no route"))
+
+      igniter =
+        complete
+        |> Map.delete("lib/my_app_web/live/hello_live.ex")
+        |> Shapes.replace(@router, ~r/^.*HelloLive.*\n/m, "")
+        |> run.()
+
+      refute Enum.any?(igniter.notices, &(&1 =~ "has no route"))
+    end
+
     defp obstacles do
       error = assert_raise Mix.Error, fn -> igniter_install(Igniter.new()) end
       assert error.message =~ "gizzard GZ705: `mix gizzard.install` stopped and changed no file"

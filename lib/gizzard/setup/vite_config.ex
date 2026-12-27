@@ -62,6 +62,18 @@ defmodule Gizzard.Setup.ViteConfig do
   @spec names_files?(binary()) :: boolean()
   def names_files?(content), do: Source.uses(Source.js(content), "entryFileNames") != []
 
+  @doc """
+  Whether a build empties `priv/static/` and fills it from `assets/public/`, as `phoenix_vite` writes it. `false` where
+  the text does not say so, or gives another directory for the public files.
+  """
+  @spec empties_static?(binary()) :: boolean()
+  def empties_static?(content) do
+    %{code: code} = Source.js(content)
+
+    code =~ ~r/\bemptyOutDir:\s*true\b/ and code =~ ~r/\boutDir:\s*["']\.\.\/priv\/static\/?["']/ and
+      not (code =~ ~r/\bpublicDir\b/)
+  end
+
   defp plugins(source, config) do
     imports = Source.imports(source)
     solid = default_import(imports, @solid)
