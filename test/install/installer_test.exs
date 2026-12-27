@@ -145,14 +145,45 @@ defmodule Gizzard.Install.InstallerTest do
     # The dependencies are added before any installer runs.
     installed = fn -> Map.drop(InstallApp.snapshot(app), ["mix.exs", "mix.lock"]) end
     before = installed.()
+    mix_exs = InstallApp.read!(app, "mix.exs")
 
-    {output, _status} =
+    refused =
+      "gizzard GZ703: `mix gizzard.install` stopped and changed no file, because there is assets/build.js"
+
+    {output, status} =
       InstallApp.run(app, "mix", ["igniter.install", "gizzard@path:deps/gizzard", "--yes"])
 
-    assert output =~
-             "gizzard GZ703: `mix gizzard.install` stopped and wrote nothing, because there is assets/build.js"
-
+    assert output =~ refused
     assert installed.() == before
+
+    # Igniter's status for every installer that refuses. The guide and the codes page say so: change them with this.
+    assert status == 0, output
+
+    # What they give scripts instead.
+    {output, status} = InstallApp.run(app, "mix", ["gizzard.doctor"])
+    assert status == 1, output
+
+    # What the message gives to undo it.
+    InstallApp.mix!(app, ["igniter.remove", "gizzard", "phoenix_vite", "--yes"])
+    assert InstallApp.read!(app, "mix.exs") == mix_exs
+    refute InstallApp.read!(app, "mix.lock") =~ "phoenix_vite"
+
+    # Run directly, the status is Gizzard's.
+    InstallApp.replace!(
+      app,
+      "mix.exs",
+      "{:bandit, ",
+      ~s|{:igniter, "~> 0.6", only: [:dev, :test]},\n      {:phoenix_vite, "~> 0.6"},\n      | <>
+        ~s|{:gizzard, path: "deps/gizzard"},\n      {:bandit, |
+    )
+
+    InstallApp.vendor!(app)
+    InstallApp.mix!(app, ["deps.get"])
+    before = InstallApp.snapshot(app)
+    {output, status} = InstallApp.run(app, "mix", ["gizzard.install", "--yes"])
+    assert output =~ refused
+    assert status == 1, output
+    assert InstallApp.snapshot(app) == before
   end
 
   # Vite as its documentation sets it up beside a server: no `phoenix_vite`, another port, an older version, and

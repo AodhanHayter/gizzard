@@ -55,8 +55,8 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ612` | router | `plug Gizzard.SSR` needs the `lazy_html` package, and the environment does not have it. `mix phx.new` asks for it in tests only |
 | `GZ701` | Vite configuration | `gizzard()` got no Solid plugin. Pass the default export of `@solidjs/vite-plugin`: `gizzard(solid)` |
 | `GZ702` | `mix gizzard.install`, warning | Gizzard added nothing to a file, or did not install the npm packages. The message gives the lines to add and where, or what to run |
-| `GZ703` | `mix gizzard.install` | The installer stopped and wrote nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way, and not with Vite in `assets/`. The message says what it found |
-| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and writes nothing. Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
+| `GZ703` | `mix gizzard.install` | The installer stopped and changed no file: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way, and not with Vite in `assets/`. The message says what it found. See [below](#when-the-installer-stops) |
+| `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and changes no file: see [below](#when-the-installer-stops). Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
 | `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
 | `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2.18 |
 | `GZ803` | `mix gizzard.doctor` | The LiveView JavaScript client is not the server's version |
@@ -84,3 +84,19 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ902` | `mix gizzard.gen.island` | The name is taken, by an island, a function or a component file. Nothing was written |
 | `GZ903` | `mix gizzard.gen.island` | There is no islands module to write to, or more than one: name it with `--module` |
 | `GZ904` | `mix gizzard.gen.island` | The declaration and the component were written, and `mix gizzard.types` failed after that. Its output is above the message |
+
+## When the installer stops
+
+The installer itself changes no file then. If `mix igniter.install` ran it, `gizzard` and `phoenix_vite` were added to
+`mix.exs` and `mix.lock` before, and they stay there. To take them out again, run
+`mix igniter.remove gizzard phoenix_vite`, without a package that you had already.
+
+The exit status depends on the command:
+
+| Command | Exit status when the installer stops |
+|---|---|
+| `mix igniter.install gizzard` | 0. Igniter exits so for every package whose installer stops |
+| `mix gizzard.install` | 1 |
+
+So a script or an agent that runs `mix igniter.install gizzard` must run `mix gizzard.doctor` after it. That exits
+with 1 while the setup is incomplete.

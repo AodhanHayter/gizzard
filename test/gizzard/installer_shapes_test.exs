@@ -7,6 +7,7 @@ defmodule Gizzard.InstallerShapesTest do
   use ExUnit.Case, async: false
 
   alias Gizzard.Shapes
+  alias Mix.Tasks.Gizzard.Install
 
   # What compiles with the packages that this repository has. `test/install/` compiles the default application.
   @plain ~w(--no-ecto --no-mailer --no-gettext --no-dashboard)
@@ -39,14 +40,17 @@ defmodule Gizzard.InstallerShapesTest do
   defp assert_changed(result, paths),
     do: assert(Enum.sort(result.changed) == Enum.sort(paths))
 
-  # Nothing changed, one issue with that code, and it says what was found.
+  # Nothing changed, one issue with that code, and it says what was found and how to take out what
+  # `mix igniter.install` had added before.
   defp assert_refused(files, code, found, arguments \\ []) do
     result = Shapes.install(files, arguments)
     assert result.changed == []
     assert [issue] = result.issues
     assert issue =~ "gizzard #{code}: `mix gizzard.install`"
-    assert issue =~ "stopped and wrote nothing"
+    assert issue =~ "stopped and changed no file"
     assert issue =~ found
+    assert issue =~ "it had added gizzard and phoenix_vite to mix.exs and mix.lock before"
+    assert issue =~ "`mix igniter.remove gizzard phoenix_vite`"
     issue
   end
 
@@ -441,8 +445,6 @@ defmodule Gizzard.InstallerShapesTest do
 
         assert issue =~ "which it keeps and adds to"
         assert issue =~ "the getting started guide has every step"
-        # Its dependencies are there already.
-        assert issue =~ "it has already added gizzard and phoenix_vite to mix.exs"
       end
     end
 
@@ -508,6 +510,18 @@ defmodule Gizzard.InstallerShapesTest do
         Shapes.replace(new, "lib/my_app_web/endpoint.ex", "plug MyAppWeb.Router", "plug :route")
 
       assert_refused(files, "GZ704", "found no endpoint with `plug MyAppWeb.Router`")
+    end
+
+    # As a command, and not composed as above: Igniter prints the refusal, and Mix would exit with 0.
+    test "with exit status 1", %{new: new} do
+      printed =
+        Shapes.in_app(Map.delete(new, @router), fn ->
+          ExUnit.CaptureIO.capture_io(:stderr, fn ->
+            assert catch_exit(Install.run(["--yes"])) == {:shutdown, 1}
+          end)
+        end)
+
+      assert printed =~ "gizzard GZ704: `mix gizzard.install` found no Phoenix router"
     end
   end
 

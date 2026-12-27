@@ -65,10 +65,12 @@ What it does with the assets depends on what builds them:
 | As `mix phx.new` of Phoenix 1.8 writes them | Moves them to Vite with `phoenix_vite` |
 | As Phoenix 1.7 wrote them, with Tailwind 4 | The same, and prints the tags for your root layout |
 | Vite, with its configuration and `package.json` in `assets/` | Keeps your setup and adds to it, whether `phoenix_vite` or you wrote it |
-| Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703`, says what it found and writes nothing |
+| Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703` and says what it found. It changes no file then, but `mix igniter.install` has already added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` |
 
 In the last case move the build to Vite in `assets/` first and run the installer again, or
-[set Gizzard up by hand](#set-it-up-by-hand).
+[set Gizzard up by hand](#set-it-up-by-hand). To take the two packages out again instead, run
+`mix igniter.remove gizzard phoenix_vite`, without a package that you had already. `mix igniter.install` exits with 0
+in this case too, so a script must run `mix gizzard.doctor` after it, which exits with 1 while the setup is incomplete.
 
 Then start the server and open `/gizzard`:
 
@@ -176,7 +178,7 @@ mix igniter.install phoenix_vite
 ```
 <!-- /code -->
 
-2. Add `{:gizzard, "~> 0.1.0-alpha.1"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
+2. Add `{:gizzard, "~> 0.1.0-alpha.2"}` to `deps` in `mix.exs`, and Gizzard's compiler to `compilers:`:
 
 <!-- code: examples/demo/mix.exs#compilers -->
 ```elixir

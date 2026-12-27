@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
-## Unreleased
+## 0.1.0-alpha.2 (2026-12-27)
 
 - The steps to set Gizzard up by hand are complete: how to get Vite, commands for the npm packages, a whole islands
   module, a page with its route, the test endpoint's watcher and `translate_error`.
@@ -11,6 +11,10 @@ the API.
   and its line for `config/dev.exs` compiles when it is copied.
 - The pages in the guides on streams, forms and Ash no longer use an island that only the example application has.
 - The Dockerfile of the deployment guide no longer names a requirement that Hex cannot resolve.
+- `mix gizzard.install` exits with status 1 when it refuses an application (`GZ703`, `GZ704`). `mix igniter.install`
+  still exits with 0 then, as for every package: check with `mix gizzard.doctor`.
+- A refusal no longer says that nothing was written. It says that `mix igniter.install` has added `gizzard` and
+  `phoenix_vite`, and how to take them out again.
 
 ## 0.1.0-alpha.1 (2026-12-27)
 
