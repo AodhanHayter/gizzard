@@ -105,7 +105,10 @@ defmodule Gizzard.Setup.Build do
       Enum.find_value([dev, parse(read.("config/prod.exs"))], fn other ->
         if configs(other, :esbuild) ++ configs(other, :tailwind) != [],
           do: "esbuild or Tailwind is configured outside config/config.exs"
-      end) || watchers(dev)
+      end) || watchers(dev) ||
+      if(Enum.any?(pairs(dev), &match?({:static_url, _}, &1)),
+        do: "config/dev.exs sets static_url, which would become the address of Vite's server"
+      )
   end
 
   # One `config :esbuild, version: ..., my_app: [args: ..., cd: ..., env: ...]`.
