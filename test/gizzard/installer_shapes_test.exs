@@ -126,6 +126,13 @@ defmodule Gizzard.InstallerShapesTest do
 
       assert result.files["assets/vite.config.mjs"] =~
                ~s|server: {\n    origin: "http://localhost:5173",\n    port: 5173,|
+
+      assert printed(result) =~ "A release needs Node 24 or later"
+      # And a run without the option leaves it on, and says so.
+      again = Shapes.install(result.files)
+      assert again.files[@router] == result.files[@router]
+      assert printed(again) =~ "A release needs Node 24 or later"
+      refute printed(again) =~ "Islands render in the browser"
     end
 
     test "with every default of the generator is installed without a warning" do

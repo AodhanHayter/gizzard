@@ -549,6 +549,10 @@ defmodule Gizzard.Setup.Installer do
   end
 
   defp notices(igniter, context) do
+    # An earlier run may have added it, and a run without the option does not take it away.
+    plugs = source(igniter, context.router) <> source(igniter, context.endpoint)
+    context = %{context | ssr: context.ssr or plugs =~ ~r/^\s*plug[\s(]+Gizzard\.SSR\b/m}
+
     igniter
     |> result(context)
     |> replaced(context)
