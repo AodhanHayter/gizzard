@@ -9,8 +9,9 @@ the API.
   `.well-known/assetlinks.json` and your own files in `priv/static/assets/` were not moved out of it. Files behind a
   link were taken out of the directory that it leads to, files in `priv/ssr/` were deleted too, and uploads that git
   ignores were moved to where it does not. The installer now stops with `GZ703` before it changes a file, names these files
-  and says what to do with each. It also stops after `mix phx.digest`, whose copies it moved for good. If you installed an
-  earlier version, run `mix gizzard.doctor` before the next build, and look for lost files in version control or a backup.
+  and says what to do with each. It also stops after `mix phx.digest`, whose copies it moved for good, and names a `.gz` of
+  yours that `mix phx.digest.clean --all` would delete with them. If you installed an earlier
+  version, run `mix gizzard.doctor` before the next build, and look for lost files in version control or a backup.
 - `mix gizzard.doctor` names the files in `priv/static/` that the next build with Vite deletes (`GZ826`). After a build
   it cannot tell them from files that a plugin of Vite writes, so it names both and does not fail. It also finds an
   endpoint that still starts esbuild or Tailwind in place of the Vite that its layout asks for (`GZ827`).

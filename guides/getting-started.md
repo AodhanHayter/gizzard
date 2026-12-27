@@ -195,7 +195,8 @@ writes the server bundle to `../priv/ssr`. The root layout must load the entry f
    build then deletes what is left there:
 
    - If there is a `cache_manifest.json`, run `mix phx.digest.clean --all`. The commands would move the digested copies
-     too, and browsers would get old ones.
+     too, and browsers would get old ones. First move a `.gz` of your own that lies beside a file of the same name, such
+     as `data.csv.gz` beside `data.csv`, to `assets/public/`: the command deletes it as well.
    - Move uploads, and what else your application writes itself, to a directory outside `priv/static/`, and let the
      application write them there. In `assets/public/` git may no longer ignore them, and each build copies them.
    - Move dotfiles such as `.well-known/assetlinks.json` to the same path under `assets/public/`. The commands pass over

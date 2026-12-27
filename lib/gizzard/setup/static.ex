@@ -37,10 +37,12 @@ defmodule Gizzard.Setup.Static do
         ]
 
       exists?(Path.join(@static, "cache_manifest.json")) ->
-        [
-          {"`mix phx.digest` wrote this, and copies of your files that would stay as they are for good. Delete them " <>
-             "with `mix phx.digest.clean --all`.", [Path.join(@static, "cache_manifest.json")]}
-        ]
+        own_compressed() ++
+          [
+            {"`mix phx.digest` wrote this, and copies of your files that would stay as they are for good. Delete " <>
+               "them with `mix phx.digest.clean --all`. It also deletes a .gz of yours that lies beside a file of the " <>
+               "same name.", [Path.join(@static, "cache_manifest.json")]}
+          ]
 
       true ->
         ignored = ignored()
@@ -50,6 +52,38 @@ defmodule Gizzard.Setup.Static do
         |> Map.delete(nil)
         |> Enum.sort_by(&elem(&1, 1))
     end
+  end
+
+  # `mix phx.digest.clean --all` deletes the .gz of each digested file. One that does not hold that file is not the
+  # work of `mix phx.digest`, or of an older one.
+  defp own_compressed do
+    with {:ok, content} <- File.read(Path.join(@static, "cache_manifest.json")),
+         {:ok, %{"digests" => %{} = digests}} <- JSON.decode(content),
+         names = for({_, %{"logical_path" => name}} <- digests, not (name =~ @built), do: name),
+         [_ | _] = own <- names |> Enum.uniq() |> Enum.sort() |> Enum.filter(&own_compressed?/1) do
+      [
+        {"First move these to the same path under assets/public/, or they are deleted with the files below. They " <>
+           "do not hold the file of that name beside them.",
+         Enum.map(own, &"#{@static}/#{&1}.gz")}
+      ]
+    else
+      _ -> []
+    end
+  end
+
+  defp own_compressed?(name) do
+    path = Path.join(@static, name)
+
+    case File.read(path <> ".gz") do
+      {:ok, compressed} -> File.read(path) != {:ok, gunzip(compressed)}
+      {:error, reason} -> reason != :enoent
+    end
+  end
+
+  defp gunzip(content) do
+    :zlib.gunzip(content)
+  rescue
+    ErlangError -> nil
   end
 
   defp advice(path, ignored) do

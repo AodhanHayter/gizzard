@@ -775,6 +775,37 @@ defmodule Gizzard.InstallerShapesTest do
       assert message =~ "mix phx.digest.clean --all"
     end
 
+    # The command deletes each file of that name, whoever wrote it.
+    test "the installer, for a .gz that `mix phx.digest.clean --all` would delete", %{new: new} do
+      manifest =
+        JSON.encode!(%{
+          "digests" =>
+            for name <- ~w(data.csv backup.tar gone.csv robots.txt assets/js/app.js), into: %{} do
+              {"#{name}-digested", %{"logical_path" => name}}
+            end
+        })
+
+      files =
+        new
+        |> static(~w(data.csv backup.tar), "now")
+        |> static(~w(data.csv.gz gone.csv.gz), :zlib.gzip("last year's"))
+        |> static(~w(backup.tar.gz), "not even gzip")
+        # Of `mix phx.digest`: the same as the file beside it, and of an older build.
+        |> static(~w(robots.txt.gz), :zlib.gzip(new["priv/static/robots.txt"]))
+        |> static(~w(assets/js/app.js.gz), :zlib.gzip("old"))
+        |> static(~w(cache_manifest.json), manifest)
+
+      message =
+        assert_kept(files, [
+          "priv/static/backup.tar.gz",
+          "priv/static/data.csv.gz",
+          "priv/static/gone.csv.gz",
+          "priv/static/cache_manifest.json"
+        ])
+
+      assert message =~ "First move these to the same path under assets/public/"
+    end
+
     # In place of the applications above, once it is installed: its public files are in assets/public/ too.
     defp installed(paths) do
       public =
