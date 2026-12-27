@@ -1,15 +1,24 @@
 defmodule Gizzard.MixProject do
   use Mix.Project
 
-  # `GIZZARD_LIVE_VIEW=main` runs everything against the `main` branch of LiveView, with dependencies, a build and
-  # a lock file of its own, all under `tmp/`.
+  @version "0.1.0"
+
+  # `GIZZARD_LIVE_VIEW=main` runs everything against the `main` branch of LiveView, and `GIZZARD_DEPS=oldest` against
+  # the versions in `@oldest`. Each has dependencies, a build and a lock file of its own, all under `tmp/`.
   @live_view_main System.get_env("GIZZARD_LIVE_VIEW") == "main"
+  @oldest_deps not @live_view_main and System.get_env("GIZZARD_DEPS") == "oldest"
+
+  @tmp (cond do
+          @live_view_main -> "tmp/live_view_main"
+          @oldest_deps -> "tmp/oldest"
+          true -> "tmp"
+        end)
 
   def project do
     paths() ++
       [
         app: :gizzard,
-        version: "0.1.0",
+        version: @version,
         elixir: "~> 1.20",
         elixirc_paths: elixirc_paths(Mix.env()),
         start_permanent: Mix.env() == :prod,
@@ -21,23 +30,14 @@ defmodule Gizzard.MixProject do
       ]
   end
 
-  if @live_view_main do
-    defp paths do
-      [
-        lockfile: "tmp/live_view_main/mix.lock",
-        deps_path: "tmp/live_view_main/deps",
-        build_path: "tmp/live_view_main/_build"
-      ]
-    end
+  @doc "The directory for what this run writes, from the project's root."
+  def tmp, do: @tmp
 
-    # Overrides, because the requirement of `ash_phoenix` does not match a development version.
-    defp live_view do
-      {:phoenix_live_view,
-       github: "phoenixframework/phoenix_live_view", branch: "main", override: true}
-    end
-  else
+  if @tmp == "tmp" do
     defp paths, do: []
-    defp live_view, do: {:phoenix_live_view, "~> 1.2"}
+  else
+    defp paths,
+      do: [lockfile: "#{@tmp}/mix.lock", deps_path: "#{@tmp}/deps", build_path: "#{@tmp}/_build"]
   end
 
   def cli do
@@ -64,32 +64,99 @@ defmodule Gizzard.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
 
-  defp deps do
+  # What an application may have. Each floor is the oldest version that the whole of `mix test.all` and
+  # `mix test.install` pass with, or a newer one for the reason beside it. docs/design/phase-7-notes.md has the evidence.
+  def requirements do
     [
-      {:phoenix, "~> 1.8"},
-      live_view(),
+      # Before 1.7.21 its client loses a connect that follows a disconnect at once.
+      {:phoenix, "~> 1.7 and >= 1.7.21"},
+      # Before 1.2.12 a slot in a locked form stops the page. 1.2.17 has the last security fixes.
+      {:phoenix_live_view, "~> 1.2 and >= 1.2.18"},
+      # As LiveView asks for them.
+      {:phoenix_html, "~> 3.3 or ~> 4.0"},
+      {:plug, "~> 1.15"},
       # For `Gizzard.SSR` and `Gizzard.Test`. Optional as in LiveView, because `mix phx.new` asks for it in tests
-      # only, and Mix refuses a second, unrestricted requirement.
-      {:lazy_html, "~> 0.1", optional: true},
+      # only, and Mix refuses a second, unrestricted requirement. 0.1.13 has the fix of CVE-2026-92106.
+      {:lazy_html, "~> 0.1.13", optional: true},
       {:telemetry, "~> 1.0"},
       {:decimal, "~> 2.0 or ~> 3.0", optional: true},
-      # For `mix gizzard.install` only.
-      {:igniter, "~> 0.9", optional: true},
-      {:ecto, "~> 3.15", optional: true},
-      {:ash, "~> 3.42", optional: true},
-      {:ash_phoenix, "~> 2.3", only: :test},
-      {:phoenix_ecto, "~> 4.7", only: :test},
+      # For `mix gizzard.install` only. With an older one, `mix igniter.install` of `igniter_new` 0.5.35 never ends.
+      {:igniter, "~> 0.6 and >= 0.6.18", optional: true},
+      {:ecto, "~> 3.12", optional: true},
+      # Older ones lose the place of an error in a list of a form. Those before 3.24 hand over a forbidden field of an
+      # embedded resource in plain, and it reaches the browser.
+      {:ash, "~> 3.33 and >= 3.33.10", optional: true},
+      # Gizzard does not call it. Older ones mix up the rows of a list that are moved or removed, without an error.
+      {:ash_phoenix, "~> 2.3 and >= 2.3.27", optional: true},
+      {:phoenix_ecto, "~> 4.4 and >= 4.4.3", only: :test},
       # The SAT solver that Ash policies need.
-      {:simple_sat, "~> 0.1", only: :test},
+      {:simple_sat, "~> 0.1 and >= 0.1.1", only: :test},
       {:bandit, "~> 1.0", only: :test},
       # The installer's tests run it in memory on what `mix phx.new` writes.
-      {:phx_new, "~> 1.8", only: :test, runtime: false},
+      {:phx_new, "~> 1.8.19", only: :test, runtime: false},
       {:phoenix_vite, "~> 0.6", only: :test, runtime: false},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       # Validates the usage rules that applications' agents read.
       {:usage_rules, "~> 1.3", only: :dev, runtime: false}
     ]
+  end
+
+  # The oldest version that each requirement above allows. Change both together: `test/gizzard/package_test.exs` fails
+  # when they disagree.
+  @oldest [
+    phoenix: "1.7.21",
+    phoenix_live_view: "1.2.18",
+    phoenix_html: "3.3.0",
+    plug: "1.15.0",
+    lazy_html: "0.1.13",
+    telemetry: "1.0.0",
+    decimal: "2.0.0",
+    igniter: "0.6.18",
+    ecto: "3.12.0",
+    ash: "3.33.10",
+    ash_phoenix: "2.3.27",
+    phoenix_ecto: "4.4.3",
+    simple_sat: "0.1.1",
+    bandit: "1.0.0",
+    phx_new: "1.8.19",
+    phoenix_vite: "0.6.0",
+    credo: "1.7.19",
+    ex_doc: "0.40.0",
+    usage_rules: "1.3.0"
+  ]
+
+  def oldest, do: @oldest
+
+  cond do
+    @live_view_main ->
+      # Overrides, because the requirement of `ash_phoenix` does not match a development version.
+      defp deps do
+        List.keystore(
+          requirements(),
+          :phoenix_live_view,
+          0,
+          {:phoenix_live_view,
+           github: "phoenixframework/phoenix_live_view", branch: "main", override: true}
+        )
+      end
+
+    @oldest_deps ->
+      # Overrides, because the oldest version of one can ask for a newer one of another: Ash does for Ecto.
+      defp deps do
+        for dependency <- requirements() do
+          {name, options} =
+            case dependency do
+              {name, _} -> {name, []}
+              {name, _, options} -> {name, options}
+            end
+
+          {name, "== #{Keyword.fetch!(@oldest, name)}", [override: true] ++ options}
+        end
+      end
+
+    true ->
+      defp deps, do: requirements()
   end
 
   # `priv/static/` is built by `npm run build`, which the `hex.build` and `hex.publish` aliases run first.
@@ -121,6 +188,20 @@ defmodule Gizzard.MixProject do
     ]
   end
 
+  # `npm ci`, and for the oldest versions the oldest that `peerDependencies` allows, until the next `npm ci`.
+  if @oldest_deps do
+    defp npm do
+      %{"peerDependencies" => peers} = JSON.decode!(File.read!("package.json"))
+      oldest = for {name, "^" <> version} <- peers, do: " #{name}@#{version}"
+      ["cmd npm ci", "cmd npm install --no-save#{oldest}"]
+    end
+
+    defp npm_again, do: ["cmd npm ci"]
+  else
+    defp npm, do: ["cmd npm ci"]
+    defp npm_again, do: []
+  end
+
   defp aliases do
     browser = [
       "cmd npx playwright install chromium firefox webkit",
@@ -128,17 +209,25 @@ defmodule Gizzard.MixProject do
     ]
 
     # The example application, with its own dependencies: compiled, type-checked, tested and driven in Chromium.
-    # `GIZZARD_LIVE_VIEW` is this repository's own, so it is emptied for it.
-    demo = "cmd --cd examples/demo env GIZZARD_LIVE_VIEW= "
+    # The two variables are this repository's own, so they are emptied for it. For the oldest versions it is a copy that
+    # has them in its lock file.
+    {directory, copy} =
+      if @oldest_deps,
+        do: {"tmp/oldest/demo", ["run --no-start -e Gizzard.OldestDeps.example!()"]},
+        else: {"examples/demo", []}
 
-    example = [
-      demo <> "MIX_ENV=dev mix deps.get",
-      demo <> "MIX_ENV=dev mix compile --warnings-as-errors",
-      demo <> "MIX_ENV=dev mix assets.setup",
-      "cmd --cd examples/demo/assets npm exec -- tsc -p .",
-      demo <> "MIX_ENV=test mix test --warnings-as-errors",
-      "cmd npx playwright test -c examples/demo/playwright.config.ts"
-    ]
+    demo = "cmd --cd #{directory} env GIZZARD_LIVE_VIEW= GIZZARD_DEPS= "
+
+    example =
+      copy ++
+        [
+          demo <> "MIX_ENV=dev mix deps.get",
+          demo <> "MIX_ENV=dev mix compile --warnings-as-errors",
+          demo <> "MIX_ENV=dev mix assets.setup",
+          "cmd --cd #{directory}/assets npm exec -- tsc -p .",
+          demo <> "MIX_ENV=test mix test --warnings-as-errors",
+          "cmd npx playwright test -c #{directory}/playwright.config.ts"
+        ]
 
     # A package without the built JavaScript installs and then does nothing.
     package = ["cmd npm ci", "cmd npm run build"]
@@ -149,25 +238,29 @@ defmodule Gizzard.MixProject do
       # The npm packages and the bundles come first: the Elixir tests type-check generated files with `tsc`, and
       # render islands with the test application's server bundle.
       "test.all":
-        ["deps.get", "cmd npm ci", "cmd npm run build", "cmd npm run build:test-app", "test"] ++
+        ["deps.get"] ++
+          npm() ++
+          ["cmd npm run build", "cmd npm run build:test-app", "test"] ++
           browser ++
           [
             "test.example",
             "cmd env MIX_ENV=dev mix docs --warnings-as-errors",
             "cmd env MIX_ENV=dev mix usage_rules.validate usage-rules.md usage-rules/*.md"
           ],
-      "test.browser": ["cmd npm ci" | browser],
+      "test.browser": npm() ++ browser ++ npm_again(),
       guides: ["run --no-start -e Gizzard.Guides.write!()"],
       "test.example":
-        ["cmd npm ci", "cmd npm run build", "cmd npx playwright install chromium"] ++ example,
+        npm() ++
+          ["cmd npm run build", "cmd npx playwright install chromium"] ++ example ++ npm_again(),
       # Gizzard installed into generated applications: minutes, and the network.
-      "test.install": [
-        "deps.get",
-        "cmd npm ci",
-        "cmd npm run build",
-        "cmd npx playwright install chromium",
-        "test --only install"
-      ],
+      "test.install":
+        ["deps.get"] ++
+          npm() ++
+          [
+            "cmd npm run build",
+            "cmd npx playwright install chromium",
+            "test --only install"
+          ] ++ npm_again(),
       "test.server": ["run test/support/server.exs"]
     ]
   end

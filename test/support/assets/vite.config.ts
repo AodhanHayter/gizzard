@@ -3,10 +3,18 @@ import solid from "@solidjs/vite-plugin";
 import gizzard from "gizzard/vite";
 import { defineConfig } from "vite";
 
-// `GIZZARD_LIVE_VIEW=main` bundles the client of LiveView's `main` branch, which mix.exs fetches, and has an output
-// directory of its own.
-const main = process.env["GIZZARD_LIVE_VIEW"] === "main";
-const tmp = join(import.meta.dirname, "../../../tmp", main ? "live_view_main" : "");
+// `GIZZARD_LIVE_VIEW=main` and `GIZZARD_DEPS=oldest` bundle the clients of the versions that mix.exs fetches for them,
+// and have an output directory of their own.
+function ownDirectory(): string {
+  if (process.env["GIZZARD_LIVE_VIEW"] === "main") {
+    return "live_view_main";
+  }
+  return process.env["GIZZARD_DEPS"] === "oldest" ? "oldest" : "";
+}
+
+const own = ownDirectory();
+const tmp = join(import.meta.dirname, "../../../tmp", own);
+const client = (name: string): string => join(tmp, "deps", name);
 
 /** Where the bundle `name` of the test application goes. */
 export const bundle = (name: string): string => join(tmp, "test_app", name);
@@ -17,7 +25,10 @@ export default defineConfig({
   publicDir: false,
   plugins: [gizzard(solid)],
   resolve: {
-    alias: main ? { phoenix_live_view: join(tmp, "deps/phoenix_live_view") } : {},
+    alias:
+      own === ""
+        ? {}
+        : { phoenix: client("phoenix"), phoenix_live_view: client("phoenix_live_view") },
   },
   build: {
     outDir: bundle("client"),

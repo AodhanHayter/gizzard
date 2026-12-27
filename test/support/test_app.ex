@@ -2,18 +2,14 @@ defmodule Gizzard.TestApp do
   @moduledoc false
   # The application that the tests drive. Test environment only.
 
+  alias Ash.DataLayer.Ets.TableManager
+  alias Ash.Domain.Info
   alias Gizzard.TestApp.SSR
 
   @port 4747
 
-  # The bundles that `npm run build:test-app` writes. `GIZZARD_LIVE_VIEW=main` has its own: see mix.exs.
-  @bundles Path.expand(
-             if(System.get_env("GIZZARD_LIVE_VIEW") == "main",
-               do: "../../tmp/live_view_main/test_app",
-               else: "../../tmp/test_app"
-             ),
-             __DIR__
-           )
+  # The bundles that `npm run build:test-app` writes.
+  @bundles Path.expand("#{Gizzard.MixProject.tmp()}/test_app")
 
   def bundle(path), do: Path.join(@bundles, path)
 
@@ -30,6 +26,11 @@ defmodule Gizzard.TestApp do
     )
 
     Application.put_env(:gizzard, :ssr, SSR)
+
+    # Older versions of Ash say that an in-memory table is not there while another process is making it.
+    for resource <- Info.resources(Gizzard.TestApp.Domain),
+        do: {:ok, _} = TableManager.start(resource, nil)
+
     # The pools start Node processes, so only the application that serves pages has them.
     pools = if Keyword.fetch!(opts, :server), do: SSR.pools(), else: []
 

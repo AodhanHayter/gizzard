@@ -7,11 +7,8 @@ defmodule Gizzard.MixProjectTest do
   @moduletag timeout: 600_000
 
   @root File.cwd!()
-  # `GIZZARD_LIVE_VIEW=main` has dependencies of its own (see mix.exs), so its projects are kept apart too.
-  @tmp Path.join(
-         @root,
-         if(System.get_env("GIZZARD_LIVE_VIEW") == "main", do: "tmp/live_view_main", else: "tmp")
-       )
+  # A run with dependencies of its own (see mix.exs) keeps its projects apart too.
+  @tmp Path.join(@root, Gizzard.MixProject.tmp())
   @deps_path Mix.Project.deps_path()
   @lockfile Path.join(@root, Mix.Project.config()[:lockfile])
   @fixture Path.join(@tmp, "fixture_app")
@@ -30,7 +27,7 @@ defmodule Gizzard.MixProjectTest do
         compilers: compilers(System.get_env("GIZZARD_FIRST")),
         deps_path: #{inspect(@deps_path)},
         # `lazy_html` as `mix phx.new` asks for it: the tests read pages with it.
-      deps: [{:gizzard, path: #{inspect(@root)}}, {:decimal, "~> 3.0"}, {:lazy_html, "~> 0.1"}]
+      deps: [{:gizzard, path: #{inspect(@root)}}, {:decimal, ">= 0.0.0"}, {:lazy_html, "~> 0.1"}]
       ]
     end
 

@@ -24,11 +24,11 @@ defmodule Gizzard.Doctor.Packages do
     version = app_version(:phoenix_live_view)
 
     Check.that(
-      version != nil and Version.match?(version, "~> 1.2", allow_pre: true),
+      version != nil and Version.match?(version, "~> 1.2 and >= 1.2.18", allow_pre: true),
       "GZ802",
       {"LiveView #{version}",
-       "LiveView is #{version || "not there"}, and Gizzard needs 1.2 or later",
-       ~s|Ask for {:phoenix_live_view, "~> 1.2"} in mix.exs and run mix deps.get.|}
+       "LiveView is #{version || "not there"}, and Gizzard needs 1.2.18 or later",
+       ~s|Ask for {:phoenix_live_view, "~> 1.2"} in mix.exs and run mix deps.update phoenix_live_view.|}
     )
   end
 
@@ -155,10 +155,10 @@ defmodule Gizzard.Doctor.Packages do
 
         [version] ->
           Check.that(
-            Version.match?(version, "~> 2.0 and >= 2.0.6"),
+            Version.match?(version, "~> 2.0"),
             "GZ806",
             {"one copy of #{name}, #{version}",
-             "#{name} is #{version}, and Gizzard needs 2.0.6 or later",
+             "#{name} is #{version}, and Gizzard needs 2.0.0 or later",
              ~s|Ask for "#{name}": "^2.0.6" in assets/package.json and run npm --prefix assets install.|},
             file: "assets/package.json"
           )

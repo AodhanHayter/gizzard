@@ -51,7 +51,7 @@ defmodule Gizzard.TestApp.ColumnTypes.Line do
   use Ash.Resource, domain: nil, data_layer: Ash.DataLayer.Ets
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :title, :string, public?: true
     attribute :price, :decimal, public?: true
     attribute :basket_id, :uuid, public?: true
@@ -67,7 +67,7 @@ defmodule Gizzard.TestApp.ColumnTypes.Basket do
   alias Gizzard.TestApp.ColumnTypes.Slug
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :slug, Slug, public?: true, allow_nil?: false
     attribute :origin, Point, public?: true, allow_nil?: false
     attribute :kind, :atom, public?: true, allow_nil?: false, constraints: [one_of: [:a, :b]]

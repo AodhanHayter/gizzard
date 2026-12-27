@@ -6,6 +6,8 @@ defmodule Gizzard.InstallApp do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
+  alias Gizzard.OldestDeps
+
   @repository Path.expand("../..", __DIR__)
   @archives Path.join(@repository, "tmp/mix_archives")
   @browser Path.join(@repository, "test/install/browser.mjs")
@@ -15,7 +17,7 @@ defmodule Gizzard.InstallApp do
   @igniter_new "0.5.35"
 
   # Unset in every command, so that this run's own settings do not reach the application.
-  @unset ~w(MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW)
+  @unset ~w(MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW GIZZARD_DEPS)
 
   @doc "Generates a new application, without its dependencies, and returns its directory."
   def new!(name, arguments \\ []) do
@@ -28,7 +30,9 @@ defmodule Gizzard.InstallApp do
     parent = String.trim(parent)
 
     mix!(parent, ["phx.new", "my_app", "--no-version-check", "--no-install"] ++ arguments)
-    Path.join(parent, "my_app")
+    app = Path.join(parent, "my_app")
+    if OldestDeps.on?(), do: OldestDeps.lock!(app)
+    app
   end
 
   defp archives! do
@@ -248,6 +252,7 @@ defmodule Gizzard.InstallApp do
   the port of the application's Vite server.
   """
   def dev!(app, path, spec, vite \\ 5173) do
+    if OldestDeps.on?(), do: OldestDeps.assert_locked(app)
     server = serve!(System.find_executable("mix"), ["phx.server"], app, [4000, vite])
     browser!("http://localhost:4000#{path}", spec)
     stop!(server)

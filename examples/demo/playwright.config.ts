@@ -15,7 +15,13 @@ export default defineConfig({
     command: "mix phx.server",
     // Phoenix starts Vite after it listens. A page asked for before Vite listens is sent without server rendering.
     url: `http://localhost:${vitePort}/@vite/client`,
-    env: { PORT: `${port}`, VITE_PORT: `${vitePort}`, MIX_ENV: "dev", GIZZARD_LIVE_VIEW: "" },
+    env: {
+      PORT: `${port}`,
+      VITE_PORT: `${vitePort}`,
+      MIX_ENV: "dev",
+      GIZZARD_LIVE_VIEW: "",
+      GIZZARD_DEPS: "",
+    },
     reuseExistingServer: false,
     timeout: 120_000,
   },

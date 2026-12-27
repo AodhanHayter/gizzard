@@ -70,7 +70,7 @@ else
     def run(_args) do
       Mix.raise(
         "gizzard GZ703: `mix gizzard.install` needs Igniter, which is not a dependency of this project. Expected " <>
-          "{:igniter, \"~> 0.9\", only: [:dev, :test]} in deps. Run `mix igniter.install gizzard` instead, which " <>
+          "{:igniter, \"~> 0.6\", only: [:dev, :test]} in deps. Run `mix igniter.install gizzard` instead, which " <>
           "brings Igniter with it, or add that line and run `mix deps.get`."
       )
     end

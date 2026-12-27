@@ -38,7 +38,7 @@ defmodule Gizzard.TestApp.PurchasePart do
   end
 
   attributes do
-    uuid_primary_key :id, public?: true
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0, public?: true
     attribute :label, :string, public?: true, allow_nil?: false
   end
 end
@@ -64,7 +64,7 @@ defmodule Gizzard.TestApp.PurchaseLine do
   end
 
   attributes do
-    uuid_primary_key :id, public?: true
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0, public?: true
     attribute :name, :string, public?: true, allow_nil?: false
     attribute :qty, :integer, public?: true, constraints: [min: 1]
     attribute :parts, {:array, Gizzard.TestApp.PurchasePart}, public?: true, default: []
@@ -130,7 +130,7 @@ defmodule Gizzard.TestApp.Purchase do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :email, :string, public?: true, allow_nil?: false
     attribute :note, :string, public?: true
     attribute :count, :integer, public?: true, constraints: [min: 1]
@@ -214,7 +214,7 @@ defmodule Gizzard.TestApp.Site do
   end
 
   attributes do
-    uuid_primary_key :id, public?: true
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0, public?: true
     attribute :name, :string, public?: true
     attribute :alarm, :boolean, public?: true
   end
@@ -259,7 +259,7 @@ defmodule Gizzard.TestApp.Employee do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :name, :string, public?: true, allow_nil?: false
     attribute :salary, :string, public?: true
     # An empty text is a value of its own here, and not `nil`.
@@ -320,7 +320,7 @@ defmodule Gizzard.TestApp.Note do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :text, :string, public?: true, allow_nil?: false
     attribute :internal, :string, default: "SECRET-note-internal"
     attribute :tag, :ci_string, public?: true
@@ -379,7 +379,7 @@ defmodule Gizzard.TestApp.Comment do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :text, :string, public?: true
     attribute :mood, :atom, public?: true, constraints: [one_of: [:happy, :sad]]
 
@@ -410,7 +410,7 @@ defmodule Gizzard.TestApp.Ticket do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :title, :string, public?: true
     # Private and not `sensitive?`, so Ash's `inspect` prints it.
     attribute :internal, :string
@@ -513,7 +513,7 @@ defmodule Gizzard.TestApp.Person do
   end
 
   attributes do
-    uuid_primary_key :id
+    uuid_primary_key :id, default: &Ecto.UUID.generate/0
     attribute :name, :string, public?: true, allow_nil?: false
     attribute :salary, :string, public?: true
     attribute :address, Gizzard.TestApp.Address, public?: true

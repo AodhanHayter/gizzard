@@ -51,9 +51,11 @@ defmodule Gizzard.Shapes do
   """
   def install(files, arguments \\ [], task \\ "gizzard.install") do
     igniter =
-      [app_name: :my_app, files: files]
-      |> Igniter.Test.test_project()
-      |> Igniter.compose_task(task, arguments)
+      keeping_env(fn ->
+        [app_name: :my_app, files: files]
+        |> Igniter.Test.test_project()
+        |> Igniter.compose_task(task, arguments)
+      end)
 
     # `Igniter.Test` adds what `mix new` writes and `mix phx.new` does not.
     before = Map.new(files)
@@ -77,6 +79,23 @@ defmodule Gizzard.Shapes do
       {:error, issues} ->
         %{files: before, changed: [], issues: issues, warnings: [], notices: [], tasks: []}
     end
+  end
+
+  # Igniter evaluates the application's `config/config.exs` into this VM. Before 0.8.4 it puts back what it changed and
+  # leaves what it added, such as `:translate_error`, for the tests that run next.
+  defp keeping_env(fun) do
+    before =
+      for {app, _, _} <- Application.loaded_applications(),
+          do: {app, Application.get_all_env(app)}
+
+    result = fun.()
+
+    for {app, env} <- before,
+        {key, _} <- Application.get_all_env(app),
+        not Keyword.has_key?(env, key),
+        do: Application.delete_env(app, key)
+
+    result
   end
 
   defp changed(before, after_files) do

@@ -88,7 +88,7 @@ defmodule Gizzard.Install.InstallerTest do
       app,
       "mix.exs",
       "{:bandit, ",
-      ~s|{:igniter, "~> 0.9", only: [:dev, :test]},\n      {:bandit, |
+      ~s|{:igniter, "~> 0.6", only: [:dev, :test]},\n      {:bandit, |
     )
 
     output = install!(app, ["--ssr"])

@@ -58,11 +58,11 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ703` | `mix gizzard.install` | The installer stopped and wrote nothing: Igniter or `phoenix_vite` is missing, or the application builds its assets its own way, and not with Vite in `assets/`. The message says what it found |
 | `GZ704` | `mix gizzard.install` | The application does not have what an Elixir change needs. Without a router, an endpoint, a LiveView socket or an entry file the installer stops and writes nothing. Without a `:browser` pipeline or `html_helpers/0` it goes on, and prints the lines to add |
 | `GZ801` | `mix gizzard.doctor` | Elixir is older than 1.20 |
-| `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2 |
+| `GZ802` | `mix gizzard.doctor` | LiveView is missing or older than 1.2.18 |
 | `GZ803` | `mix gizzard.doctor` | The LiveView JavaScript client is not the server's version |
 | `GZ804` | `mix gizzard.doctor` | There is no Node 24 or later on `PATH` |
 | `GZ805` | `mix gizzard.doctor` | The npm package `gizzard` is missing, of another version, or a copy instead of a link |
-| `GZ806` | `mix gizzard.doctor` | `solid-js` or `@solidjs/web` is missing, too old, or installed twice |
+| `GZ806` | `mix gizzard.doctor` | `solid-js` or `@solidjs/web` is missing, older than 2.0.0, or installed twice |
 | `GZ807` | `mix gizzard.doctor` | The Vite configuration does not have `gizzard(solid)`, or calls `gizzard()` without its argument |
 | `GZ808` | `mix gizzard.doctor` | `tsconfig.json` does not have Solid's `jsxImportSource` |
 | `GZ809` | `mix gizzard.doctor` | The entry file does not import the island hooks |

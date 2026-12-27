@@ -42,7 +42,7 @@ defmodule Gizzard.Install.BaselineTest do
       ~s|{:lazy_html, ">= 0.1.0"},
       {:gizzard, path: "deps/gizzard"},
       {:phoenix_vite, "~> 0.6"},
-      {:igniter, "~> 0.9", only: [:dev, :test]},|
+      {:igniter, "~> 0.6", only: [:dev, :test]},|
     )
   end
 
