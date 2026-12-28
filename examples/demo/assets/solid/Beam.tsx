@@ -90,7 +90,7 @@ export default function Beam(props: BeamProps) {
   const rows = createMemo((): ReadonlyArray<TopRow> => {
     const by = sort();
     return [...(topThen() ?? [])]
-      .toSorted((a, b) => b[by] - a[by] || (a.id < b.id ? -1 : 1))
+      .sort((a, b) => b[by] - a[by] || (a.id < b.id ? -1 : 1))
       .slice(0, 10);
   });
   createGlide(
@@ -168,16 +168,17 @@ export default function Beam(props: BeamProps) {
   let mouse: number | undefined;
   let dragging: { readonly x: number; readonly end: number } | undefined;
 
+  const zoom = (by: number): void => {
+    if (following()) {
+      range = { ...range, span: wideOf(range.span * by) };
+      setSpan(range.span);
+    } else {
+      move({ ...range, span: range.span * by });
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent): void => {
     const step = range.span / 10;
-    const zoom = (by: number): void => {
-      if (following()) {
-        range = { ...range, span: wideOf(range.span * by) };
-        setSpan(range.span);
-      } else {
-        move({ ...range, span: range.span * by });
-      }
-    };
     if (event.key === "ArrowLeft") {
       move({ ...range, end: range.end - step });
     } else if (event.key === "ArrowRight") {
@@ -315,6 +316,24 @@ export default function Beam(props: BeamProps) {
               </button>
             </Show>
             <span>{Math.round(span() / SECOND)} s wide</span>
+            <span class="join">
+              <button
+                type="button"
+                class="btn btn-sm join-item"
+                aria-label="Zoom out"
+                onClick={() => zoom(1.5)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm join-item"
+                aria-label="Zoom in"
+                onClick={() => zoom(1 / 1.5)}
+              >
+                +
+              </button>
+            </span>
           </p>
         </header>
 
@@ -328,6 +347,9 @@ export default function Beam(props: BeamProps) {
           aria-label="Measurements over time. Arrow keys move in time, plus and minus zoom, End goes back to now."
           onKeyDown={onKeyDown}
           onPointerDown={(event) => {
+            if (event.button !== 0) {
+              return;
+            }
             dragging = { x: event.clientX, end: range.end };
             event.currentTarget.setPointerCapture(event.pointerId);
           }}

@@ -141,7 +141,9 @@ defmodule Demo.Beam do
     {:noreply, %{state | top: shown, known: known, seen: seen, at: at}}
   end
 
-  defp recent(known) when map_size(known) > 500, do: %{}
+  defp recent(known) when map_size(known) > 500,
+    do: Map.filter(known, fn {_, %{pid: pid}} -> Process.alive?(pid) end)
+
   defp recent(known), do: known
 
   defp measure(before, now) do

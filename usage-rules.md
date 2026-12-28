@@ -91,10 +91,8 @@ solid :cart
 
 `mix gizzard.gen.island name attr:type ...` writes a declaration and its component. Name props, events and slots in
 lowercase with underscores. Never edit `assets/solid/gizzard.gen.ts`: `mix compile` writes it, commit it.
-An event is a prop `on_<name>` that returns a promise. Show a change before the server answers with `action` and
-`createOptimisticStore(() => [...props.items], [])`, whose change is undone if the promise rejects.
-Change the assign or the stream in the same `handle_event/3` that replies, not only through a broadcast, or the old
-value shows for a moment.
+An event is a prop `on_<name>` that returns a promise. Show a change early with `action` and
+`createOptimisticStore(() => [...props.items], [])`: a rejection undoes it. Reply with the changed assigns, since a broadcast comes too late.
 
 ## Security
 

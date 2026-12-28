@@ -18,7 +18,7 @@ defmodule DemoWeb.SeatsLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Seat map", buyer: buyer, hold: hold, zoom: 1, sold: nil, ended: false)
+     |> assign(page_title: "Seat map", buyer: buyer, hold: hold, sold: nil, ended: false)
      |> assign(form: order_form(%{}))
      |> stream_configure(:seats, dom_id: &"seat-#{&1.id}")
      |> stream_configure(:taken, dom_id: &"taken-#{&1.id}")}
@@ -47,7 +47,8 @@ defmodule DemoWeb.SeatsLive do
   end
 
   # The payloads come from the browser: the box office knows its seats and refuses the rest.
-  def handle_event("hold", %{"seats" => ids, "rival" => rival}, socket) when is_list(ids) do
+  def handle_event("hold", %{"seats" => ids, "rival" => rival}, socket)
+      when is_list(ids) and length(ids) <= 6 do
     # The switch "Beat me to the next seat" of the island: somebody else asks first.
     if rival == true, do: rival_takes(ids)
 
@@ -63,8 +64,9 @@ defmodule DemoWeb.SeatsLive do
     socket |> put_hold(hold) |> reply_seat_map(:best, %{seats: hold.seats})
   end
 
-  def handle_event("release", %{"seats" => ids}, socket) when is_list(ids),
-    do: {:noreply, put_hold(socket, BoxOffice.release(socket.assigns.buyer, ids))}
+  def handle_event("release", %{"seats" => ids}, socket)
+      when is_list(ids) and length(ids) <= 6,
+      do: {:noreply, put_hold(socket, BoxOffice.release(socket.assigns.buyer, ids))}
 
   def handle_event("toggle", %{"seat" => id}, socket) when is_binary(id) do
     %{buyer: buyer, hold: hold} = socket.assigns
@@ -77,11 +79,6 @@ defmodule DemoWeb.SeatsLive do
         _ -> {:noreply, socket}
       end
     end
-  end
-
-  def handle_event("zoom", %{"by" => by}, socket) when by in ~w(in out) do
-    zoom = if by == "in", do: socket.assigns.zoom + 1, else: socket.assigns.zoom - 1
-    {:noreply, assign(socket, zoom: zoom |> max(1) |> min(4))}
   end
 
   def handle_event("validate", %{"order" => params}, socket),
@@ -111,8 +108,13 @@ defmodule DemoWeb.SeatsLive do
 
   def handle_info({:seats, taken, freed}, socket), do: {:noreply, show(socket, taken, freed)}
 
-  def handle_info({:hold_ended, buyer}, %{assigns: %{buyer: buyer}} = socket),
-    do: {:noreply, end_hold(socket)}
+  # A new hold can have begun before this message came.
+  def handle_info({:hold_ended, buyer}, %{assigns: %{buyer: buyer}} = socket) do
+    case BoxOffice.held(buyer) do
+      %{seats: []} -> {:noreply, end_hold(socket)}
+      hold -> {:noreply, put_hold(socket, hold)}
+    end
+  end
 
   def handle_info({:hold_ended, _}, socket), do: {:noreply, socket}
 
@@ -178,8 +180,9 @@ defmodule DemoWeb.SeatsLive do
           between the two.
         </p>
         <p :if={@version == "liveview"}>
-          This version is plain LiveView: a stream of seats, clicks that show at once with phx-click-loading, and no
-          JavaScript of its own. Zooming asks the server, and hovering can only show a title.
+          This version is plain LiveView: a stream of seats, and no JavaScript of its own. The seat that you click changes
+          at once here too, with phx-click-loading. "Click to result" times the basket, which waits for the server. The
+          zoom has three steps, with LiveView's JS commands, and hovering can only show a title.
         </p>
       </.lab>
       <.seat_map
@@ -199,7 +202,7 @@ defmodule DemoWeb.SeatsLive do
         </:checkout>
       </.seat_map>
       <div :if={@version == "liveview"} id="plain" class="hall-body">
-        <.plain_map seats={@streams.seats} zoom={@zoom} />
+        <.plain_map seats={@streams.seats} />
         <.plain_basket hold={@hold} form={@form} sold={@sold} ended={@ended} />
       </div>
     </main>
@@ -207,7 +210,6 @@ defmodule DemoWeb.SeatsLive do
   end
 
   attr :seats, :any, required: true
-  attr :zoom, :integer, required: true
 
   # What LiveView does well without a hook: the stream sends one seat at a time, `phx-click-loading` shows the click at
   # once, and the browser scrolls.
@@ -217,7 +219,7 @@ defmodule DemoWeb.SeatsLive do
       <div class="hall-scroll">
         <svg
           viewBox={"0 0 #{Venue.width()} #{Venue.height()}"}
-          style={"width: #{@zoom * 100}%"}
+          id="plain-hall"
           role="group"
           aria-label="Seat map"
         >
@@ -241,8 +243,14 @@ defmodule DemoWeb.SeatsLive do
         </svg>
       </div>
       <div class="hall-zoom">
-        <button type="button" phx-click="zoom" phx-value-by="in" aria-label="Zoom in">+</button>
-        <button type="button" phx-click="zoom" phx-value-by="out" aria-label="Zoom out">−</button>
+        <button
+          :for={by <- [4, 2, 1]}
+          type="button"
+          phx-click={JS.set_attribute({"style", "width: #{by * 100}%"}, to: "#plain-hall")}
+          aria-label={"Zoom #{by} times"}
+        >
+          {by}×
+        </button>
       </div>
     </div>
     """

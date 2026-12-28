@@ -59,27 +59,27 @@ defmodule DemoWeb.BoardLive do
         %{"id" => id, "title" => title, "column" => column, "rank" => rank},
         socket
       )
-      when is_binary(id) and is_binary(title) do
+      when is_binary(id) and is_binary(title) and byte_size(title) <= 1000 do
     result = Board.add(%{id: id, title: title, column: column, rank: rank})
     reply_board(show_result(socket, result), :add, %{ok: result != :refused})
   end
 
+  # What one says here goes to all the others, so nothing passes that a pointer on this board could not be at.
   def handle_event("point", %{"column" => column, "x" => x, "y" => y} = params, socket)
-      when is_binary(column) and is_number(x) and is_number(y) do
-    card = params["card"]
-    holding = for id <- List.wrap(params["holding"]), is_binary(id), do: id
-
-    Board.point(%{
-      who: socket.assigns.visitor,
-      name: socket.assigns.name,
-      color: socket.assigns.color,
-      card: if(is_binary(card), do: card),
-      column: column,
-      x: x / 1,
-      y: y / 1,
-      holding: Enum.take(holding, 20),
-      ms: 90
-    })
+      when is_number(x) and is_number(y) do
+    if Enum.any?(Board.columns(), &(&1.id == column)) do
+      Board.point(%{
+        who: socket.assigns.visitor,
+        name: socket.assigns.name,
+        color: socket.assigns.color,
+        card: Enum.find([params["card"]], &id?/1),
+        column: column,
+        x: part(x),
+        y: part(y),
+        holding: params["holding"] |> List.wrap() |> Enum.take(20) |> Enum.filter(&id?/1),
+        ms: 90
+      })
+    end
 
     {:noreply, socket}
   end
@@ -123,6 +123,17 @@ defmodule DemoWeb.BoardLive do
   def handle_info({:cards, changed}, socket),
     do: {:noreply, changed |> Enum.reduce(socket, &show_card/2)}
 
+  def handle_info({:removed, id}, socket) do
+    socket =
+      if socket.assigns.card && socket.assigns.card.id == id,
+        do: assign(socket, card: nil),
+        else: socket
+
+    if socket.assigns.version == "gizzard",
+      do: {:noreply, stream_delete_by_dom_id(socket, :cards, "row-#{id}")},
+      else: {:noreply, update(socket, :list, &Enum.reject(&1, fn card -> card.id == id end))}
+  end
+
   def handle_info({:cursor, _from, cursor}, %{assigns: %{version: "gizzard"}} = socket),
     do: {:noreply, push_board(socket, "board", :cursor, cursor)}
 
@@ -150,6 +161,9 @@ defmodule DemoWeb.BoardLive do
 
   defp form_of(card),
     do: to_form(Map.new(~w(title text label owner)a, &{"#{&1}", card[&1]}), as: "card")
+
+  defp id?(id), do: is_binary(id) and byte_size(id) <= 41
+  defp part(number), do: (number |> max(0) |> min(1)) / 1
 
   defp step(card, to, list) when to in ~w(left right) do
     columns = Enum.map(Board.columns(), & &1.id)

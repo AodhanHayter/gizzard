@@ -9,7 +9,7 @@ export interface Place {
 }
 
 export const inOrder = (cards: ReadonlyArray<Card>): ReadonlyArray<Card> =>
-  cards.toSorted((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1));
+  [...cards].sort((a, b) => a.rank - b.rank || (a.id < b.id ? -1 : 1));
 
 /**
  * The places of `ids` when they go into a column at `index`, each between its new neighbours. `cards` is the column in

@@ -63,6 +63,42 @@ defmodule DemoWeb.BoardLiveTest do
     refute_received {_, {:push_event, _, _}}
   end
 
+  test "a cursor stays on the board, whatever a browser sends", %{conn: conn} do
+    {:ok, ann, _html} = live(conn, ~p"/board")
+    {:ok, bob, _html} = live(conn, ~p"/board")
+    long = String.duplicate("x", 100)
+    point = %{"card" => long, "x" => -5, "y" => 100_000, "holding" => [long, 1]}
+
+    render_hook(ann, "point", Map.put(point, "column", "nowhere"))
+    render_hook(ann, "point", Map.put(point, "column", "done"))
+
+    assert_push(island(bob, "board"), :cursor, %{
+      column: "done",
+      x: x,
+      y: y,
+      card: nil,
+      holding: []
+    })
+
+    assert {x, y} == {0.0, 1.0}
+  end
+
+  test "the simulated colleagues rest when every card is in somebody's hand" do
+    [person | _] = Board.people()
+
+    held = %{self() => Enum.map(Board.cards(), & &1.id)}
+    assert {:noreply, ^held} = Board.Team.handle_info({:look, person}, held)
+    assert {:noreply, ^held} = Board.Team.handle_info({:take, person, "cgone"}, held)
+  end
+
+  test "a card that a visitor added leaves", %{conn: conn, id: id} do
+    {:ok, view, _html} = live(conn, ~p"/board?card=#{id}")
+    send(Board, {:remove, id})
+    refute Board.card(id)
+    refute shown(view, id)
+    assert props(island(view, "board"))["opened"] == nil
+  end
+
   test "the open card is edited in the slot", %{conn: conn, id: id} do
     {:ok, view, _html} = live(conn, ~p"/board?card=#{id}")
     assert slot_html(island(view, "board"), :details) =~ "A card"

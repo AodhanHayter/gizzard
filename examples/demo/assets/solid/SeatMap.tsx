@@ -1,13 +1,10 @@
 import {
-  action,
   createEffect,
   createMemo,
-  createOptimistic,
   createProjection,
   createSignal,
   deep,
   For,
-  onFlush,
   Show,
 } from "solid-js";
 
@@ -17,6 +14,11 @@ import { createCamera } from "./seats/camera";
 import { neighbour, rowsOf } from "./seats/seats";
 import type { Seat } from "./seats/seats";
 import SeatView from "./seats/SeatView";
+
+interface Click {
+  readonly id: string;
+  readonly holds: boolean;
+}
 
 const WIDTH = 1120;
 const HEIGHT = 700;
@@ -47,8 +49,20 @@ export default function SeatMap(props: SeatMapProps) {
     }
   }, {});
 
-  // What this buyer has. It changes at the click, and falls back to the server's answer when the action ends.
-  const [mine, setMine] = createOptimistic<ReadonlyArray<string>>(() => props.mine);
+  // What this buyer has: the server's answer, with the clicks on top that it has not answered yet. Each click is settled by
+  // itself, also while others wait.
+  const [waiting, setWaiting] = createSignal<ReadonlyArray<Click>>([]);
+  const mine = createMemo(() => {
+    const ids = new Set(props.mine);
+    for (const { id, holds } of waiting()) {
+      if (holds) {
+        ids.add(id);
+      } else {
+        ids.delete(id);
+      }
+    }
+    return [...ids];
+  });
   const confirmed = createMemo(() => new Set(props.mine));
   const chosen = createMemo(() => new Set(mine()));
   // In the order of the hall, so that it does not jump when the server answers with its own.
@@ -73,38 +87,37 @@ export default function SeatMap(props: SeatMapProps) {
   const opening = createMemo(() => rows()[7]?.[24]);
   const viewed = createMemo(() => pointed() ?? cursor() ?? basket().at(-1) ?? opening());
 
-  const hold = action(function* (id: string, beaten: boolean) {
-    setMine((ids) => [...ids, id]);
-    let got = false;
-    yield props.on_hold({ seats: [id], rival: beaten }).then((reply) => {
-      got = reply.taken.length === 0;
-    });
-    return got;
-  });
-  const release = action(function* (id: string) {
-    setMine((ids) => ids.filter((other) => other !== id));
-    yield props.on_release({ seats: [id] });
-  });
-
-  const attempt = async (work: Promise<boolean | void>, seat: Seat): Promise<void> => {
+  /** Shows the click until the server has answered. By then its answer is in the props. */
+  const settle = async (seat: Seat, holds: boolean, answer: Promise<boolean>): Promise<void> => {
+    const click = { id: seat.id, holds };
+    setWaiting((all) => [...all, click]);
+    let text: string;
     try {
-      const got = await work;
-      setNotice(got === false ? `Somebody was faster. ${seat.name} is taken.` : "");
+      text = (await answer) ? "" : `Somebody was faster. ${seat.name} is taken.`;
     } catch {
-      setNotice("No answer from the box office. Your basket is as it was.");
+      text = "No answer from the box office. Your basket is as it was.";
     }
+    setWaiting((all) => all.filter((other) => other !== click));
+    setNotice(text);
+  };
+  const hold = async (seat: Seat, beaten: boolean): Promise<boolean> => {
+    const reply = await props.on_hold({ seats: [seat.id], rival: beaten });
+    return reply.taken.length === 0;
+  };
+  const release = async (seat: Seat): Promise<boolean> => {
+    await props.on_release({ seats: [seat.id] });
+    return true;
   };
 
   const toggle = (seat: Seat): void => {
     const state = stateOf(seat.id);
     if (state === "mine") {
-      void attempt(release(seat.id), seat);
+      void settle(seat, false, release(seat));
     } else if (state === "free" && mine().length >= props.max_seats) {
       setNotice(`You can hold ${props.max_seats} seats. Give one back first.`);
     } else if (state === "free") {
-      void attempt(hold(seat.id, rival()), seat);
-      // Not together with the action, or the switch would stay on until the server has answered.
-      onFlush(() => setRival(false));
+      void settle(seat, true, hold(seat, rival()));
+      setRival(false);
     }
   };
 
@@ -345,7 +358,7 @@ export default function SeatMap(props: SeatMapProps) {
                     <button
                       type="button"
                       aria-label={`Give back ${seat().name}`}
-                      onClick={() => void attempt(release(seat().id), seat())}
+                      onClick={() => void settle(seat(), false, release(seat()))}
                     >
                       ×
                     </button>

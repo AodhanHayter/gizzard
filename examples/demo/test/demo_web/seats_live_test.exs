@@ -98,6 +98,12 @@ defmodule DemoWeb.SeatsLiveTest do
     refute slot_html(island(view, "seat_map"), :checkout) =~ "ticket"
   end
 
+  test "a full hall gets some seats back" do
+    before = length(BoxOffice.taken())
+    BoxOffice.return_tickets(5)
+    assert length(BoxOffice.taken()) == before - 5
+  end
+
   test "the plain version changes the same hold", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/seats?version=liveview")
     [seat] = free(1)

@@ -31,22 +31,13 @@ defmodule Demo.Board.Team do
 
   @impl true
   def handle_info({:look, person}, held) do
-    cards = Board.cards()
     in_hands = held |> Map.values() |> Enum.concat()
-    # A card of a full column, so that the columns stay about as full as they are.
-    sizes = Enum.frequencies_by(cards, & &1.column)
 
-    card =
-      cards
-      |> Enum.reject(&(&1.id in in_hands))
-      |> Enum.max_by(&(sizes[&1.column] * :rand.uniform()))
+    case Enum.reject(Board.cards(), &(&1.id in in_hands)) do
+      [] -> rest(person)
+      free -> look(person, free)
+    end
 
-    point(person, card, [], 900)
-
-    next =
-      if :rand.uniform(5) == 1, do: {:comment, person, card.id}, else: {:take, person, card.id}
-
-    Process.send_after(self(), next, 1300)
     {:noreply, held}
   end
 
@@ -57,18 +48,8 @@ defmodule Demo.Board.Team do
   end
 
   def handle_info({:take, person, id}, held) do
-    cards = Board.cards()
-    card = Enum.find(cards, &(&1.id == id))
-    sizes = Enum.frequencies_by(cards, & &1.column)
-
-    column =
-      Board.columns()
-      |> Enum.map(& &1.id)
-      |> Enum.reject(&(&1 == card.column))
-      |> Enum.min_by(&(Map.get(sizes, &1, 0) * (0.4 + :rand.uniform())))
-
-    point(person, card, [id], 150)
-    Process.send_after(self(), {:carry, person, id, column}, 500)
+    # It can be gone by now.
+    if card = Board.card(id), do: take(person, card), else: rest(person)
     {:noreply, held}
   end
 
@@ -107,6 +88,34 @@ defmodule Demo.Board.Team do
     do: {:noreply, Map.delete(held, from)}
 
   def handle_info({:cards, _}, held), do: {:noreply, held}
+  def handle_info({:removed, _}, held), do: {:noreply, held}
+
+  defp look(person, free) do
+    # A card of a full column, so that the columns stay about as full as they are.
+    sizes = sizes()
+    card = Enum.max_by(free, &(sizes[&1.column] * :rand.uniform()))
+    point(person, card, [], 900)
+
+    next =
+      if :rand.uniform(5) == 1, do: {:comment, person, card.id}, else: {:take, person, card.id}
+
+    Process.send_after(self(), next, 1300)
+  end
+
+  defp take(person, card) do
+    sizes = sizes()
+
+    column =
+      Board.columns()
+      |> Enum.map(& &1.id)
+      |> Enum.reject(&(&1 == card.column))
+      |> Enum.min_by(&(Map.get(sizes, &1, 0) * (0.4 + :rand.uniform())))
+
+    point(person, card, [card.id], 150)
+    Process.send_after(self(), {:carry, person, card.id, column}, 500)
+  end
+
+  defp sizes, do: Enum.frequencies_by(Board.cards(), & &1.column)
 
   defp rest(person), do: Process.send_after(self(), {:look, person}, Enum.random(2_000..9_000))
 

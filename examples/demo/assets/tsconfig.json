@@ -2,7 +2,7 @@
   "compilerOptions": {
     "allowJs": true,
     "noEmit": true,
-    "target": "es2023",
+    "target": "es2022",
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
     "skipLibCheck": true,

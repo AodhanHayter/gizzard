@@ -71,6 +71,9 @@ export function createCamera(width: number, height: number) {
   };
 
   const down = (event: PointerEvent): void => {
+    if (event.button !== 0) {
+      return;
+    }
     cancelAnimationFrame(frame);
     if (fingers.size === 0) {
       dragged = false;
@@ -78,9 +81,21 @@ export function createCamera(width: number, height: number) {
     fingers.set(event.pointerId, event);
   };
 
+  const up = (event: PointerEvent): void => {
+    fingers.delete(event.pointerId);
+    if (fingers.size === 0) {
+      setMoving(false);
+    }
+  };
+
   const move = (event: PointerEvent): void => {
     const before = fingers.get(event.pointerId);
     if (!before) {
+      return;
+    }
+    // The button went up outside the window, before the map had captured the pointer.
+    if (event.buttons === 0) {
+      up(event);
       return;
     }
     // Below this it is a click with an unsteady hand.
@@ -102,13 +117,6 @@ export function createCamera(width: number, height: number) {
       show({ ...now, x: now.x + to.x - from.x, y: now.y + to.y - from.y });
     }
     fingers.set(event.pointerId, { x: event.x, y: event.y });
-  };
-
-  const up = (event: PointerEvent): void => {
-    fingers.delete(event.pointerId);
-    if (fingers.size === 0) {
-      setMoving(false);
-    }
   };
 
   const wheel = (event: WheelEvent): void => {

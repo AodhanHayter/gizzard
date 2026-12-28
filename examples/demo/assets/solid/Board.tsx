@@ -39,8 +39,8 @@ export default function Board(props: BoardProps) {
   /**
    * The server's cards, with the visitor's changes on top until the server has answered.
    *
-   * Not Solid's `createOptimistic`: up to Solid 2.0.6 a `<For>` loses an optimistic row when another signal that the
-   * list depends on changes meanwhile, and here the search and the lifted card do.
+   * A signal and not Solid's `createOptimistic`, whose overlapping actions end together: here each move is confirmed or
+   * refused by itself, also while others wait.
    */
   const [waiting, setWaiting] = createSignal<ReadonlyArray<ReadonlyArray<Card>>>([]);
   const cards = createMemo(() => {
@@ -331,6 +331,10 @@ export default function Board(props: BoardProps) {
   let wanted: string | undefined;
   const focusOn = (id: string | undefined): void => {
     wanted = id;
+    // Only for the change that this key makes. Later ones are other people's.
+    requestAnimationFrame(() => {
+      wanted = undefined;
+    });
     root?.querySelector<HTMLElement>(`[data-card="${CSS.escape(id ?? "")}"]`)?.focus();
   };
   createEffect(

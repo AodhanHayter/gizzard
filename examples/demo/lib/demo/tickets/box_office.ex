@@ -38,6 +38,12 @@ defmodule Demo.Tickets.BoxOffice do
 
   def release(buyer, ids), do: GenServer.call(__MODULE__, {:release, buyer, ids})
 
+  @doc "What the buyer holds now."
+  def held(buyer), do: GenServer.call(__MODULE__, {:held, buyer})
+
+  @doc "Some earlier buyers return their tickets: the seats are free again."
+  def return_tickets(count), do: GenServer.call(__MODULE__, {:return_tickets, count})
+
   @doc "Sells what the buyer holds."
   def buy(buyer), do: GenServer.call(__MODULE__, {:buy, buyer})
 
@@ -95,6 +101,13 @@ defmodule Demo.Tickets.BoxOffice do
     state = free(state, Enum.filter(ids, &(&1 in mine)))
     state = if held_by(state, buyer) == [], do: end_hold(state, buyer), else: state
     {:reply, hold_of(state, buyer), state}
+  end
+
+  def handle_call({:held, buyer}, _from, state), do: {:reply, hold_of(state, buyer), state}
+
+  def handle_call({:return_tickets, count}, _from, state) do
+    sold = for {id, {_, :sold}} <- state.seats, do: id
+    {:reply, :ok, free(state, Enum.take_random(sold, count))}
   end
 
   def handle_call({:buy, buyer}, _from, state) do

@@ -24,6 +24,8 @@ defmodule Demo.Board do
   @labels ~w(Sound Travel Press Stage Money)
   @max_cards 120
   @max_comments 40
+  # What visitors add does not stay for ever, or the board would be full one day.
+  @added_for :timer.minutes(30)
 
   @first %{
     "ideas" => [
@@ -66,7 +68,7 @@ defmodule Demo.Board do
   def people, do: @people
   def labels, do: @labels
 
-  @doc "Sends `{:cards, cards}` for each change, and `{:cursor, from, cursor}`, to the caller."
+  @doc "Sends `{:cards, cards}` for each change, `{:removed, id}`, and `{:cursor, from, cursor}`, to the caller."
   def subscribe, do: Phoenix.PubSub.subscribe(Demo.PubSub, @topic)
 
   @doc "Shows a cursor to everybody else. The board does not keep it."
@@ -118,6 +120,7 @@ defmodule Demo.Board do
 
     if map_size(cards) < @max_cards and not is_map_key(cards, card.id) and place?(card) and
          card.id =~ ~r/\Ac[a-z0-9-]{1,40}\z/ and String.length(title) in 1..120 do
+      Process.send_after(self(), {:remove, card.id}, @added_for)
       change(cards, [new(card.id, title, "Stage", nil, card.column, card.rank)])
     else
       {:reply, :refused, cards}
@@ -134,6 +137,12 @@ defmodule Demo.Board do
   end
 
   def handle_call(_, _from, cards), do: {:reply, :refused, cards}
+
+  @impl true
+  def handle_info({:remove, id}, cards) do
+    Phoenix.PubSub.broadcast!(Demo.PubSub, @topic, {:removed, id})
+    {:noreply, Map.delete(cards, id)}
+  end
 
   defp change(cards, changed) do
     Phoenix.PubSub.broadcast!(Demo.PubSub, @topic, {:cards, changed})

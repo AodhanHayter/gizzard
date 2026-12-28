@@ -89,7 +89,7 @@ export class Recording {
 
   /** The busiest processes as they were then. */
   topAt(n: number): ReadonlyArray<TopRow> | undefined {
-    return this.#tops.findLast((top) => top.n <= n)?.rows;
+    return this.#tops.filter((top) => top.n <= n).at(-1)?.rows;
   }
 
   #makeRoom(more: number): void {

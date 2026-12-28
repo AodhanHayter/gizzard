@@ -74,16 +74,13 @@ const remove = action(function* (id: string) {
 ```
 <!-- /code -->
 
-Three things keep such a change from flickering:
+Two things keep such a change from flickering:
 
 - **Answer with the change.** The optimistic value goes when the promise resolves. So change the assign or the stream
   in the same `handle_event/3` that replies. If the change only comes back as a broadcast of your own, it arrives
   after the reply, and the old value shows in between.
 - **Write other signals in `onFlush(() => ...)`.** Solid holds back what a handler writes together with the start of
   an action, such as clearing an input, until the action has ended.
-- **Do not search or sort an optimistic list in the memo or store that `<For>` shows.** In Solid 2.0.6 the list loses
-  the optimistic row when another signal that it depends on changes meanwhile. Hide the rows inside `<For>`, or keep
-  the changes that wait for an answer in a signal of your own, as `examples/demo/assets/solid/Board.tsx` does.
 
 A reply resolves the promise:
 
