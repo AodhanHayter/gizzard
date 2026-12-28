@@ -102,6 +102,35 @@ for (const source of ["ecto", "ash"]) {
       await expect.poll(async () => (await saved(page))?.size).toBe("m");
     });
 
+    test("a server value replaces the text of an editor, except in the focused one", async ({
+      page,
+    }) => {
+      await open(page, path);
+      const editor = page.locator("#f_country [contenteditable]");
+      const held = page.locator("#f_country + output");
+      // Without anything typed, and with it.
+      await editor.focus();
+      await push(page, "fill", { country: "none", note: "one" });
+      await expect
+        .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
+        .toContain("none");
+      await expect(held).toHaveText("");
+      await page.keyboard.type("Norway");
+      await expect
+        .poll(async () => (await server(page)).last.f)
+        .toMatchObject({ country: "Norway" });
+      await idle(page);
+      await push(page, "fill", { country: "Server" });
+      await expect
+        .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
+        .toContain("Server");
+      await expect(held).toHaveText("Norway");
+
+      await control(page, "email").focus();
+      await push(page, "fill", { country: "Later" });
+      await expect(held).toHaveText("Later");
+    });
+
     test("a debounced control sends its last value once", async ({ page }) => {
       await open(page, path);
       await push(page, "fill", { count: "9" });
@@ -247,6 +276,36 @@ for (const path of ["/controls", "/ssr/controls"]) {
       await expect
         .poll(async () => (await order(page)).changed)
         .toMatchObject({ params: { color: "green", tags: ["a", "c"] } });
+      await expect(radio(page, "green")).toBeChecked();
+    });
+
+    test("a carrier that is shown again has the value, and a choice without one says so", async ({
+      page,
+    }) => {
+      await open(page, path);
+      await toggle(page, "b").click();
+      await page.locator("#carry").click();
+      await toggle(page, "c").click();
+      await expect(page.locator("#failure")).toContainText("GZ419");
+      await expect(toggle(page, "c")).toHaveAttribute("aria-pressed", "false");
+      await page.locator("#carry").click();
+      await page.locator("#save").click();
+      await expect.poll(async () => (await order(page)).saved).toMatchObject({ tags: ["a", "b"] });
+    });
+
+    test("a reset that is cancelled, or of another form, changes nothing", async ({ page }) => {
+      await open(page, path);
+      await page.evaluate(() => {
+        window.liveSocket.enableLatencySim(1000);
+        document.querySelector("#order")?.addEventListener("reset", (event) => {
+          event.preventDefault();
+        });
+      });
+      await radio(page, "green").click();
+      await page.locator("#undo-another").click();
+      await expect(radio(page, "green")).toBeChecked();
+      await page.locator("#undo").click();
+      await page.waitForTimeout(100);
       await expect(radio(page, "green")).toBeChecked();
     });
 

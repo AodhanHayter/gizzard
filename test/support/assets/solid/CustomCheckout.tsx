@@ -79,6 +79,24 @@ function Stepper(props: { readonly field: Field<string>; readonly debounce?: num
   );
 }
 
+// It is given no new text while it is there, so what the field holds is shown beside it.
+function Editor(props: { readonly field: Field<string> }) {
+  return (
+    <>
+      <select {...props.field.hidden({ debounce: 100 })} />
+      <div {...props.field.control()}>
+        <div
+          role="textbox"
+          tabindex="0"
+          contenteditable="true"
+          onInput={(event) => props.field.set(event.currentTarget.textContent ?? "")}
+        />
+      </div>
+      <output>{props.field.value()}</output>
+    </>
+  );
+}
+
 export default function CustomCheckout(props: CustomCheckoutProps) {
   const form = createForm(() => props.form);
   const email = form.field("email");
@@ -109,6 +127,7 @@ export default function CustomCheckout(props: CustomCheckoutProps) {
       </button>
       <Toggles field={form.field("tags")} options={["a", "b", "c"]} />
       <Stepper field={form.field("count")} debounce={200} />
+      <Editor field={form.field("country")} />
       <For each={lines.rows()}>
         {(line) => (
           <fieldset class="line">

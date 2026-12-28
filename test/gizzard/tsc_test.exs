@@ -134,6 +134,37 @@ defmodule Gizzard.TscTest do
     end
   end
 
+  test "createControl takes a text, a boolean or a list, and no list that can be null", %{
+    generated: generated
+  } do
+    component = fn body ->
+      """
+      import { createControl } from "gizzard";
+
+      declare const text: string | null;
+      declare const list: ReadonlyArray<string> | null;
+
+      export default function Everything() {
+        #{body}
+        return <p />;
+      }
+      """
+    end
+
+    correct = """
+    createControl(() => ({ name: "a", value: text })).set(null);
+      createControl(() => ({ name: "b", value: list ?? [] })).set(["c"]);
+    """
+
+    assert {"", 0} = check(generated, component.(correct))
+
+    assert {output, status} =
+             check(generated, component.(~s|createControl(() => ({ name: "b", value: list }));|))
+
+    assert status != 0
+    assert output =~ "No overload matches this call"
+  end
+
   test "a prop of another type fails, naming the prop", %{generated: generated} do
     wrong = """
     export default function Everything(props: { readonly whole: string }) {

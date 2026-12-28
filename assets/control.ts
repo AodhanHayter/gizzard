@@ -36,8 +36,15 @@ const carried = (value: InputValue | null): InputValue | null =>
  *     <select {...color.hidden()} />
  *     <ColorPicker value={color.value()} onChange={color.set} />
  *
- * A value of the server's replaces what the user chose only when it differs from the one that it sent before.
+ * A value of the server's replaces what the user chose only when it differs from the one that it sent before. A list is
+ * never `null`, which would not say that the field takes several values: give it `props.value ?? []`.
  */
+export function createControl<Value extends string | boolean | null>(
+  source: () => ControlSource<Value>,
+): Control<Value>;
+export function createControl(
+  source: () => ControlSource<ReadonlyArray<string>>,
+): Control<ReadonlyArray<string>>;
 export function createControl<Value extends InputValue | null>(
   source: () => ControlSource<Value>,
 ): Control<Value> {
@@ -48,7 +55,7 @@ export function createControl<Value extends InputValue | null>(
 
   // LiveView sends the change of a reset in the next frame, and reads the carrier then.
   const reset = (event: Event): void => {
-    if (carrier !== undefined && event.target === carrier.form) {
+    if (carrier !== undefined && event.target === carrier.form && !event.defaultPrevented) {
       setValue(() => untrack(given));
     }
   };
@@ -74,7 +81,7 @@ export function createControl<Value extends InputValue | null>(
   return {
     value,
     set: (next) => {
-      if (carrier === undefined) {
+      if (carrier?.isConnected !== true) {
         throw new Error(noCarrier(source().name));
       }
       setValue(() => next);

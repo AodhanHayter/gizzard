@@ -11,6 +11,11 @@ export const FIELD = "data-gz-field";
 /** Marks the hidden `<select>` that carries the value of a control that is no native one. */
 export const CARRIER = "data-gz-carrier";
 
+/** The attribute of such a control itself: which form and field it is for, as `controlMark` writes it. */
+export const CONTROL = "data-gz-control";
+
+export const controlMark = (form: string, field: string): string => `${form} ${field}`;
+
 const TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
 
 // By tag name, so that it also holds for an element of another window's document.
@@ -55,6 +60,23 @@ const TEXTUAL = new Set([
 export function focusedControl(): Control | undefined {
   const element = document.activeElement;
   return isControl(element) && TEXTUAL.has(element.type) ? element : undefined;
+}
+
+/**
+ * The carrier of the control in which the user is editing text: in an input, or in an element that is
+ * `contenteditable`. A button is none, as a native checkbox is none for `focusedControl`.
+ */
+export function editedCarrier(form: string): Control | undefined {
+  const element = document.activeElement;
+  const edits =
+    focusedControl() !== undefined ||
+    (element !== null && "isContentEditable" in element && element.isContentEditable === true);
+  const mark = edits ? element?.closest(`[${CONTROL}]`)?.getAttribute(CONTROL) : undefined;
+  return controlsOf(form).find(
+    (control) =>
+      control.hasAttribute(CARRIER) &&
+      controlMark(form, control.getAttribute(FIELD) ?? "") === mark,
+  );
 }
 
 /** Whether the browser leaves a control out of the form, by itself or through a `<fieldset>`. */

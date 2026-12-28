@@ -287,6 +287,33 @@ control still showed the last value. The test of a field that becomes hidden fou
 The type of `value()` does not say that the field can be unavailable: it gives `""`, or `[]` for a list, and so `""`
 for a box, whose type is `boolean`. The type of the prop's field does say it.
 
+## Controls that are not native
+
+Added after phase 7. A component library's select, a switch made of a `<button>` or an editor has no control that
+`input()` can be spread on. `hidden()`, `control()` and `set()` of a field serve them, and `createControl` serves an
+island that is one field of a HEEx form. Nothing here knows a library: the tests use plain buttons and a
+`contenteditable` element.
+
+| Decision | Why |
+|---|---|
+| A `<select hidden>` carries the value, and not `<input type="hidden">` | LiveView never marks a hidden input as `_unused_`, so a field that nobody has used would show its error. A `<select>` also holds a list |
+| The `hidden` attribute, and no inline style | A strict `style-src` refuses a style attribute |
+| `set()` keeps the value itself as the draft | Read back from the carrier, a boolean would be a text, and `dirty()` would be wrong |
+| `set()` throws `GZ419` without a carrier in the page | The choice would show and never be submitted |
+| The server's value does not replace the field while the user edits text inside the element of `control()`. A focused button does not count | It is the rule of the native controls, where a focused text is kept and a focused checkbox is not |
+| `createControl` refuses a list that can be `null` in its types | `null` does not say that the field takes several values, and all but the last would be lost |
+| `createControl` follows a `reset` event of its form | The browser resets only native controls, so the island would show one value and submit another |
+
+An independent review found six defects, each reproduced before it was fixed: the focused editor, the `null` list, a
+carrier that was taken away, a cancelled reset, two behaviours without a test, and the first of these limits, which the
+guide now states:
+
+- An island that appears in a HEEx form later is not in the form until its code has loaded, so a change of another field
+  comes without it.
+- A server that refuses a choice by assigning the value that the island already had sends nothing, so the choice stays.
+- `createControl` does not protect text that the user is editing.
+- Like a native select, a control is not locked while a submit is unanswered.
+
 ## Open risks for phase 7
 
 - **The installer** must add `config :gizzard, :translate_error`, pointing at `CoreComponents.translate_error/1`.

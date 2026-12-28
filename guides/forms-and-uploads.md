@@ -254,6 +254,9 @@ spread `input()` on. A field has three functions for these:
   is not available, `disabled`.
 - `set(value)` changes the field as a user does. It takes a text, a boolean or a list, as `value()` gives it.
 
+Spread `control()` on every such control: it also tells Gizzard where the user edits text, so that the server's value
+does not replace the field while the focus is in there.
+
 <!-- code: test/support/assets/solid/CustomCheckout.tsx#choice -->
 ```tsx
 function Choice(props: { readonly field: Field<string>; readonly options: ReadonlyArray<string> }) {
@@ -336,8 +339,15 @@ export default function Picker(props: PickerProps) {
 ```
 <!-- /code -->
 
-The value of a field that holds a list is a list, and `[]` is appended to its name. An empty list is sent as `[""]`,
-which `Ecto.Changeset.cast/4` reads as empty.
+The value of a field that holds a list is a list, and `[]` is appended to its name. Give it `props.value ?? []` if the
+server's can be `nil`. An empty list is sent as `[""]`, which `Ecto.Changeset.cast/4` reads as empty.
+
+**The form sends the field only once the island has started.** An island that is on the page from the beginning starts
+before LiveView connects. One that appears later first loads its code, and a change of another field meanwhile comes
+without this one. An Ecto changeset then keeps the stored value. A form of plain params does not, so merge the params
+into the ones that you have.
+
+A value from the server also replaces the text that the user is editing, so make a text editor a field of `createForm`.
 
 **The island shows what the user chose until the server sends another value.** So let the `phx-change` handler assign
 the form that it was sent, as usual. A handler that refuses a choice and assigns the value that the island already had

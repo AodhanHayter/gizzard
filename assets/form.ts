@@ -9,7 +9,10 @@ import { hostState } from "./host.js";
 import {
   CARRIER,
   changedSinceRender,
+  CONTROL,
+  controlMark,
   controlsOf,
+  editedCarrier,
   fallbacks,
   FIELD,
   focusedControl,
@@ -85,6 +88,7 @@ export interface ControlProps {
   readonly disabled?: boolean;
   readonly "aria-invalid"?: "true";
   readonly "aria-describedby"?: string;
+  readonly "data-gz-control"?: string;
 }
 
 export interface Field<Value> {
@@ -111,7 +115,10 @@ export interface Field<Value> {
    * `debounce` is how long LiveView waits before it sends a change, none by default.
    */
   readonly hidden: (options?: { debounce?: number | undefined }) => HiddenProps;
-  /** Spread it on the element of such a control that the user operates. */
+  /**
+   * Spread it on the element of such a control that the user operates. While the user edits text in it, the server's
+   * value does not replace the field's.
+   */
   readonly control: () => ControlProps;
   /**
    * Changes the field as a user does who operates a native control. Needs the `<select>` of `hidden()`. Does nothing for
@@ -532,10 +539,10 @@ class FormState {
     }
   }
 
-  // The focused control, if it is one of this form's.
+  // The focused control, if it is one of this form's. For one that is not native, what carries its value.
   #focusedControl(): Control | undefined {
     const control = focusedControl();
-    return control?.getAttribute("form") === this.#form ? control : undefined;
+    return control?.getAttribute("form") === this.#form ? control : editedCarrier(this.#form);
   }
 
   // Puts the server's form in the place of the drafts, once nothing is unanswered. After a change, only a form that
@@ -817,13 +824,17 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
       };
     },
     control: () => {
-      const field = current();
+      const [field, key = ABSENT] = found() ?? [];
       if (field === undefined) {
         return { disabled: true };
       }
       return field.unavailable === true
         ? { id: field.id, disabled: true }
-        : { id: field.id, ...errorProps(field) };
+        : {
+            id: field.id,
+            [CONTROL]: controlMark(internals.ref(), key),
+            ...errorProps(field),
+          };
     },
     set: (next) => {
       const [field, key] = found() ?? [];

@@ -46,6 +46,7 @@ defmodule Gizzard.TestApp.ControlsLive do
       <button id="undo" type="reset">undo</button>
       <button id="save">save</button>
     </.form>
+    <form id="another"><button id="undo-another" type="reset">undo another</button></form>
     """
   end
 end
