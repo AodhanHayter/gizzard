@@ -264,7 +264,7 @@ defmodule Gizzard.MixProject do
       "test.example":
         npm() ++
           ["cmd npm run build", "cmd npx playwright install chromium"] ++ example ++ npm_again(),
-      # The example with UI SDK. Not in `test.all`, because UI SDK is in beta and Gizzard does not depend on it.
+      # The example with UI SDK, and `gizzard_ui`. Not in `test.all`, because UI SDK is in beta and Gizzard does not depend on it.
       "test.ui_sdk":
         ["cmd npm ci", "cmd npm run build", "cmd npx playwright install chromium firefox webkit"] ++
           [
@@ -273,7 +273,10 @@ defmodule Gizzard.MixProject do
             ui_sdk <> "MIX_ENV=dev mix assets.setup",
             "cmd --cd examples/ui_sdk/assets npm exec -- tsc -p .",
             ui_sdk <> "MIX_ENV=test mix test --warnings-as-errors",
-            "cmd npx playwright test -c examples/ui_sdk/playwright.config.ts"
+            "cmd npx playwright test -c examples/ui_sdk/playwright.config.ts",
+            # The package that copies its components, also into a generated application.
+            "cmd --cd gizzard_ui env MIX_ENV=test mix deps.get",
+            "cmd --cd gizzard_ui env MIX_ENV=test mix test --warnings-as-errors --include install"
           ],
       # Gizzard installed into generated applications: minutes, and the network.
       "test.install":

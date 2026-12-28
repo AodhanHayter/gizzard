@@ -11,7 +11,7 @@ import {
 import type { ControlProps } from "gizzard";
 import { For } from "solid-js";
 
-import type { Option } from "./Select";
+import type { Option } from "./option";
 
 interface ComboboxProps {
   readonly value: string;

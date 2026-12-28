@@ -3,6 +3,10 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
+## Unreleased
+
+- The guide to UI SDK names the package `gizzard_ui`, which copies its components into an application.
+
 ## 0.1.0-alpha.4 (2026-12-28)
 
 - **Forms take controls that are not native**, such as those of a component library. A field of `createForm` has

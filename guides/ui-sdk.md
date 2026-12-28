@@ -13,8 +13,18 @@ application in `examples/ui_sdk` of Gizzard's repository, which is tested with v
 
 ## Install
 
-[Install Gizzard](getting-started.md) first. Then add the two packages. Keep the exact version, because a beta version
-can change the API:
+[Install Gizzard](getting-started.md) first. The package [`gizzard_ui`](https://hexdocs.pm/gizzard_ui) then copies the
+components of this page into your application, for you to change:
+
+<!-- code: examples/ui_sdk/commands.sh#add -->
+```sh
+mix gizzard_ui.add select combobox dialog
+```
+<!-- /code -->
+
+### By hand
+
+Add the two npm packages. Keep the exact version, because a beta version can change the API:
 
 <!-- code: examples/ui_sdk/commands.sh#install -->
 ```sh
@@ -50,10 +60,7 @@ import {
 import type { ControlProps } from "gizzard";
 import { For } from "solid-js";
 
-export interface Option {
-  readonly value: string;
-  readonly label: string;
-}
+import type { Option } from "./option";
 
 export function OptionSelect(props: {
   readonly value: string;
@@ -217,25 +224,28 @@ export default function UiSelect(props: UiSelectProps) {
 ```
 <!-- /code -->
 
-<!-- code: examples/ui_sdk/lib/ui_kit_web/islands.ex#ui_select -->
+<!-- code: examples/ui_sdk/lib/ui_kit_web/components/ui/select.ex#ui_select -->
 ```elixir
-@doc "A select, as one field of a HEEx form. Renders assets/solid/UiSelect.tsx."
+@doc "The select, which `select_field/1` gives its field. Renders assets/solid/UiSelect.tsx."
 attr :name, :string, required: true
 attr :value, :string
 attr :control_id, :string, required: true
 attr :label, :string, required: true
-attr :options, @options, required: true, key: :value
+attr :options, {:list, %{value: :string, label: :string}}, required: true, key: :value
 attr :errors, {:list, :string}, required: true
 solid :ui_select
 ```
 <!-- /code -->
 
-`@options` is the type `{:list, %{value: :string, label: :string}}`, which several islands of the example share.
-
 A function component takes the field of the form apart, as the `<.input>` of Phoenix does:
 
-<!-- code: examples/ui_sdk/lib/ui_kit_web/fields.ex#select_field -->
+<!-- code: examples/ui_sdk/lib/ui_kit_web/components/ui/select.ex#select_field -->
 ```elixir
+@doc """
+A select for a field of a form. `options` is a list of `%{value: "pro", label: "Pro"}`.
+
+    <.select_field field={@form[:plan]} label="Plan" options={@plans} />
+"""
 attr :field, Phoenix.HTML.FormField, required: true
 attr :label, :string, required: true
 attr :options, :list, required: true
@@ -249,14 +259,28 @@ def select_field(assigns) do
     value={@field.value}
     label={@label}
     options={@options}
-    errors={errors(@field)}
+    errors={Field.errors(@field)}
   />
   """
 end
+```
+<!-- /code -->
 
-# Only of a field that the user has used.
-defp errors(field) do
-  if used_input?(field), do: Enum.map(field.errors, &translate_error/1), else: []
+`Field.errors/1` translates the errors of a field, once the user has used it:
+
+<!-- code: examples/ui_sdk/lib/ui_kit_web/components/ui/field.ex -->
+```elixir
+defmodule UiKitWeb.UI.Field do
+  @moduledoc "What the fields of HEEx forms share."
+
+  alias UiKitWeb.CoreComponents
+
+  @doc "The translated errors of a form's field, once the user has used it."
+  def errors(%Phoenix.HTML.FormField{} = field) do
+    if Phoenix.Component.used_input?(field),
+      do: Enum.map(field.errors, &CoreComponents.translate_error/1),
+      else: []
+  end
 end
 ```
 <!-- /code -->
@@ -286,7 +310,8 @@ The form then reads like any other, and its `phx-change` and `phx-submit` handle
 With all its options in the browser, a combobox differs from the select only in its parts. `<.combobox_field>` above is
 one: see `assets/solid/ui/Combobox.tsx` in the example.
 
-If there are too many options, let the server search. Declare an event with a reply:
+If there are too many options, let the server search. Declare an event with a reply. `@options` is the type
+`{:list, %{value: :string, label: :string}}`:
 
 <!-- code: examples/ui_sdk/lib/ui_kit_web/islands.ex#booking -->
 ```elixir
@@ -423,9 +448,14 @@ export default function UiDialog(props: UiDialogProps) {
 ```
 <!-- /code -->
 
-<!-- code: examples/ui_sdk/lib/ui_kit_web/islands.ex#ui_dialog -->
+<!-- code: examples/ui_sdk/lib/ui_kit_web/components/ui/dialog.ex#ui_dialog -->
 ```elixir
-@doc "A dialog around HEEx, which the server opens. Renders assets/solid/UiDialog.tsx."
+@doc """
+A dialog, which is open while `open` is true. The event `on_close` says that the user closed it: assign false then.
+Renders assets/solid/UiDialog.tsx.
+
+    <.ui_dialog open={@adding} title="Add a guest" on_close="close">...</.ui_dialog>
+"""
 attr :open, :boolean, required: true
 attr :title, :string, required: true
 event :close, %{}

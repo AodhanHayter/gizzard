@@ -5,8 +5,10 @@ defmodule UiKitWeb do
     quote do
       use Phoenix.LiveView, layout: {UiKitWeb.Layouts, :app}
 
-      import UiKitWeb.Fields
       import UiKitWeb.Islands
+      import UiKitWeb.UI.Combobox
+      import UiKitWeb.UI.Dialog
+      import UiKitWeb.UI.Select
     end
   end
 

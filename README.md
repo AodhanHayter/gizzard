@@ -86,7 +86,8 @@ Then open [localhost:4000](http://localhost:4000).
 - [Events and pushes](guides/events-and-pushes.md)
 - [Streams](guides/streams.md) and [slots](guides/slots.md)
 - [Forms and uploads](guides/forms-and-uploads.md), with Ecto or [Ash](guides/ash.md)
-- [UI SDK components](guides/ui-sdk.md): a select, a combobox and a dialog, from Solid and from HEEx
+- [UI SDK components](guides/ui-sdk.md): a select, a combobox and a dialog, from Solid and from HEEx.
+  The package `gizzard_ui` copies them into an application
 - [Server rendering](guides/server-rendering.md) and [deployment](guides/deployment.md), with a Dockerfile and a
   strict Content-Security-Policy
 - [Testing](guides/testing.md) and [troubleshooting](guides/troubleshooting.md)
@@ -121,7 +122,7 @@ and 4749 must be free, and for the example 4760 and 5176. Run these inside `deve
 | `mix test` | The Elixir tests. Run `npm ci`, `npm run build` and `npm run build:test-app` first |
 | `mix test.browser` | The browser suite |
 | `mix test.example` | The example application: compile, type-check, test and browser |
-| `mix test.ui_sdk` | The example with UI SDK in `examples/ui_sdk`: compile, type-check, test and browser. Not part of `mix test.all` |
+| `mix test.ui_sdk` | The example with UI SDK in `examples/ui_sdk`, and the package `gizzard_ui`, also in a generated application. It needs the network and ports 4000, 4770, 5173 and 5186. Not part of `mix test.all` |
 | `mix guides` | Writes the code of the guides, the README and the usage rules from their sources |
 | `mix docs` | The documentation |
 | `npm run lint`, `npm run fmt` | Lint with type-checking, and format |

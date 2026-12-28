@@ -25,3 +25,13 @@ These are the steps for a release, run inside `devenv shell`.
 The npm side needs no publishing. An application's `package.json` names the Hex package's own files, as
 `file:../deps/gizzard`, so the JavaScript and the Elixir code are always one version. `package.json` is
 `"private": true`, so `npm publish` refuses it.
+
+## `gizzard_ui`
+
+The package in `gizzard_ui/` has a version of its own, and needs no release when Gizzard has one.
+
+1. Set the version in `gizzard_ui/mix.exs` and in its `README.md`, and date the entries of its `CHANGELOG.md`.
+2. Run `mix test.ui_sdk`. If the components need something new of Gizzard, release Gizzard first, and raise the
+   requirement in `gizzard_ui/mix.exs`: the test installs Gizzard from Hex.
+3. Commit, tag the version with `gizzard_ui-v` before it, as `gizzard_ui-v0.1.0-alpha.1`, and push both.
+4. Publish from `gizzard_ui/`: `mix hex.publish`.

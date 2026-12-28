@@ -9,10 +9,7 @@ import {
 import type { ControlProps } from "gizzard";
 import { For } from "solid-js";
 
-export interface Option {
-  readonly value: string;
-  readonly label: string;
-}
+import type { Option } from "./option";
 
 export function OptionSelect(props: {
   readonly value: string;

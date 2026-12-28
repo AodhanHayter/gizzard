@@ -25,4 +25,5 @@ node $d /feed $b --name ex-feed --fill 'input[name=text]=Hello' --click '#say bu
   change to the example or to anything that it uses.
 - `examples/ui_sdk` is a second application, for the guide to UI SDK. `mix test.ui_sdk` tests it, on ports 4770 and 5186,
   and `mix test.all` does not.
+- `gizzard_ui` copies its components. After a change to one, run `mix run templates.exs` in `gizzard_ui/`.
 - After a change to a marked region, run `mix guides` and `mix test test/gizzard/guides_test.exs`.

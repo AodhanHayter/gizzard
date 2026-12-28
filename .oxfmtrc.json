@@ -1,6 +1,8 @@
 {
   "ignorePatterns": [
     "_build/**",
+    "gizzard_ui/_build/**",
+    "gizzard_ui/deps/**",
     "deps/**",
     "priv/static/**",
     "tmp/**",

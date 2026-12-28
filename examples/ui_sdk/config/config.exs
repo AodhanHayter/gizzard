@@ -1,6 +1,6 @@
 import Config
 
-config :gizzard, translate_error: {UiKitWeb.Fields, :translate_error}
+config :gizzard, translate_error: {UiKitWeb.CoreComponents, :translate_error}
 
 config :phoenix_vite, PhoenixVite.Npm,
   assets: [args: [], cd: Path.expand("../assets", __DIR__)],

@@ -13,33 +13,4 @@ defmodule UiKitWeb.Islands do
   event :search, %{query: :string}, reply: %{cities: @options}
   solid :booking
   # endregion
-
-  # region: ui_select
-  @doc "A select, as one field of a HEEx form. Renders assets/solid/UiSelect.tsx."
-  attr :name, :string, required: true
-  attr :value, :string
-  attr :control_id, :string, required: true
-  attr :label, :string, required: true
-  attr :options, @options, required: true, key: :value
-  attr :errors, {:list, :string}, required: true
-  solid :ui_select
-  # endregion
-
-  @doc "A select with a search field, as one field of a HEEx form. Renders assets/solid/UiCombobox.tsx."
-  attr :name, :string, required: true
-  attr :value, :string
-  attr :control_id, :string, required: true
-  attr :label, :string, required: true
-  attr :options, @options, required: true, key: :value
-  attr :errors, {:list, :string}, required: true
-  solid :ui_combobox
-
-  # region: ui_dialog
-  @doc "A dialog around HEEx, which the server opens. Renders assets/solid/UiDialog.tsx."
-  attr :open, :boolean, required: true
-  attr :title, :string, required: true
-  event :close, %{}
-  slot :inner_block, required: true
-  solid :ui_dialog
-  # endregion
 end
