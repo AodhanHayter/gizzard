@@ -7,6 +7,7 @@
 @import "./lab.css";
 @import "./seats.css";
 @import "./board.css";
+@import "./beam.css";
 @source "../css";
 @source "../js";
 @source "../../lib/demo_web";

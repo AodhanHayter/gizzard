@@ -36,6 +36,7 @@ defmodule DemoWeb.Router do
       live "/", HomeLive
       live "/seats", SeatsLive
       live "/board", BoardLive
+      live "/beam", BeamLive
       # region: hello_route
       live "/gizzard", HelloLive
       # endregion

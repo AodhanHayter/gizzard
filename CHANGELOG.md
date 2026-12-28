@@ -6,7 +6,7 @@ the API.
 ## Unreleased
 
 - The guide to events says what keeps an optimistic change from flickering.
-- The example application has a seat map and a team board, each beside the same page in plain LiveView.
+- The example application has a seat map, a team board and a monitor of the BEAM, each beside the same page in plain LiveView.
 
 ## 0.1.0-alpha.3 (2026-12-27)
 

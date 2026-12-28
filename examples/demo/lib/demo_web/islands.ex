@@ -131,6 +131,26 @@ defmodule DemoWeb.Islands do
   slot :details, required: true
   solid :board
 
+  @top %{id: :string, name: :string, work: :integer, memory: :integer, queue: :integer}
+
+  @doc "The running system over time. Renders assets/solid/Beam.tsx."
+  attr :facts, %{schedulers: :integer, otp: :string, elixir: :string}, required: true
+
+  # What was measured before the visitor came. `last` is the number of the last sample, and `nil` is a gap.
+  attr :history, %{last: :integer, samples: {:list, {:nullable, {:list, :integer}}}},
+    required: true
+
+  attr :top, {:list, @top}, required: true
+  attr :running, :string
+  attr :started, :integer, required: true
+  attr :selected, :string
+  event :start, %{kind: :string}, reply: %{ok: :boolean}
+  event :select, %{id: {:nullable, :string}}
+  push :sample, %{n: :integer, values: {:list, :integer}}
+  push :top, %{n: :integer, rows: {:list, @top}}
+  slot :process, required: true
+  solid :beam
+
   @doc "Switches between the two versions of a page and measures them. Renders assets/solid/Lab.tsx."
   attr :path, :string, required: true
   attr :version, :string, values: ~w(gizzard liveview), required: true

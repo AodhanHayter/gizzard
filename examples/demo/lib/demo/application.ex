@@ -16,6 +16,8 @@ defmodule Demo.Application do
       {Phoenix.PubSub, name: Demo.PubSub},
       {BoxOffice, sold: Crowd.sold_before()},
       Board,
+      Demo.Beam,
+      Demo.Beam.Load,
       # Start to serve requests, typically the last entry
       DemoWeb.Endpoint
     ]

@@ -4,6 +4,57 @@ import { defineIslands } from "gizzard";
 import type { Island, LiveForm, StreamRow, Upload } from "gizzard";
 
 // prettier-ignore
+/** The running system over time. Renders assets/solid/Beam.tsx. */
+export interface BeamProps {
+  readonly facts: {
+    readonly elixir: string;
+    readonly otp: string;
+    readonly schedulers: number;
+  };
+  readonly history: {
+    readonly last: number;
+    readonly samples: ReadonlyArray<ReadonlyArray<number> | null>;
+  };
+  readonly top: ReadonlyArray<{
+    readonly id: string;
+    readonly memory: number;
+    readonly name: string;
+    readonly queue: number;
+    readonly work: number;
+  }>;
+  readonly running: string | null;
+  readonly started: number;
+  readonly selected: string | null;
+  readonly process: JSX.Element;
+  readonly on_start: (payload: {
+    readonly kind: string;
+  }) => Promise<{
+    readonly ok: boolean;
+  }>;
+  readonly on_select: (payload: {
+    readonly id: string | null;
+  }) => Promise<void>;
+}
+
+// prettier-ignore
+export interface BeamPushes {
+  sample: {
+    readonly n: number;
+    readonly values: ReadonlyArray<number>;
+  };
+  top: {
+    readonly n: number;
+    readonly rows: ReadonlyArray<{
+      readonly id: string;
+      readonly memory: number;
+      readonly name: string;
+      readonly queue: number;
+      readonly work: number;
+    }>;
+  };
+}
+
+// prettier-ignore
 /** The board of a team. Renders assets/solid/Board.tsx. */
 export interface BoardProps {
   readonly columns: ReadonlyArray<{
@@ -189,6 +240,10 @@ export interface SignupProps {
 
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
+  beam: {
+    schema: "907678A7",
+    load: () => import("./Beam"),
+  } satisfies Island<BeamProps>,
   board: {
     schema: "F13C553A",
     load: () => import("./Board"),
