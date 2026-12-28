@@ -128,7 +128,7 @@ export interface CartProps {
     readonly qty: number | null;
     readonly price: string | null;
   }>;
-  readonly currency: "EUR" | "USD";
+  readonly currency: "USD" | "CAD";
   readonly on_remove: (payload: {
     readonly id: string;
   }) => Promise<void>;
@@ -249,7 +249,7 @@ export const { hooks, ready, render } = defineIslands({
     load: () => import("./Board"),
   } satisfies Island<BoardProps>,
   cart: {
-    schema: "43D59CA2",
+    schema: "A5BFB76",
     load: () => import("./Cart"),
   } satisfies Island<CartProps>,
   feed: {

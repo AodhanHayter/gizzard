@@ -7,7 +7,7 @@ defmodule Gizzard do
 
         @doc "The shopping cart. Renders assets/solid/Cart.tsx."
         attr :items, {:list, {MyApp.Shop.LineItem, [:id, :name, :qty]}}, required: true
-        attr :currency, :string, values: ~w(EUR USD), default: "EUR"
+        attr :currency, :string, values: ~w(USD CAD), default: "USD"
         solid :cart
       end
 

@@ -81,7 +81,7 @@ Stores come from `solid-js`, DOM APIs from `@solidjs/web`; `solid-js/store` and 
 ```elixir
 @doc "The shopping cart. Renders assets/solid/Cart.tsx."
 attr :items, {:list, {LineItem, [:id, :name, :qty, :price]}}, required: true
-attr :currency, :string, values: ~w(EUR USD), default: "EUR"
+attr :currency, :string, values: ~w(USD CAD), default: "USD"
 event :remove, %{id: :string}
 event :set_qty, %{id: :string, qty: :integer}, reply: %{qty: :integer}
 push :highlight, %{id: :string}
