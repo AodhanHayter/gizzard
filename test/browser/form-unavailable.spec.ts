@@ -108,6 +108,7 @@ test("a control that the component enables, and a list that it adds to, still se
   // Not `check()`: the runtime may take the tick away again, because the field holds nothing.
   await page.locator("#enabled-box").click();
   await page.locator("#enabled-text").fill("typed");
+  await page.locator("#set-hidden").click();
   await page.locator("#add-cabin").click();
   await inIsland(page, ".name").fill("Bea");
   await expect.poll(async () => (await server(page)).sent).toContain("name");

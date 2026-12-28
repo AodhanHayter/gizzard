@@ -24,12 +24,16 @@ export type { Commands, PushTarget } from "./host.js";
 export { useLive, useServerEvent } from "./context.js";
 export type { Live, NavigateOptions } from "./context.js";
 export type { Json, Payload } from "./json.js";
+export { createControl } from "./control.js";
+export type { Control, ControlSource } from "./control.js";
 export { createForm } from "./form.js";
 export type {
+  ControlProps,
   Field,
   Form,
   FormList,
   FormRow,
+  HiddenProps,
   InputOptions,
   InputProps,
   SubmitProps,

@@ -8,6 +8,9 @@ export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 /** The attribute that says which field of the form a control holds. */
 export const FIELD = "data-gz-field";
 
+/** Marks the hidden `<select>` that carries the value of a control that is no native one. */
+export const CARRIER = "data-gz-carrier";
+
 const TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
 
 // By tag name, so that it also holds for an element of another window's document.
@@ -74,6 +77,24 @@ export function readControl(control: Control): InputValue {
 }
 
 /**
+ * Makes a carrier hold `value`: one chosen option for each text. Its options say nothing else, so a form that is reset
+ * keeps them.
+ */
+export function writeCarrier(
+  carrier: HTMLSelectElement,
+  value: InputValue | null | undefined,
+): void {
+  const texts: ReadonlyArray<string> = Array.isArray(value) ? value : [String(value ?? "")];
+  const { options } = carrier;
+  if (
+    options.length !== texts.length ||
+    texts.some((text, position) => options[position]?.value !== text)
+  ) {
+    carrier.replaceChildren(...texts.map((text) => new Option(text, text, true, true)));
+  }
+}
+
+/**
  * Makes a control hold `value`, or nothing when there is none. Text that is not a number yet, such as "1e", reads as
  * "": it stays while the value is "" too, unless `replace` says that it is not the user's any more.
  */
@@ -82,6 +103,10 @@ export function writeControl(
   value: InputValue | undefined,
   replace: boolean,
 ): void {
+  if (isSelect(control) && control.hasAttribute(CARRIER)) {
+    writeCarrier(control, value);
+    return;
+  }
   if (isSelect(control) && control.multiple) {
     const chosen = new Set(Array.isArray(value) ? value : [String(value ?? "")]);
     for (const option of control.options) {

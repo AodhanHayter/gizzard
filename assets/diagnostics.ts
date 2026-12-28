@@ -89,6 +89,9 @@ export const streamedAlone = (host: string, container: string): string =>
 export const unknownField = (path: string, known: ReadonlyArray<string>): string =>
   `gizzard GZ418: "${path}" is not a field or a list of the form's declared shape. There are: ${known.join(", ")}. Declare it in the shape of the :form attribute, or correct the path.`;
 
+export const noCarrier = (field: string): string =>
+  `gizzard GZ419: set() was called for the field "${field}", but nothing in the page carries its value, so the form would not send it. Spread its hidden() on a <select> beside the control.`;
+
 export const noCommands =
   "gizzard GZ409: useLive().js() is not available during server rendering. Call it in an effect or an event handler.";
 

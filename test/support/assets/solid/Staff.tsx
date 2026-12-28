@@ -51,6 +51,18 @@ export default function Staff(props: StaffProps) {
       <Show when={!motto.available()}>
         <input {...remote.input({ type: "checkbox" })} id="enabled-box" disabled={false} />
         <input autocomplete="off" {...motto.input()} id="enabled-text" disabled={false} />
+        <select {...badges.hidden()} data-id="enabled-carrier" disabled={false} />
+        <select {...salary.hidden()} />
+        <button
+          type="button"
+          id="set-hidden"
+          onClick={() => {
+            badges.set(["car"]);
+            salary.set("typed");
+          }}
+        >
+          Set
+        </button>
       </Show>
       <button id="submit" {...form.submit()}>
         Save

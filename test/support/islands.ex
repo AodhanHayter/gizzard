@@ -142,6 +142,23 @@ defmodule Gizzard.TestApp.Islands do
   event :cancel_upload, %{upload: :string, ref: :string}
   solid :checkout
 
+  @doc "The same form, with controls that are no native ones."
+  attr :form, {:form, @checkout}, required: true
+  solid :custom_checkout
+
+  @doc "One field of a HEEx form, which holds a text."
+  attr :name, :string, required: true
+  attr :value, :string
+  attr :label, :string, required: true
+  attr :options, {:list, :string}, required: true
+  solid :picker
+
+  @doc "One field of a HEEx form, which holds a list."
+  attr :name, :string, required: true
+  attr :value, {:list, :string}, required: true
+  attr :options, {:list, :string}, required: true
+  solid :tag_picker
+
   @doc "A small form with an upload, of which a page holds several."
   attr :form,
        {:form,

@@ -13,7 +13,11 @@ the controls with `createForm`. The handlers are those of a HEEx form.
 ```
 <!-- /code -->
 
-- **Spread `input()` on every control.** It names the control, joins it to the form and keeps what was typed.
+- **Spread `input()` on every native control.** It names the control, joins it to the form and keeps what was typed.
+- For a control that is not native, such as a component library's, do not write a hidden input by hand. Render
+  `<select {...field.hidden()} />`, spread `field.control()` on the element that the user operates, show `field.value()`
+  and call `field.set(value)`. For an island that is one field of a HEEx `<.form>`, use
+  `createControl(() => ({ name: props.name, value: props.value }))`.
 - The shape names every field that leaves the server. Load every association that it names, and do not leave one
   out of a `select:`.
 - Answer a submit by assigning a form: `submit()` has no reply. Assign a new form to empty it.

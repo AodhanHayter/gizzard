@@ -19,7 +19,7 @@ defmodule Gizzard.TestApp.CheckoutLive do
   #   other     assigns a fresh form of another record
   #
   # With `?deaf=1`, a change is counted and the form is not assigned again. With `?photos=refused`, the server
-  # refuses each photo when a submit asks to upload it.
+  # refuses each photo when a submit asks to upload it. With `?controls=custom`, the controls are no native ones.
   use Phoenix.LiveView
 
   import Gizzard.TestApp.Islands
@@ -39,6 +39,7 @@ defmodule Gizzard.TestApp.CheckoutLive do
       |> assign(
         key: key,
         deaf: params["deaf"] == "1",
+        custom: params["controls"] == "custom",
         shown: "first",
         refused: false,
         crashes: Seed.ids({:crashes, key}, 0),
@@ -320,7 +321,9 @@ defmodule Gizzard.TestApp.CheckoutLive do
       {event}
     </button>
     <pre id="server">{JSON.encode!(Map.take(assigns, ~w(changes last saves refused crashes)a))}</pre>
+    <.custom_checkout :if={@custom} form={@form} phx-change="validate" phx-submit="save" />
     <.checkout
+      :if={not @custom}
       form={@form}
       photos={@uploads.photos}
       docs={@uploads.docs}

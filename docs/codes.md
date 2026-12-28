@@ -36,6 +36,7 @@ Every Gizzard error and warning starts with a code. A code keeps its meaning acr
 | `GZ416` | browser | A component placed one slot in two places. Only one of them shows it |
 | `GZ417` | browser | An island with a slot, a stream, a form or an upload is a direct child of a native stream container. Put one element around it |
 | `GZ418` | browser, server render | A component asked `createForm` for a field or a list that the form's shape does not declare |
+| `GZ419` | browser | A component called `set()` of a field of `createForm`, or of `createControl`, without the `<select>` that takes `hidden()` |
 | `GZ501` | test | `Gizzard.Test.island/2` found no such island |
 | `GZ502` | test | `Gizzard.Test.island/2` found more than one |
 | `GZ503` | `Gizzard.Info.islands/1` | The application could not be loaded |

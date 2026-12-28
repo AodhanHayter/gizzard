@@ -7,6 +7,7 @@ import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { useLive } from "./context.js";
 import { hostState } from "./host.js";
 import {
+  CARRIER,
   changedSinceRender,
   controlsOf,
   fallbacks,
@@ -21,7 +22,7 @@ import {
   writeControl,
 } from "./controls.js";
 import type { Control } from "./controls.js";
-import { unknownField } from "./diagnostics.js";
+import { noCarrier, unknownField } from "./diagnostics.js";
 import type {
   FieldPath,
   HiddenInput,
@@ -62,6 +63,30 @@ export interface InputProps {
   readonly onInput?: (event: Event) => void;
 }
 
+/**
+ * The attributes of the `<select>` that carries the value of a control that is no native one. It is not shown. LiveView
+ * reads it as any control of the form, and unlike `<input type="hidden">` it is marked as unused until it changes.
+ */
+export interface HiddenProps {
+  readonly hidden: true;
+  readonly form?: string;
+  readonly name?: string;
+  readonly multiple?: boolean;
+  readonly disabled?: boolean;
+  readonly "data-gz-field"?: string;
+  readonly "data-gz-carrier": "";
+  readonly "phx-debounce"?: string;
+  readonly ref?: (element: HTMLSelectElement) => void;
+}
+
+/** The attributes of the element that the user sees and operates, for a control that is no native one. */
+export interface ControlProps {
+  readonly id?: string;
+  readonly disabled?: boolean;
+  readonly "aria-invalid"?: "true";
+  readonly "aria-describedby"?: string;
+}
+
 export interface Field<Value> {
   /** The id of the control, for a `<label for>`. */
   readonly id: string;
@@ -81,6 +106,19 @@ export interface Field<Value> {
   /** The server's errors, for a field that the user has used. Reactive. */
   readonly errors: () => ReadonlyArray<string>;
   readonly input: (options?: InputOptions) => InputProps;
+  /**
+   * For a control that is no native one, such as a component library's: spread it on a `<select>` beside the control.
+   * `debounce` is how long LiveView waits before it sends a change, none by default.
+   */
+  readonly hidden: (options?: { debounce?: number | undefined }) => HiddenProps;
+  /** Spread it on the element of such a control that the user operates. */
+  readonly control: () => ControlProps;
+  /**
+   * Changes the field as a user does who operates a native control. Needs the `<select>` of `hidden()`. Does nothing for
+   * a field that is not available.
+   */
+  // A method, so that a `Field<string>` is a `Field<unknown>` for a component that only shows its errors.
+  set(value: Value): void;
 }
 
 export interface FormRow<Fields> {
@@ -544,6 +582,19 @@ class FormState {
     }
   }
 
+  /** Changes a field that a hidden `<select>` carries. `false` if none does. */
+  choose(field: string, value: InputValue): boolean {
+    const carrier = controlsOf(this.#form, field).find((control) => control.hasAttribute(CARRIER));
+    if (carrier === undefined) {
+      return false;
+    }
+    this.drafts.set(field, { value, sent: false });
+    this.#refresh();
+    this.touch();
+    carrier.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
   reset(): void {
     this.drafts.clear();
     this.#refresh(true);
@@ -662,6 +713,11 @@ type AnyField = Omit<Field<InputValue>, "input"> & {
   readonly input: (options?: InputOptions) => Attributes;
 };
 
+const errorProps = (field: LiveFormField): ControlProps =>
+  field.errors.length > 0
+    ? { "aria-invalid": "true", "aria-describedby": `${field.id}_error` }
+    : {};
+
 function fieldOf(internals: Internals, source: NodeSource, path: string): AnyField {
   const found = (): [LiveFormField, string] | undefined => {
     const [node, name] = holder(source, path, "fields");
@@ -718,13 +774,12 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
         return { ...common, id: controlId, disabled: true };
       }
       const debounce = options.debounce ?? (chooses ? false : 300);
-      const invalid = field.errors.length > 0;
       const attributes: Attributes = {
         ...common,
         id: controlId,
         name: field.name,
         ...(debounce === false ? null : { "phx-debounce": String(debounce) }),
-        ...(invalid ? { "aria-invalid": "true", "aria-describedby": `${field.id}_error` } : null),
+        ...errorProps(field),
         onInput: edit,
       };
       // In the browser the runtime writes what the control holds; the server renders it as attributes.
@@ -741,6 +796,43 @@ function fieldOf(internals: Internals, source: NodeSource, path: string): AnyFie
         ? field.value.includes(stands)
         : field.value === true || field.value === stands;
       return { ...attributes, checked };
+    },
+    hidden: ({ debounce } = {}) => {
+      const [field, key = ABSENT] = found() ?? [];
+      const common: HiddenProps = {
+        hidden: true,
+        form: internals.ref(),
+        "data-gz-field": key,
+        "data-gz-carrier": "",
+      };
+      // Without a name, as in `input()`.
+      if (field === undefined || field.unavailable === true) {
+        return { ...common, disabled: true };
+      }
+      return {
+        ...common,
+        name: field.name,
+        ...(field.name.endsWith("[]") ? { multiple: true } : null),
+        ...(debounce === undefined ? null : { "phx-debounce": String(debounce) }),
+      };
+    },
+    control: () => {
+      const field = current();
+      if (field === undefined) {
+        return { disabled: true };
+      }
+      return field.unavailable === true
+        ? { id: field.id, disabled: true }
+        : { id: field.id, ...errorProps(field) };
+    },
+    set: (next) => {
+      const [field, key] = found() ?? [];
+      if (field === undefined || key === undefined || field.unavailable === true) {
+        return;
+      }
+      if (internals.state?.choose(key, next) === false) {
+        throw new Error(noCarrier(path));
+      }
     },
   };
 }

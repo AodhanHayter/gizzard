@@ -89,6 +89,7 @@ defmodule Gizzard.TestApp.Router do
     live "/form-boundaries", FormBoundariesLive
     live "/streamed-cards", StreamedCardsLive
     live "/checkout", CheckoutLive
+    live "/controls", ControlsLive
     live "/form-places", FormPlacesLive
     live "/map-form", MapFormLive
     live "/staff", StaffLive
@@ -112,6 +113,7 @@ defmodule Gizzard.TestApp.Router do
 
     live "/ssr", SsrLive
     live "/ssr/checkout", CheckoutLive
+    live "/ssr/controls", ControlsLive
     live "/ssr/map-form", MapFormLive
     live "/ssr/staff", StaffLive
     live "/ssr/stale", StaleLive

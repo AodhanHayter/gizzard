@@ -243,6 +243,106 @@ another one:
 `valid()`, `dirty()`, `pending()` and `reset()` tell and change the state of the form, and `list().errors()` and
 `field().errors()` what the server says.
 
+## Controls that are not native
+
+A date picker, a rich text editor or a component of a library such as [UI SDK](https://ui-sdk.dev) has no `<input>` to
+spread `input()` on. A field has three functions for these:
+
+- `hidden()` gives the attributes of a `<select>` that nobody sees. It carries the value, so that LiveView reads the
+  field as it reads any other. Render it beside the control.
+- `control()` gives the element that the user operates its id, `aria-invalid`, `aria-describedby` and, for a field that
+  is not available, `disabled`.
+- `set(value)` changes the field as a user does. It takes a text, a boolean or a list, as `value()` gives it.
+
+<!-- code: test/support/assets/solid/CustomCheckout.tsx#choice -->
+```tsx
+function Choice(props: { readonly field: Field<string>; readonly options: ReadonlyArray<string> }) {
+  return (
+    <>
+      <select {...props.field.hidden()} />
+      <div role="radiogroup" {...props.field.control()}>
+        <For each={props.options}>
+          {(option) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={props.field.value() === option ? "true" : "false"}
+              disabled={!props.field.available()}
+              onClick={() => props.field.set(option)}
+            >
+              {option}
+            </button>
+          )}
+        </For>
+      </div>
+      <p id={props.field.errorId}>{props.field.errors().join(", ")}</p>
+    </>
+  );
+}
+```
+<!-- /code -->
+
+`set()` sends the change at once. For a control that changes many times a second, such as a slider, wait with
+`hidden({ debounce: 300 })`.
+
+### An island in a HEEx form
+
+An island can also be one field of a `<.form>` that HEEx renders. Give it the name and the value of the field:
+
+<!-- code: test/support/live/controls_live.ex#picker -->
+```elixir
+<.picker
+  name={@form[:color].name}
+  value={@form[:color].value}
+  label="Color"
+  options={~w(red green blue)}
+/>
+```
+<!-- /code -->
+
+`createControl` gives the island `value()`, `set(value)` and `hidden()`. The errors and the label stay with HEEx, or are
+props of the island:
+
+<!-- code: test/support/assets/solid/Picker.tsx -->
+```tsx
+// One field of a form that HEEx renders, as a control that is no native one.
+import { createControl } from "gizzard";
+import { For } from "solid-js";
+
+import type { PickerProps } from "./gizzard.gen";
+
+export default function Picker(props: PickerProps) {
+  const picked = createControl(() => ({ name: props.name, value: props.value }));
+  return (
+    <>
+      <select {...picked.hidden()} />
+      <div role="radiogroup" aria-label={props.label}>
+        <For each={props.options}>
+          {(option) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={picked.value() === option ? "true" : "false"}
+              onClick={() => picked.set(option)}
+            >
+              {option}
+            </button>
+          )}
+        </For>
+      </div>
+    </>
+  );
+}
+```
+<!-- /code -->
+
+The value of a field that holds a list is a list, and `[]` is appended to its name. An empty list is sent as `[""]`,
+which `Ecto.Changeset.cast/4` reads as empty.
+
+**The island shows what the user chose until the server sends another value.** So let the `phx-change` handler assign
+the form that it was sent, as usual. A handler that refuses a choice and assigns the value that the island already had
+sends nothing, and the island keeps the choice: say what is wrong with an error instead.
+
 ## What a form does
 
 - **The server's errors always apply.** An error is sent for a field that the user has used, and for every field

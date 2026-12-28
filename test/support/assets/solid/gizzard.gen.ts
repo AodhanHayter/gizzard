@@ -89,6 +89,33 @@ export interface CounterProps {
 }
 
 // prettier-ignore
+/** The same form, with controls that are no native ones. */
+export interface CustomCheckoutProps {
+  readonly form: LiveForm<{
+    readonly address: {
+      readonly city: string;
+    };
+    readonly count: number;
+    readonly country: string;
+    readonly due: string;
+    readonly email: string;
+    readonly express: boolean;
+    readonly lines: ReadonlyArray<{
+      readonly name: string;
+      readonly parts: ReadonlyArray<{
+        readonly label: string;
+      }>;
+      readonly pin: string;
+      readonly qty: number;
+    }>;
+    readonly note: string;
+    readonly password: string;
+    readonly size: string;
+    readonly tags: ReadonlyArray<string>;
+  }>;
+}
+
+// prettier-ignore
 export interface DialogProps {
   readonly children?: JSX.Element;
 }
@@ -200,6 +227,15 @@ export interface PersonCardProps {
 }
 
 // prettier-ignore
+/** One field of a HEEx form, which holds a text. */
+export interface PickerProps {
+  readonly name: string;
+  readonly value: string | null;
+  readonly label: string;
+  readonly options: ReadonlyArray<string>;
+}
+
+// prettier-ignore
 /** Shows every prop twice: as JSON, and as ordinary DOM. */
 export interface ProbeProps {
   readonly currency: string;
@@ -282,6 +318,14 @@ export interface StaffProps {
 }
 
 // prettier-ignore
+/** One field of a HEEx form, which holds a list. */
+export interface TagPickerProps {
+  readonly name: string;
+  readonly value: ReadonlyArray<string>;
+  readonly options: ReadonlyArray<string>;
+}
+
+// prettier-ignore
 export interface TodosProps {
   readonly todos: ReadonlyArray<{
     readonly id: string;
@@ -331,6 +375,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "A431707F",
     load: () => import("./Counter"),
   } satisfies Island<CounterProps>,
+  custom_checkout: {
+    schema: "B4CB5EE3",
+    load: () => import("./CustomCheckout"),
+  } satisfies Island<CustomCheckoutProps>,
   dialog: {
     schema: "E2CE8883",
     load: () => import("./Dialog"),
@@ -371,6 +419,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "D89E1B38",
     load: () => import("./PersonCard"),
   } satisfies Island<PersonCardProps>,
+  picker: {
+    schema: "B000B26D",
+    load: () => import("./Picker"),
+  } satisfies Island<PickerProps>,
   probe: {
     schema: "212FEF10",
     load: () => import("./Probe"),
@@ -391,6 +443,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "137820AF",
     load: () => import("./Staff"),
   } satisfies Island<StaffProps>,
+  tag_picker: {
+    schema: "F83E3F61",
+    load: () => import("./TagPicker"),
+  } satisfies Island<TagPickerProps>,
   todos: {
     schema: "7B7E22CA",
     load: () => import("./Todos"),

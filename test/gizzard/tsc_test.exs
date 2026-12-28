@@ -89,11 +89,24 @@ defmodule Gizzard.TscTest do
       const tags: ReadonlyArray<string> = form.field("tags").value();
       const city: string = form.field("address.city").value();
       const names = form.list("lines").rows().map((row) => row.field("name").value());
+      form.field("express").set(true);
+      form.field("tags").set([...tags, "a"]);
+      form.field("address.city").set("Oslo");
       const there: boolean = form.field("email").available() && form.list("lines").available();
       console.log(flag, tags, city, names, there);
     """
 
     assert {"", 0} = check(generated, component.(correct))
+
+    for call <- [
+          ~s|form.field("express").set("yes");|,
+          ~s|form.field("tags").set("a");|,
+          ~s|form.field("address.city").set(1);|
+        ] do
+      assert {output, status} = check(generated, component.(call))
+      assert status != 0
+      assert output =~ "is not assignable to parameter of type"
+    end
 
     # What the prop itself has for a field that the user may not see is no value.
     read = """
