@@ -1,30 +1,8 @@
 // The example application as a user sees it: server-rendered, under a strict Content-Security-Policy, and every
 // feature that it shows.
-import { expect, test as base } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-// Each test fails on anything that the page logs as an error, such as a refusal of the policy or a `GZ` code.
-const test = base.extend<{ problems: Array<string> }>({
-  problems: [
-    async ({ page }, use) => {
-      const problems: Array<string> = [];
-      page.on("console", (message) => {
-        if (message.type() === "error" || message.text().includes("gizzard GZ")) {
-          problems.push(message.text());
-        }
-      });
-      page.on("pageerror", (error) => problems.push(String(error)));
-      await use(problems);
-      expect(problems).toStrictEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-const visit = async (page: Page, path: string): Promise<void> => {
-  await page.goto(path);
-  await expect(page.locator(".badge", { hasText: "live" })).toBeVisible();
-};
+import { test, visit } from "./page";
 
 for (const [path, island] of [
   ["/shop", "cart"],

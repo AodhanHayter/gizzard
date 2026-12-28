@@ -3,6 +3,7 @@
 
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/demo/colocated.css";
+@import "./seats.css";
 @source "../css";
 @source "../js";
 @source "../../lib/demo_web";
@@ -103,6 +104,37 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Make LiveView wrapper divs transparent for layout */
-[data-phx-session], [data-phx-teleported-src] { display: contents }
+[data-phx-session],
+[data-phx-teleported-src] {
+  display: contents;
+}
 
 /* This file is for your main application CSS */
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  flex-wrap: wrap;
+  min-height: 3rem;
+  padding: 0.5rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--color-base-300);
+}
+.site-nav a {
+  text-underline-offset: 0.3em;
+}
+.site-nav a:hover,
+.site-nav a[aria-current] {
+  text-decoration: underline;
+}
+.site-nav .brand {
+  font-weight: 700;
+  margin-right: 0.5rem;
+}
+.site-nav .badge {
+  margin-left: auto;
+}
+.site-nav .basic {
+  color: color-mix(in oklab, currentcolor 70%, transparent);
+  font-size: 0.875rem;
+}

@@ -70,7 +70,8 @@ And use it like any function component: `<.hello name={@name} />`.
 - [Testing](guides/testing.md) and [troubleshooting](guides/troubleshooting.md)
 - [The diagnostic codes](docs/codes.md)
 
-The example application in `examples/demo` uses the main features.
+The example application in `examples/demo` uses the main features. Its seat map shows a large island
+beside the same page in plain LiveView.
 
 ## For agents
 

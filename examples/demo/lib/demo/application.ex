@@ -5,17 +5,24 @@ defmodule Demo.Application do
 
   use Application
 
+  alias Demo.Tickets.{BoxOffice, Crowd}
+
   @impl true
   def start(_type, _args) do
     children = [
       DemoWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:demo, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Demo.PubSub},
-      # Start a worker by calling: Demo.Worker.start_link(arg)
-      # {Demo.Worker, arg},
+      {BoxOffice, sold: Crowd.sold_before()},
       # Start to serve requests, typically the last entry
       DemoWeb.Endpoint
     ]
+
+    # The tests need the seats to stay as they are.
+    children =
+      if Application.get_env(:demo, :crowd, true),
+        do: children ++ [Crowd],
+        else: children
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options

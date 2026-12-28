@@ -31,14 +31,25 @@ defmodule DemoWeb.Router do
   scope "/", DemoWeb do
     pipe_through :browser
 
-    live "/", HomeLive
-    # region: hello_route
-    live "/gizzard", HelloLive
-    # endregion
-    live "/shop", ShopLive
-    live "/feed", FeedLive
-    live "/panel", PanelLive
-    live "/signup", SignupLive
-    live "/rsvp", RsvpLive
+    # One session for all pages, so that the links between them stay live.
+    live_session :default, session: {__MODULE__, :buyer, []} do
+      live "/", HomeLive
+      live "/seats", SeatsLive
+      # region: hello_route
+      live "/gizzard", HelloLive
+      # endregion
+      live "/shop", ShopLive
+      live "/feed", FeedLive
+      live "/panel", PanelLive
+      live "/signup", SignupLive
+      live "/rsvp", RsvpLive
+    end
   end
+
+  @doc """
+  A new buyer for each page load. It is signed into the page, so it is the same after a lost connection, and two tabs
+  of one browser are two buyers.
+  """
+  def buyer(_conn),
+    do: %{"buyer" => Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)}
 end

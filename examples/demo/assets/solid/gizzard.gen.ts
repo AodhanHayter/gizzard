@@ -47,6 +47,13 @@ export interface HelloProps {
 }
 
 // prettier-ignore
+/** Switches between the two versions of a page and measures them. Renders assets/solid/Lab.tsx. */
+export interface LabProps {
+  readonly path: string;
+  readonly version: "gizzard" | "liveview";
+}
+
+// prettier-ignore
 /** The links between the pages. Renders assets/solid/NavBar.tsx. */
 export interface NavBarProps {
   readonly current: string;
@@ -58,6 +65,44 @@ export interface PanelProps {
   readonly title: string;
   readonly children: JSX.Element;
   readonly footer?: JSX.Element;
+}
+
+// prettier-ignore
+/** The hall of the box office. Renders assets/solid/SeatMap.tsx. */
+export interface SeatMapProps {
+  readonly sections: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly price: number;
+    readonly rake: number;
+    readonly rise: number;
+    readonly rows: ReadonlyArray<{
+      readonly label: string;
+      readonly xy: ReadonlyArray<number>;
+    }>;
+  }>;
+  readonly taken: ReadonlyArray<StreamRow<{
+    readonly id: string;
+    readonly sold: boolean;
+  }>>;
+  readonly mine: ReadonlyArray<string>;
+  readonly seconds_left: number | null;
+  readonly max_seats: number;
+  readonly checkout: JSX.Element;
+  readonly on_hold: (payload: {
+    readonly rival: boolean;
+    readonly seats: ReadonlyArray<string>;
+  }) => Promise<{
+    readonly taken: ReadonlyArray<string>;
+  }>;
+  readonly on_best: (payload: {
+    readonly count: number;
+  }) => Promise<{
+    readonly seats: ReadonlyArray<string>;
+  }>;
+  readonly on_release: (payload: {
+    readonly seats: ReadonlyArray<string>;
+  }) => Promise<void>;
 }
 
 // prettier-ignore
@@ -90,6 +135,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "E24EFBCE",
     load: () => import("./Hello"),
   } satisfies Island<HelloProps>,
+  lab: {
+    schema: "7643B67A",
+    load: () => import("./Lab"),
+  } satisfies Island<LabProps>,
   nav_bar: {
     schema: "AF0A677D",
     load: () => import("./NavBar"),
@@ -98,6 +147,10 @@ export const { hooks, ready, render } = defineIslands({
     schema: "D5982862",
     load: () => import("./Panel"),
   } satisfies Island<PanelProps>,
+  seat_map: {
+    schema: "8A57174B",
+    load: () => import("./SeatMap"),
+  } satisfies Island<SeatMapProps>,
   signup: {
     schema: "9D965688",
     load: () => import("./Signup"),

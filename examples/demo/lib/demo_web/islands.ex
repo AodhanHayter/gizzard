@@ -56,6 +56,34 @@ defmodule DemoWeb.Islands do
   solid :signup
   # endregion
 
+  @doc "The hall of the box office. Renders assets/solid/SeatMap.tsx."
+  attr :sections,
+       {:list,
+        %{
+          id: :string,
+          name: :string,
+          price: :integer,
+          rise: :float,
+          rake: :float,
+          rows: {:list, %{label: :string, xy: {:list, :float}}}
+        }},
+       required: true
+
+  attr :taken, {:stream, %{id: :string, sold: :boolean}}, required: true
+  attr :mine, {:list, :string}, required: true
+  attr :seconds_left, :integer
+  attr :max_seats, :integer, required: true
+  event :hold, %{seats: {:list, :string}, rival: :boolean}, reply: %{taken: {:list, :string}}
+  event :best, %{count: :integer}, reply: %{seats: {:list, :string}}
+  event :release, %{seats: {:list, :string}}
+  slot :checkout, required: true
+  solid :seat_map
+
+  @doc "Switches between the two versions of a page and measures them. Renders assets/solid/Lab.tsx."
+  attr :path, :string, required: true
+  attr :version, :string, values: ~w(gizzard liveview), required: true
+  solid :lab
+
   # region: module
 end
 

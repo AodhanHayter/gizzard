@@ -19,6 +19,7 @@ export default defineConfig({
       PORT: `${port}`,
       VITE_PORT: `${vitePort}`,
       MIX_ENV: "dev",
+      DEMO_CROWD: "off",
       GIZZARD_LIVE_VIEW: "",
       GIZZARD_DEPS: "",
     },

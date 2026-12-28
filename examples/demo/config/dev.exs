@@ -12,6 +12,9 @@ if vite_port != 5173 do
   config :gizzard, ssr: {Gizzard.SSR.Vite, url: "http://localhost:#{vite_port}"}
 end
 
+# The browser tests turn the simulated buyers off.
+config :demo, crowd: System.get_env("DEMO_CROWD") != "off"
+
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #

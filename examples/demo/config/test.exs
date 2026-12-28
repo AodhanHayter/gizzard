@@ -13,6 +13,8 @@ config :demo, DemoWeb.Endpoint,
 
 # endregion
 
+config :demo, crowd: false
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
