@@ -32,8 +32,9 @@ defmodule DemoWeb.BeamLiveTest do
     emit(island(view, "beam"), :select, %{id: id})
     assert slot_html(island(view, "beam"), :process) =~ "Messages waiting"
 
-    # Not in the list, although it is a process.
-    emit(island(view, "beam"), :select, %{id: "<0.0.0>"})
+    # A process, but too new to be in the list.
+    new = spawn_link(fn -> Process.sleep(:infinity) end)
+    emit(island(view, "beam"), :select, %{id: new |> :erlang.pid_to_list() |> to_string()})
     refute slot_html(island(view, "beam"), :process) =~ "Messages waiting"
     emit(island(view, "beam"), :select, %{id: "no pid"})
     assert props(island(view, "beam"))["selected"] == nil
