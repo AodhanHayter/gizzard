@@ -245,7 +245,7 @@ mix igniter.install phoenix_vite
 ```
 <!-- /code -->
 
-2. Add `{:gizzard, "~> 0.1.0-alpha.3"}` to `deps` in `mix.exs`, unless the installer has done it. Add Gizzard's compiler
+2. Add `{:gizzard, "~> 0.1.0-alpha.4"}` to `deps` in `mix.exs`, unless the installer has done it. Add Gizzard's compiler
    to `compilers:` in `project/0`. Phoenix 1.7 did not write that line, so add the whole of it:
 
 <!-- code: examples/demo/mix.exs#compilers -->

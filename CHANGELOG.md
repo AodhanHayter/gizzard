@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
-## Unreleased
+## 0.1.0-alpha.4 (2026-12-28)
 
 - **Forms take controls that are not native**, such as those of a component library. A field of `createForm` has
   `hidden()`, `control()` and `set()`, and `createControl` makes an island one field of a form that HEEx renders. See
