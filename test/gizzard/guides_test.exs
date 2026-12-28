@@ -154,8 +154,8 @@ defmodule Gizzard.GuidesTest do
       |> Enum.map(&hd/1)
       |> Enum.uniq()
 
-    # From Phoenix, the `igniter_new` archive and Mix.
-    elsewhere = ~w(archive.install igniter.install phx.gen.secret)
+    # From Phoenix, the `igniter_new` archive and Mix, and the example application's alias `setup`.
+    elsewhere = ~w(archive.install igniter.install phx.gen.secret setup)
 
     assert [_ | _] = tasks
 

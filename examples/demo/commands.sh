@@ -6,6 +6,17 @@ mix archive.install hex igniter_new
 mix igniter.install gizzard --ssr
 # endregion
 
+# region: try
+git clone https://github.com/AodhanHayter/gizzard.git
+cd gizzard
+mix deps.get
+npm ci
+npm run build
+cd examples/demo
+mix setup
+mix phx.server
+# endregion
+
 # region: install_without_ssr
 mix igniter.install gizzard
 # endregion

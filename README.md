@@ -58,6 +58,27 @@ export default function Hello(props: HelloProps) {
 
 And use it like any function component: `<.hello name={@name} />`.
 
+## Try the demos
+
+The example application in `examples/demo` uses the main features. A seat map, a team board and a
+monitor of the BEAM show large islands, each beside the same page in plain LiveView. To run it, clone the repository.
+You need Elixir 1.20 and Node 24, or later, and ports 4000 and 5173 free:
+
+<!-- code: examples/demo/commands.sh#try -->
+```sh
+git clone https://github.com/AodhanHayter/gizzard.git
+cd gizzard
+mix deps.get
+npm ci
+npm run build
+cd examples/demo
+mix setup
+mix phx.server
+```
+<!-- /code -->
+
+Then open [localhost:4000](http://localhost:4000).
+
 ## Guides
 
 - [Getting started](guides/getting-started.md)
@@ -69,9 +90,6 @@ And use it like any function component: `<.hello name={@name} />`.
   strict Content-Security-Policy
 - [Testing](guides/testing.md) and [troubleshooting](guides/troubleshooting.md)
 - [The diagnostic codes](docs/codes.md)
-
-The example application in `examples/demo` uses the main features. A seat map, a team board and a
-monitor of the BEAM show large islands, each beside the same page in plain LiveView.
 
 ## For agents
 

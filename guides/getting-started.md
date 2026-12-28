@@ -8,6 +8,9 @@ TypeScript code on these pages is taken from the example application in `example
 is compiled and tested there. The shell commands and the Dockerfile come from it too, and the test suite does not run
 them.
 
+To see larger islands before you install anything, clone the repository and
+[run the demos](https://github.com/AodhanHayter/gizzard#try-the-demos).
+
 ## Versions
 
 Gizzard's tests run with the newest of each of these and with the oldest:
