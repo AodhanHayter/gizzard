@@ -245,8 +245,8 @@ another one:
 
 ## Controls that are not native
 
-A date picker, a rich text editor or a component of a library such as [UI SDK](https://ui-sdk.dev) has no `<input>` to
-spread `input()` on. A field has three functions for these:
+A date picker, a rich text editor or a component of a library, such as [UI SDK](ui-sdk.md), has no `<input>` to spread
+`input()` on. A field has three functions for these:
 
 - `hidden()` gives the attributes of a `<select>` that nobody sees. It carries the value, so that LiveView reads the
   field as it reads any other. Render it beside the control.

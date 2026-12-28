@@ -48,6 +48,7 @@ defmodule Gizzard.MixProject do
         "test.all": :test,
         "test.browser": :test,
         "test.example": :test,
+        "test.ui_sdk": :test,
         guides: :test,
         "test.install": :test,
         "test.server": :test
@@ -175,7 +176,7 @@ defmodule Gizzard.MixProject do
   end
 
   @guides ~w(getting-started declaring-islands events-and-pushes streams slots forms-and-uploads server-rendering
-             ash testing deployment troubleshooting)
+             ash ui-sdk testing deployment troubleshooting)
 
   defp docs do
     [
@@ -238,6 +239,8 @@ defmodule Gizzard.MixProject do
           "cmd npx playwright test -c #{directory}/playwright.config.ts"
         ]
 
+    ui_sdk = "cmd --cd examples/ui_sdk env GIZZARD_LIVE_VIEW= GIZZARD_DEPS= "
+
     # A package without the built JavaScript installs and then does nothing.
     package = ["cmd npm ci", "cmd npm run build"]
 
@@ -261,6 +264,17 @@ defmodule Gizzard.MixProject do
       "test.example":
         npm() ++
           ["cmd npm run build", "cmd npx playwright install chromium"] ++ example ++ npm_again(),
+      # The example with UI SDK. Not in `test.all`, because UI SDK is in beta and Gizzard does not depend on it.
+      "test.ui_sdk":
+        ["cmd npm ci", "cmd npm run build", "cmd npx playwright install chromium firefox webkit"] ++
+          [
+            ui_sdk <> "MIX_ENV=dev mix deps.get",
+            ui_sdk <> "MIX_ENV=dev mix compile --warnings-as-errors",
+            ui_sdk <> "MIX_ENV=dev mix assets.setup",
+            "cmd --cd examples/ui_sdk/assets npm exec -- tsc -p .",
+            ui_sdk <> "MIX_ENV=test mix test --warnings-as-errors",
+            "cmd npx playwright test -c examples/ui_sdk/playwright.config.ts"
+          ],
       # Gizzard installed into generated applications: minutes, and the network.
       "test.install":
         ["deps.get"] ++

@@ -1,0 +1,13 @@
+/* region: imports */
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss" source(none);
+@import "@ui-sdk/core/web.css" layer(components);
+/* endregion */
+@source "../solid";
+@source "../../lib/ui_kit_web";
+
+/* Make LiveView wrapper divs transparent for layout */
+[data-phx-session],
+[data-phx-teleported-src] {
+  display: contents;
+}

@@ -20,6 +20,8 @@ export default defineConfig({
     "tools/oxlint/anti-slop/**",
     // Third-party files that `mix phx.new` puts in an application.
     "examples/*/assets/vendor/**",
+    // The lint reads types, and `mix test.all` does not install UI SDK. `mix test.ui_sdk` type-checks these files.
+    "examples/ui_sdk/assets/**",
     // Agent tooling, not library source.
     ".agents/**",
   ],

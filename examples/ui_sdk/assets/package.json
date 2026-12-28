@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@solidjs/web": "^2.0.6",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/solid": "0.1.0-beta.26",
+    "gizzard": "file:../../..",
+    "phoenix": "file:../deps/phoenix",
+    "phoenix_html": "file:../deps/phoenix_html",
+    "phoenix_live_view": "file:../deps/phoenix_live_view",
+    "solid-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.1.0",
+    "phoenix_vite": "file:../deps/phoenix_vite",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

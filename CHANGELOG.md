@@ -8,6 +8,8 @@ the API.
 - **Forms take controls that are not native**, such as those of a component library. A field of `createForm` has
   `hidden()`, `control()` and `set()`, and `createControl` makes an island one field of a form that HEEx renders. See
   [the guide](guides/forms-and-uploads.md#controls-that-are-not-native).
+- A guide to [UI SDK components](guides/ui-sdk.md), with a select, a combobox and a dialog to copy. Gizzard does not
+  depend on UI SDK.
 - The guide to events says what keeps an optimistic change from flickering.
 - The example application has a seat map, a team board and a monitor of the BEAM, each beside the same page in plain LiveView.
 

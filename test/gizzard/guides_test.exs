@@ -10,7 +10,7 @@ defmodule Gizzard.GuidesTest do
 
     for guide <-
           ~w(getting-started declaring-islands events-and-pushes streams slots forms-and-uploads
-                    server-rendering ash testing deployment troubleshooting) do
+                    server-rendering ash ui-sdk testing deployment troubleshooting) do
       assert "guides/#{guide}.md" in documents
     end
   end
