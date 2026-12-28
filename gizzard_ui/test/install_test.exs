@@ -14,11 +14,11 @@ defmodule GizzardUI.InstallTest do
   defmodule MyAppWeb.HelloLive do
     use MyAppWeb, :live_view
 
-    @plans [%{value: "basic", label: "Basic"}, %{value: "pro", label: "Pro"}]
+    @plans [%{value: :basic, label: "Basic"}, %{value: :pro, label: "Pro"}]
     @cities [%{value: "oslo", label: "Oslo"}, %{value: "bern", label: "Bern"}]
 
     def mount(_params, _session, socket) do
-      form = to_form(%{"plan" => "basic", "city" => nil}, as: "order")
+      form = to_form(%{"plan" => :basic, "city" => nil}, as: "order")
       {:ok, assign(socket, form: form, plans: @plans, cities: @cities, saved: nil, open: false)}
     end
 
@@ -55,7 +55,9 @@ defmodule GizzardUI.InstallTest do
 
     before = mix!(app, ["gizzard_ui.add", "select", "slider"], 1)
     assert before =~ ~s|there is no component "slider". There are: combobox, dialog, select|
+    refuses_what_is_not_its_own!(app)
     refute File.exists?(Path.join(app, "lib/my_app_web/components/ui"))
+    refute File.read!(Path.join(app, "assets/package.json")) =~ "ui-sdk"
 
     first = mix!(app, ["gizzard_ui.add", "select"])
     assert first =~ "wrote assets/solid/UiSelect.tsx"
@@ -81,6 +83,23 @@ defmodule GizzardUI.InstallTest do
     third = mix!(app, ["gizzard_ui.add", "select", "--force"])
     assert third =~ "wrote again assets/solid/ui/Labelled.tsx"
     assert File.read!(label) =~ "gap-1"
+  end
+
+  defp refuses_what_is_not_its_own!(app) do
+    file = Path.join(app, "assets/solid/UiSelect.tsx")
+    File.write!(file, "export default () => null;\n")
+    refused = mix!(app, ["gizzard_ui.add", "select", "--force"], 1)
+    assert refused =~ "not files of this package. Rename them: assets/solid/UiSelect.tsx"
+    assert File.read!(file) == "export default () => null;\n"
+    File.rm!(file)
+
+    core = Path.join(app, "lib/my_app_web/components/core_components.ex")
+    source = File.read!(core)
+    own = "  def select_field(assigns), do: ~H\"\"\n\n  def translate_error("
+    File.write!(core, String.replace(source, "  def translate_error(", own, global: false))
+    refused = mix!(app, ["gizzard_ui.add", "select"], 1)
+    assert refused =~ "MyAppWeb.CoreComponents has a select_field/1 of its own"
+    File.write!(core, source)
   end
 
   defp new_app do

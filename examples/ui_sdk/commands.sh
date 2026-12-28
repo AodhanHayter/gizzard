@@ -2,6 +2,7 @@
 # The commands that the guide shows. Not meant to be run as a whole.
 
 # region: add
+mix deps.get
 mix gizzard_ui.add select combobox dialog
 # endregion
 

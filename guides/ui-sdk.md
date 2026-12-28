@@ -14,10 +14,12 @@ application in `examples/ui_sdk` of Gizzard's repository, which is tested with v
 ## Install
 
 [Install Gizzard](getting-started.md) first. The package [`gizzard_ui`](https://hexdocs.pm/gizzard_ui) then copies the
-components of this page into your application, for you to change:
+components of this page into your application, for you to change. Add
+`{:gizzard_ui, "~> 0.1.0-alpha.1", only: :dev, runtime: false}` to `deps` in `mix.exs`, and run:
 
 <!-- code: examples/ui_sdk/commands.sh#add -->
 ```sh
+mix deps.get
 mix gizzard_ui.add select combobox dialog
 ```
 <!-- /code -->
@@ -256,9 +258,9 @@ def select_field(assigns) do
     id={"#{@field.id}_island"}
     control_id={@field.id}
     name={@field.name}
-    value={@field.value}
+    value={Field.value(@field)}
     label={@label}
-    options={@options}
+    options={Field.options(@options)}
     errors={Field.errors(@field)}
   />
   """
@@ -266,7 +268,8 @@ end
 ```
 <!-- /code -->
 
-`Field.errors/1` translates the errors of a field, once the user has used it:
+`Field` makes texts of the value and the options, because a schema can have an atom or an integer, and translates the
+errors once the user has used the field:
 
 <!-- code: examples/ui_sdk/lib/ui_kit_web/components/ui/field.ex -->
 ```elixir
@@ -274,6 +277,14 @@ defmodule UiKitWeb.UI.Field do
   @moduledoc "What the fields of HEEx forms share."
 
   alias UiKitWeb.CoreComponents
+
+  @doc "The value as the text that a control holds. A schema can have an atom or an integer."
+  def value(%Phoenix.HTML.FormField{value: nil}), do: nil
+  def value(%Phoenix.HTML.FormField{value: value}), do: to_string(value)
+
+  @doc "The options with the same texts."
+  def options(options),
+    do: Enum.map(options, &%{value: to_string(&1.value), label: to_string(&1.label)})
 
   @doc "The translated errors of a form's field, once the user has used it."
   def errors(%Phoenix.HTML.FormField{} = field) do

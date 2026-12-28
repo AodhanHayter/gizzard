@@ -14,13 +14,14 @@ defmodule Mix.Tasks.GizzardUi.Add do
     * installs `@ui-sdk/core` and `@ui-sdk/solid` with npm, unless `assets/package.json` has them,
     * runs `mix gizzard.types`.
 
-  **A file that exists is kept as it is**, so run it again to add another component. Where it cannot change a file, it
-  prints what to add.
+  **It keeps each component that you changed**, so run it again to add another one. Where it cannot change a file, it
+  prints what to add. It stops, and writes nothing, where the application has a file or a function of its own in the
+  place of one of these.
 
   ## Options
 
     * `--force` - write the components' files again, also those that you changed
-    * `--web` - the web module, if it is not the application's name with `Web`, such as `--web ShopWeb`
+    * `--web` - the web module, such as `--web ShopWeb`, if `lib/` does not have exactly one `*_web.ex`
   """
 
   use Mix.Task
@@ -33,13 +34,13 @@ defmodule Mix.Tasks.GizzardUi.Add do
   def run(args) do
     {options, components} = OptionParser.parse!(args, strict: @switches)
     components = Enum.uniq(components)
-    web = options[:web] || Macro.camelize(to_string(Mix.Project.config()[:app])) <> "Web"
-    directory = Macro.underscore(web)
-    check!(components, web, directory)
+    check!(components)
+    {web, directory} = web!(options[:web])
+    own!(components, web, directory)
 
     manual =
       copy(components, web, directory, options[:force] == true) ++
-        change("lib/#{directory}.ex", import_lines(components, web), fn content ->
+        change("lib/#{directory}.ex", import_lines(components, web, directory), fn content ->
           GizzardUI.imports(content, web, GizzardUI.modules(components, web))
         end) ++
         change(@stylesheet, stylesheet_lines(), &GizzardUI.stylesheet/1) ++
@@ -51,7 +52,7 @@ defmodule Mix.Tasks.GizzardUi.Add do
     report(components, manual, installed?)
   end
 
-  defp check!(components, web, directory) do
+  defp check!(components) do
     known = GizzardUI.components()
 
     cond do
@@ -64,28 +65,59 @@ defmodule Mix.Tasks.GizzardUi.Add do
       unknown = Enum.find(components, &(&1 not in known)) ->
         refuse!("there is no component #{inspect(unknown)}. There are: #{Enum.join(known, ", ")}")
 
-      not File.exists?("lib/#{directory}.ex") ->
-        refuse!("there is no lib/#{directory}.ex. Name your web module with --web")
-
       not (File.exists?(@package) and File.read!(@package) =~ ~s|"gizzard"|) ->
         refuse!("#{@package} does not have Gizzard. Run mix igniter.install gizzard first")
 
       true ->
-        translates!(components, web)
+        :ok
     end
   end
 
-  # The fields show their errors with it.
-  defp translates!(["dialog"], _web), do: :ok
+  defp web!(name) do
+    case {GizzardUI.web(".", name), name} do
+      {{:ok, web, directory}, _} ->
+        {web, directory}
 
-  defp translates!(_components, web) do
+      {{:error, []}, nil} ->
+        refuse!("no lib/*_web.ex defines a web module. Name yours with --web")
+
+      {{:error, modules}, nil} ->
+        refuse!("name one of these with --web: #{Enum.join(modules, ", ")}")
+
+      {{:error, modules}, name} ->
+        there = if modules == [], do: "", else: ". There is #{Enum.join(modules, ", ")}"
+        refuse!("no file in lib/ defines #{name}#{there}")
+    end
+  end
+
+  # Refuses to take the place of anything that the application has.
+  defp own!(components, web, directory) do
+    case GizzardUI.foreign(".", GizzardUI.files(components, directory)) do
+      [] ->
+        :ok
+
+      paths ->
+        refuse!("these are not files of this package. Rename them: #{Enum.join(paths, ", ")}")
+    end
+
     Mix.Task.run("compile")
-    module = Module.concat(web, "CoreComponents")
 
-    if not (Code.ensure_loaded?(module) and function_exported?(module, :translate_error, 1)) do
-      refuse!("#{inspect(module)} has no translate_error/1, as mix phx.new writes it. Add one")
+    # Each view imports these beside the components.
+    for module <- [Module.concat(web, "CoreComponents"), Module.concat(web, "Islands")],
+        function <- GizzardUI.functions(components),
+        exports?(module, function),
+        do: refuse!("#{inspect(module)} has a #{function}/1 of its own. Rename it")
+
+    core = Module.concat(web, "CoreComponents")
+
+    # The fields show their errors with it.
+    if components != ["dialog"] and not exports?(core, :translate_error) do
+      refuse!("#{inspect(core)} has no translate_error/1, as mix phx.new writes it. Add one")
     end
   end
+
+  defp exports?(module, function),
+    do: Code.ensure_loaded?(module) and function_exported?(module, function, 1)
 
   @spec refuse!(String.t()) :: no_return()
   defp refuse!(message), do: Mix.raise("gizzard_ui: #{message}. Nothing was written.")
@@ -95,10 +127,17 @@ defmodule Mix.Tasks.GizzardUi.Add do
       content = GizzardUI.render(template, web)
 
       cond do
-        not File.exists?(path) -> write(path, content, "wrote")
-        File.read!(path) == content -> :ok
-        force? -> write(path, content, "wrote again")
-        true -> Mix.shell().info("kept #{path}, which differs. --force writes it again")
+        not File.exists?(path) ->
+          write(path, content, "wrote")
+
+        File.read!(path) == content ->
+          :ok
+
+        force? ->
+          write(path, content, "wrote again")
+
+        true ->
+          Mix.shell().info("kept #{path}, which is not as this version writes it. --force does")
       end
     end
 
@@ -117,19 +156,26 @@ defmodule Mix.Tasks.GizzardUi.Add do
       if changed != content, do: write(path, changed, "changed")
       []
     else
-      _ -> [{path, "Add to #{path}:\n\n#{indent(lines)}"}]
+      _ -> [{path, lines}]
     end
   end
 
-  defp import_lines(components, web),
-    do: components |> GizzardUI.modules(web) |> Enum.map_join("\n", &"import #{&1}")
+  defp import_lines(components, web, directory) do
+    lines = components |> GizzardUI.modules(web) |> Enum.map_join("\n", &"    import #{&1}")
+
+    "Add to lib/#{directory}.ex, in the `quote` that every view gets, such as the one of html_helpers/0, beside " <>
+      "`import #{web}.Islands`:\n\n#{lines}"
+  end
 
   defp stylesheet_lines do
     """
-    /* above every other line */
-    @import "@ui-sdk/core/layer.css";
-    /* after Tailwind, if you have it. Without Tailwind, leave out layer(components) */
-    @import "@ui-sdk/core/web.css" layer(components);\
+    Add to #{@stylesheet}, above every other import:
+
+        @import "@ui-sdk/core/layer.css";
+
+    and after Tailwind, or without `layer(components)` if you do not have Tailwind:
+
+        @import "@ui-sdk/core/web.css" layer(components);\
     """
   end
 
@@ -188,6 +234,4 @@ defmodule Mix.Tasks.GizzardUi.Add do
 
   defp usage("dialog"),
     do: ~s|<.ui_dialog open={@open} title="Title" on_close="close">...</.ui_dialog>|
-
-  defp indent(text), do: text |> String.split("\n") |> Enum.map_join("\n", &"    #{&1}")
 end

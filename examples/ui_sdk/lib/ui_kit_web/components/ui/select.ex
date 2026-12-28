@@ -31,9 +31,9 @@ defmodule UiKitWeb.UI.Select do
       id={"#{@field.id}_island"}
       control_id={@field.id}
       name={@field.name}
-      value={@field.value}
+      value={Field.value(@field)}
       label={@label}
-      options={@options}
+      options={Field.options(@options)}
       errors={Field.errors(@field)}
     />
     """

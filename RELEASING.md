@@ -30,7 +30,7 @@ The npm side needs no publishing. An application's `package.json` names the Hex 
 
 The package in `gizzard_ui/` has a version of its own, and needs no release when Gizzard has one.
 
-1. Set the version in `gizzard_ui/mix.exs` and in its `README.md`, and date the entries of its `CHANGELOG.md`.
+1. Set the version in `gizzard_ui/mix.exs`, in its `README.md` and in `guides/ui-sdk.md`, which a test compares, and date the entries of its `CHANGELOG.md`.
 2. Run `mix test.ui_sdk`. If the components need something new of Gizzard, release Gizzard first, and raise the
    requirement in `gizzard_ui/mix.exs`: the test installs Gizzard from Hex.
 3. Commit, tag the version with `gizzard_ui-v` before it, as `gizzard_ui-v0.1.0-alpha.1`, and push both.
