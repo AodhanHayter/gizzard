@@ -170,8 +170,18 @@ defmodule DemoWeb.SeatsLive do
 
   def render(assigns) do
     ~H"""
-    <main class="hall">
-      <.lab path="/seats" version={@version} />
+    <main class="hall" data-lab-area>
+      <.lab path="/seats" version={@version}>
+        <p :if={@version == "gizzard"}>
+          This version is one Solid island. The server side is the same. You can build all of it in plain LiveView with
+          JavaScript hooks: Gizzard saves you from writing the state, the undo, the types and the server rendering
+          between the two.
+        </p>
+        <p :if={@version == "liveview"}>
+          This version is plain LiveView: a stream of seats, clicks that show at once with phx-click-loading, and no
+          JavaScript of its own. Zooming asks the server, and hovering can only show a title.
+        </p>
+      </.lab>
       <.seat_map
         :if={@version == "gizzard"}
         class="hall-body"
@@ -247,7 +257,10 @@ defmodule DemoWeb.SeatsLive do
     ~H"""
     <aside class="hall-panel">
       <.concert />
-      <section data-lab-result data-lab-saved={length(@hold.seats)}>
+      <section
+        data-lab-shown={Enum.join(@hold.seats, " ")}
+        data-lab-saved={Enum.join(@hold.seats, " ")}
+      >
         <p :if={@hold.seats == [] and !@sold} class="hall-hint">Click a seat to hold it.</p>
         <ul class="basket">
           <li :for={id <- @hold.seats} :key={id}>

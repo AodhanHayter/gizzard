@@ -1,9 +1,9 @@
 import { Link, useLive } from "gizzard";
 import type { LiveSocket } from "phoenix_live_view";
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled } from "solid-js";
 
 import type { LabProps } from "./gizzard.gen";
-import { isElement } from "./seats/seats";
+import { isElement } from "./dom";
 
 declare global {
   interface Window {
@@ -70,45 +70,38 @@ export default function Lab(props: LabProps) {
   const [received, setReceived] = createSignal(0);
 
   onSettled(() => {
-    // From a click to the first change of the part of the page that it is about, and to the server's answer in it.
-    let clicked: number | undefined;
-    let waiting: number | undefined;
-    const onClick = (event: MouseEvent): void => {
-      if (isElement(event.target) && event.target.closest(".hall-body")) {
-        clicked = event.timeStamp;
-        waiting = event.timeStamp;
+    // From the end of a click or a drag to the change of these two attributes, which a page keeps up to date: what it
+    // shows of the visitor's work, and what the server has said about it.
+    let began: number | undefined;
+    const measured = { "data-lab-shown": setShown, "data-lab-saved": setSaved } as const;
+    const open = new Set<string>();
+    const onAct = (event: MouseEvent): void => {
+      // A `click` follows the `pointerup` of the same finger.
+      const same = began !== undefined && event.timeStamp - began < 100;
+      if (!same && isElement(event.target) && event.target.closest("[data-lab-area]")) {
+        began = event.timeStamp;
+        for (const name of Object.keys(measured)) {
+          open.add(name);
+        }
         setSent(0);
         setReceived(0);
       }
     };
-    document.addEventListener("click", onClick, true);
+    document.addEventListener("pointerup", onAct, true);
+    document.addEventListener("click", onAct, true);
     const observer = new MutationObserver((changes) => {
-      const about = changes.filter(({ target }) => {
-        const element = isElement(target) ? target : target.parentElement;
-        // The countdown in `<small>` changes by itself.
-        return element?.closest("[data-lab-result]") && !element.closest("small");
-      });
-      if (clicked !== undefined && about.length > 0) {
-        setShown(performance.now() - clicked);
-        clicked = undefined;
-      }
-      if (
-        waiting !== undefined &&
-        about.some(({ attributeName }) => attributeName === "data-lab-saved")
-      ) {
-        setSaved(performance.now() - waiting);
-        waiting = undefined;
+      for (const [name, set] of Object.entries(measured)) {
+        const changed = changes.some(({ attributeName }) => attributeName === name);
+        if (began !== undefined && changed && open.delete(name)) {
+          set(performance.now() - began);
+        }
       }
     });
-    observer.observe(document.body, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributeFilter: ["data-lab-saved"],
-    });
+    observer.observe(document.body, { subtree: true, attributeFilter: Object.keys(measured) });
 
     return () => {
-      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("pointerup", onAct, true);
+      document.removeEventListener("click", onAct, true);
       observer.disconnect();
     };
   });
@@ -176,7 +169,7 @@ export default function Lab(props: LabProps) {
       </div>
       <dl class="lab-numbers">
         <div>
-          <dt>Click to basket</dt>
+          <dt>Click to result</dt>
           <dd id="lab-shown">{milliseconds(shown())}</dd>
         </div>
         <div>
@@ -192,22 +185,7 @@ export default function Lab(props: LabProps) {
       </dl>
       <details class="lab-about">
         <summary>What is compared?</summary>
-        <Show
-          when={props.version === "gizzard"}
-          fallback={
-            <p>
-              This version is plain LiveView: a stream of seats, clicks that show at once with
-              phx-click-loading, and no JavaScript of its own. Zooming asks the server, and hovering
-              can only show a title.
-            </p>
-          }
-        >
-          <p>
-            This version is one Solid island. The server side is the same. You can build all of it
-            in plain LiveView with JavaScript hooks: Gizzard saves you from writing the state, the
-            undo, the types and the server rendering between the two.
-          </p>
-        </Show>
+        <div>{props.children}</div>
       </details>
     </div>
   );

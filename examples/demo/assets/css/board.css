@@ -1,0 +1,426 @@
+/* The team board: white cards on a coloured table. */
+.tour {
+  --table: oklch(88% 0.045 165);
+  --column: oklch(93% 0.028 165);
+  --quiet: oklch(42% 0.04 170);
+  --card: white;
+  --ink: oklch(24% 0.03 200);
+  min-height: calc(100dvh - 3rem);
+  background: var(--table);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+@media (prefers-color-scheme: dark) {
+  .tour {
+    --table: oklch(27% 0.035 175);
+    --column: oklch(32% 0.035 175);
+    --quiet: oklch(78% 0.03 170);
+    --card: oklch(24% 0.02 200);
+    --ink: oklch(94% 0.012 170);
+  }
+}
+.tour .input {
+  background: var(--card);
+}
+.board,
+.tour-body {
+  position: relative;
+  flex: 1;
+  overflow-x: clip;
+}
+.tour-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 1rem clamp(1rem, 2vw, 1.25rem) 0.75rem;
+}
+.tour-bar h1 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-right: 0.5rem;
+}
+.tour-bar .input {
+  width: 13rem;
+}
+.tour-refuse {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.tour-chosen {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(14rem, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0 clamp(1rem, 2vw, 1.25rem) 3rem;
+  overflow-x: auto;
+}
+.column {
+  background: var(--column);
+  border-radius: 0.625rem;
+  padding: 0.6rem;
+}
+.column h2 {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.1rem 0.35rem 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.column h2 span {
+  color: var(--quiet);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.column ul {
+  position: relative;
+  min-height: 3rem;
+}
+.column li {
+  margin-bottom: 0.5rem;
+}
+.gap {
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
+}
+.column-add {
+  width: 100%;
+  padding: 0.4rem 0.35rem;
+  border-radius: 0.375rem;
+  color: var(--quiet);
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-align: left;
+}
+.column-add:hover {
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.column-form {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.label-Sound {
+  --label: oklch(58% 0.14 255);
+}
+.label-Travel {
+  --label: oklch(60% 0.13 60);
+}
+.label-Press {
+  --label: oklch(58% 0.18 350);
+}
+.label-Stage {
+  --label: oklch(52% 0.11 165);
+}
+.label-Money {
+  --label: oklch(55% 0.13 300);
+}
+.card-item {
+  display: block;
+  width: 100%;
+  padding: 0.65rem 0.75rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--card);
+  box-shadow: 0 1px 2px oklch(25% 0.04 180 / 0.18);
+  text-align: left;
+  user-select: none;
+}
+button.card-item {
+  cursor: grab;
+  touch-action: pan-x pan-y;
+  transition: box-shadow 0.15s;
+}
+button.card-item:hover {
+  box-shadow: 0 2px 7px oklch(25% 0.04 180 / 0.26);
+}
+.card-item:focus-visible {
+  outline: 3px solid var(--label);
+  outline-offset: 1px;
+}
+.card-item[data-open] {
+  outline: 2px solid var(--ink);
+}
+.card-item[data-chosen] {
+  outline: 2px solid var(--label);
+  background: color-mix(in oklab, var(--card), var(--label) 16%);
+}
+.card-item[data-lifted] {
+  box-shadow: 0 10px 24px oklch(25% 0.04 180 / 0.35);
+  scale: 1.03;
+}
+.card-item[data-held] {
+  opacity: 0.4;
+}
+.card-title {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  min-height: 1.5rem;
+  font-size: 0.75rem;
+}
+.card-label {
+  padding: 0.08rem 0.45rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--label) 18%, transparent);
+  color: color-mix(in oklab, var(--label), var(--ink) 45%);
+  font-weight: 600;
+}
+.card-comments {
+  color: var(--quiet);
+}
+.card-foot .face {
+  margin-left: auto;
+}
+
+.faces {
+  display: flex;
+  gap: 0.3rem;
+}
+.face {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--face);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+button.face {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+button.face[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.face-mira,
+.cursor-0 {
+  --face: oklch(52% 0.19 20);
+}
+.face-jonas,
+.cursor-1 {
+  --face: oklch(48% 0.15 255);
+}
+.face-ade,
+.cursor-2 {
+  --face: oklch(50% 0.12 145);
+}
+.face-lin,
+.cursor-3 {
+  --face: oklch(48% 0.17 300);
+}
+.cursor-4 {
+  --face: oklch(50% 0.11 60);
+}
+.cursor-5 {
+  --face: oklch(48% 0.1 200);
+}
+.cursor-6 {
+  --face: oklch(48% 0.17 340);
+}
+.cursor-7 {
+  --face: oklch(42% 0.03 260);
+}
+
+.cursor {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transition: translate linear;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+}
+.cursor path {
+  fill: var(--face);
+  stroke: white;
+  stroke-width: 1.4;
+}
+.cursor > span {
+  position: absolute;
+  top: 0.95rem;
+  left: 0.75rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 0.25rem;
+  background: var(--face);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.carried {
+  position: absolute;
+  top: 2.5rem;
+  left: -5rem;
+  z-index: -1;
+  width: 14rem;
+  rotate: 1.5deg;
+  outline: 2px solid var(--face);
+  box-shadow: 0 10px 24px oklch(25% 0.04 180 / 0.3);
+}
+.in-hand {
+  position: fixed;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  rotate: 2deg;
+  pointer-events: none;
+  box-shadow: 0 14px 32px oklch(25% 0.04 180 / 0.38);
+}
+.in-hand[data-many]::after {
+  content: attr(data-many);
+  position: absolute;
+  top: -0.6rem;
+  right: -0.6rem;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.board[data-lifting="pointer"] {
+  cursor: grabbing;
+}
+
+.sheet {
+  position: fixed;
+  z-index: 25;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(25rem, 100vw);
+  padding: 1.25rem;
+  overflow-y: auto;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  box-shadow: -8px 0 32px oklch(25% 0.04 180 / 0.25);
+  translate: 105% 0;
+  visibility: hidden;
+  transition:
+    translate 0.2s cubic-bezier(0.2, 0.9, 0.3, 1),
+    visibility 0.2s;
+}
+.sheet[data-open] {
+  translate: 0 0;
+  visibility: visible;
+}
+.sheet-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.9rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.sheet-close:hover {
+  background: var(--color-base-300);
+}
+.sheet-wait {
+  margin-top: 1.75rem;
+  font-size: 1rem;
+}
+.sheet .input {
+  background: transparent;
+}
+.details-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.details h3 {
+  margin: 0.75rem 0 0.5rem;
+  font-weight: 700;
+}
+.details-say {
+  display: flex;
+  gap: 0.5rem;
+}
+.details-hint {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+.details li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--color-base-300);
+  font-size: 0.875rem;
+}
+
+.notice {
+  position: fixed;
+  z-index: 40;
+  bottom: 1.5rem;
+  left: 50%;
+  translate: -50% 0.5rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    translate 0.2s;
+}
+.notice[data-shown] {
+  opacity: 1;
+  translate: -50% 0;
+}
+
+.plain-steps {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+.plain-steps button {
+  width: 1.75rem;
+  height: 1.6rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  cursor: pointer;
+}
+.plain-steps button:hover {
+  background: color-mix(in oklab, var(--ink) 18%, transparent);
+}
+.plain-steps button.phx-click-loading {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor,
+  .sheet,
+  .notice {
+    transition: none;
+  }
+}

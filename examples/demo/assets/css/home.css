@@ -1,0 +1,85 @@
+/* The first page. */
+.home {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 6vw, 4.5rem) clamp(1rem, 3vw, 2rem);
+  display: grid;
+  gap: 3rem;
+}
+.home h1 {
+  font-size: clamp(1.9rem, 4.4vw, 3.25rem);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  max-width: 20ch;
+  text-wrap: balance;
+}
+.home header p {
+  margin-top: 1rem;
+  max-width: 60ch;
+  font-size: 1.0625rem;
+}
+.home h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.home-demo {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  align-items: center;
+  gap: 2rem;
+  padding: clamp(1.25rem, 3vw, 2.25rem);
+  border-radius: 0.75rem;
+  background: var(--hall);
+  color: var(--hall-text);
+}
+.home-demo:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.home-demo h2 {
+  font-size: 1.75rem;
+}
+.home-demo p {
+  margin-top: 0.6rem;
+  line-height: 1.55;
+}
+.home-count {
+  color: var(--lamp);
+}
+.home-row {
+  stroke: var(--seat);
+  stroke-width: 8.8;
+  stroke-linecap: round;
+  fill: none;
+}
+.home-demo:hover h2 {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.home-basics {
+  margin-top: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 0 2rem;
+}
+.home-basics li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--color-base-300);
+}
+.home-basics a {
+  min-width: 4.5rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+@media (max-width: 48rem) {
+  .home-demo {
+    grid-template-columns: 1fr;
+  }
+}
+.home-count b {
+  font-variant-numeric: tabular-nums;
+}

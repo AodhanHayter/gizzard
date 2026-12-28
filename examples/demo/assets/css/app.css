@@ -3,7 +3,10 @@
 
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/demo/colocated.css";
+@import "./home.css";
+@import "./lab.css";
 @import "./seats.css";
+@import "./board.css";
 @source "../css";
 @source "../js";
 @source "../../lib/demo_web";

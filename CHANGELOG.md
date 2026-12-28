@@ -3,6 +3,11 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
+## Unreleased
+
+- The guide to events says what keeps an optimistic change from flickering.
+- The example application has a seat map and a team board, each beside the same page in plain LiveView.
+
 ## 0.1.0-alpha.3 (2026-12-27)
 
 - **The installer stops before files of yours are lost.** Vite's build empties `priv/static/`, and dotfiles such as

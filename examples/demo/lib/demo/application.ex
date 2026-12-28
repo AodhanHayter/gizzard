@@ -5,6 +5,7 @@ defmodule Demo.Application do
 
   use Application
 
+  alias Demo.Board
   alias Demo.Tickets.{BoxOffice, Crowd}
 
   @impl true
@@ -14,6 +15,7 @@ defmodule Demo.Application do
       {DNSCluster, query: Application.get_env(:demo, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Demo.PubSub},
       {BoxOffice, sold: Crowd.sold_before()},
+      Board,
       # Start to serve requests, typically the last entry
       DemoWeb.Endpoint
     ]
@@ -21,7 +23,7 @@ defmodule Demo.Application do
     # The tests need the seats to stay as they are.
     children =
       if Application.get_env(:demo, :crowd, true),
-        do: children ++ [Crowd],
+        do: children ++ [Crowd, Board.Team],
         else: children
 
     # See https://elixir.hexdocs.pm/Supervisor.html

@@ -1,8 +1,5 @@
 import type { SeatMapProps } from "../gizzard.gen";
 
-export const isElement = (target: EventTarget | null): target is Element =>
-  target !== null && "closest" in target;
-
 export interface Seat {
   readonly id: string;
   readonly section: string;

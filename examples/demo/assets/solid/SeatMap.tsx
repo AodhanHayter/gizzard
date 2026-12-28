@@ -7,12 +7,14 @@ import {
   createSignal,
   deep,
   For,
+  onFlush,
   Show,
 } from "solid-js";
 
+import { isElement } from "./dom";
 import type { SeatMapProps } from "./gizzard.gen";
 import { createCamera } from "./seats/camera";
-import { isElement, neighbour, rowsOf } from "./seats/seats";
+import { neighbour, rowsOf } from "./seats/seats";
 import type { Seat } from "./seats/seats";
 import SeatView from "./seats/SeatView";
 
@@ -100,9 +102,9 @@ export default function SeatMap(props: SeatMapProps) {
     } else if (state === "free" && mine().length >= props.max_seats) {
       setNotice(`You can hold ${props.max_seats} seats. Give one back first.`);
     } else if (state === "free") {
-      const beaten = rival();
-      setRival(false);
-      void attempt(hold(seat.id, beaten), seat);
+      void attempt(hold(seat.id, rival()), seat);
+      // Not together with the action, or the switch would stay on until the server has answered.
+      onFlush(() => setRival(false));
     }
   };
 
@@ -321,7 +323,11 @@ export default function SeatMap(props: SeatMapProps) {
           </button>
         </div>
 
-        <section aria-label="Your seats" data-lab-result data-lab-saved={props.mine.length}>
+        <section
+          aria-label="Your seats"
+          data-lab-shown={mine().join(" ")}
+          data-lab-saved={props.mine.join(" ")}
+        >
           <Show
             when={basket().length > 0}
             fallback={<p class="hall-hint">Click a seat to hold it for five minutes.</p>}

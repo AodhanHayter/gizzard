@@ -79,9 +79,62 @@ defmodule DemoWeb.Islands do
   slot :checkout, required: true
   solid :seat_map
 
+  @doc "The board of a team. Renders assets/solid/Board.tsx."
+  attr :columns, {:list, %{id: :string, name: :string}}, required: true
+  attr :people, {:list, %{id: :string, name: :string}}, required: true
+
+  attr :cards,
+       {:stream,
+        %{
+          id: :string,
+          title: :string,
+          label: :string,
+          owner: {:nullable, :string},
+          column: :string,
+          rank: :float,
+          comments: :integer
+        }},
+       required: true
+
+  # The card of the URL, or `nil`.
+  attr :opened, :string
+  # How many changes of this visitor the server has taken.
+  attr :saved, :integer, required: true
+
+  event :place,
+        %{places: {:list, %{id: :string, column: :string, rank: :float}}, refuse: :boolean},
+        reply: %{ok: :boolean}
+
+  event :add, %{id: :string, title: :string, column: :string, rank: :float},
+    reply: %{ok: :boolean}
+
+  event :point, %{
+    card: {:nullable, :string},
+    column: :string,
+    x: :float,
+    y: :float,
+    holding: {:list, :string}
+  }
+
+  push :cursor, %{
+    who: :string,
+    name: :string,
+    color: :integer,
+    card: {:nullable, :string},
+    column: :string,
+    x: :float,
+    y: :float,
+    holding: {:list, :string},
+    ms: :integer
+  }
+
+  slot :details, required: true
+  solid :board
+
   @doc "Switches between the two versions of a page and measures them. Renders assets/solid/Lab.tsx."
   attr :path, :string, required: true
   attr :version, :string, values: ~w(gizzard liveview), required: true
+  slot :inner_block, required: true
   solid :lab
 
   # region: module

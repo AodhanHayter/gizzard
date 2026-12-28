@@ -17,8 +17,11 @@ export default function NavBar(props: NavBarProps) {
       <Link navigate="/seats" aria-current={current("seats")}>
         Seat map
       </Link>
+      <Link navigate="/board" aria-current={current("board")}>
+        Team board
+      </Link>
       {/* The small pages, away from the large ones. */}
-      <Show when={props.current !== "seats"}>
+      <Show when={!["seats", "board"].includes(props.current)}>
         <For each={BASICS}>
           {(page) => (
             <Link navigate={`/${page}`} class="basic" aria-current={current(page)}>

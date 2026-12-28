@@ -35,6 +35,7 @@ defmodule DemoWeb.Router do
     live_session :default, session: {__MODULE__, :buyer, []} do
       live "/", HomeLive
       live "/seats", SeatsLive
+      live "/board", BoardLive
       # region: hello_route
       live "/gizzard", HelloLive
       # endregion

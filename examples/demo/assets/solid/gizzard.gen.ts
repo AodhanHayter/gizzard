@@ -4,6 +4,71 @@ import { defineIslands } from "gizzard";
 import type { Island, LiveForm, StreamRow, Upload } from "gizzard";
 
 // prettier-ignore
+/** The board of a team. Renders assets/solid/Board.tsx. */
+export interface BoardProps {
+  readonly columns: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+  }>;
+  readonly people: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+  }>;
+  readonly cards: ReadonlyArray<StreamRow<{
+    readonly column: string;
+    readonly comments: number;
+    readonly id: string;
+    readonly label: string;
+    readonly owner: string | null;
+    readonly rank: number;
+    readonly title: string;
+  }>>;
+  readonly opened: string | null;
+  readonly saved: number;
+  readonly details: JSX.Element;
+  readonly on_place: (payload: {
+    readonly places: ReadonlyArray<{
+      readonly column: string;
+      readonly id: string;
+      readonly rank: number;
+    }>;
+    readonly refuse: boolean;
+  }) => Promise<{
+    readonly ok: boolean;
+  }>;
+  readonly on_add: (payload: {
+    readonly column: string;
+    readonly id: string;
+    readonly rank: number;
+    readonly title: string;
+  }) => Promise<{
+    readonly ok: boolean;
+  }>;
+  readonly on_point: (payload: {
+    readonly card: string | null;
+    readonly column: string;
+    readonly holding: ReadonlyArray<string>;
+    readonly x: number;
+    readonly y: number;
+  }) => Promise<void>;
+}
+
+// prettier-ignore
+export interface BoardPushes {
+  cursor: {
+    readonly card: string | null;
+    readonly color: number;
+    readonly column: string;
+    readonly holding: ReadonlyArray<string>;
+    readonly ms: number;
+    readonly name: string;
+    readonly who: string;
+    readonly x: number;
+    readonly y: number;
+  };
+}
+
+// prettier-ignore
 /** The shopping cart. Renders assets/solid/Cart.tsx. */
 export interface CartProps {
   readonly items: ReadonlyArray<{
@@ -51,6 +116,7 @@ export interface HelloProps {
 export interface LabProps {
   readonly path: string;
   readonly version: "gizzard" | "liveview";
+  readonly children: JSX.Element;
 }
 
 // prettier-ignore
@@ -123,6 +189,10 @@ export interface SignupProps {
 
 // prettier-ignore
 export const { hooks, ready, render } = defineIslands({
+  board: {
+    schema: "F13C553A",
+    load: () => import("./Board"),
+  } satisfies Island<BoardProps>,
   cart: {
     schema: "43D59CA2",
     load: () => import("./Cart"),
@@ -136,7 +206,7 @@ export const { hooks, ready, render } = defineIslands({
     load: () => import("./Hello"),
   } satisfies Island<HelloProps>,
   lab: {
-    schema: "7643B67A",
+    schema: "21DEE2CD",
     load: () => import("./Lab"),
   } satisfies Island<LabProps>,
   nav_bar: {
