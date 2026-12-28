@@ -237,7 +237,7 @@ defmodule DemoWeb.SeatsLive do
               phx-click={seat.state in ~w(free mine) && "toggle"}
               phx-value-seat={seat.id}
             >
-              <title>{seat.name}, €{seat.price}</title>
+              <title>{seat.name}, ${seat.price}</title>
             </circle>
           </g>
         </svg>
@@ -273,7 +273,7 @@ defmodule DemoWeb.SeatsLive do
         <ul class="basket">
           <li :for={id <- @hold.seats} :key={id}>
             <span>{Venue.seat(id).name}</span>
-            <span class="basket-price">€{Venue.seat(id).price}</span>
+            <span class="basket-price">${Venue.seat(id).price}</span>
             <button
               type="button"
               phx-click="toggle"
@@ -285,7 +285,7 @@ defmodule DemoWeb.SeatsLive do
           </li>
         </ul>
         <p :if={@hold.seats != []} class="basket-total">
-          <span>Total</span> <span>€{Venue.total(@hold.seats)}</span>
+          <span>Total</span> <span>${Venue.total(@hold.seats)}</span>
         </p>
       </section>
       <.checkout form={@form} seats={@hold.seats} sold={@sold} ended={@ended} />
@@ -339,7 +339,7 @@ defmodule DemoWeb.SeatsLive do
         autocomplete="email"
         phx-debounce="blur"
       />
-      <button class="btn btn-primary btn-block">Pay €{Venue.total(@seats)}</button>
+      <button class="btn btn-primary btn-block">Pay ${Venue.total(@seats)}</button>
       <p class="hall-hint">A demo: nothing is charged and no mail is sent.</p>
     </.form>
     """

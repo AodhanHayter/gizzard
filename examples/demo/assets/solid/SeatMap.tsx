@@ -260,7 +260,7 @@ export default function SeatMap(props: SeatMapProps) {
                   id="seat-cursor"
                   role="option"
                   aria-selected={chosen().has(seat().id) ? "true" : "false"}
-                  aria-label={`${seat().name}, €${seat().price}, ${stateOf(seat().id)}`}
+                  aria-label={`${seat().name}, $${seat().price}, ${stateOf(seat().id)}`}
                 >
                   <circle class="seat-cursor" cx={seat().x} cy={seat().y} r="6.6" />
                 </g>
@@ -278,7 +278,7 @@ export default function SeatMap(props: SeatMapProps) {
                 onClick={() => setOnly((id) => (id === section.id ? undefined : section.id))}
               >
                 <i class={`dot-${section.id}`} />
-                {section.name} <b>€{section.price}</b>
+                {section.name} <b>${section.price}</b>
               </button>
             )}
           </For>
@@ -310,7 +310,7 @@ export default function SeatMap(props: SeatMapProps) {
             <figure class="from-seat">
               <SeatView seat={seat()} />
               <figcaption>
-                <span>{seat().name}</span> <b>€{seat().price}</b>
+                <span>{seat().name}</span> <b>${seat().price}</b>
               </figcaption>
             </figure>
           )}
@@ -354,7 +354,7 @@ export default function SeatMap(props: SeatMapProps) {
                     onPointerLeave={() => setPointed(undefined)}
                   >
                     <span>{seat().name}</span>
-                    <span class="basket-price">€{seat().price}</span>
+                    <span class="basket-price">${seat().price}</span>
                     <button
                       type="button"
                       aria-label={`Give back ${seat().name}`}
@@ -373,7 +373,7 @@ export default function SeatMap(props: SeatMapProps) {
                   <small> held for {clock(left() ?? 0)}</small>
                 </Show>
               </span>
-              <span>€{total()}</span>
+              <span>${total()}</span>
             </p>
           </Show>
         </section>

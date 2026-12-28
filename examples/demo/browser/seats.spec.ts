@@ -180,10 +180,10 @@ test("the checkout is a LiveView form, and a hold survives a lost connection", a
 
   await page.getByLabel("Name").fill("Ann");
   await page.getByLabel("Email").fill("nowhere");
-  await page.getByRole("button", { name: "Pay €32" }).click();
+  await page.getByRole("button", { name: "Pay $32" }).click();
   await expect(page.getByText("needs an @ and no spaces")).toBeVisible();
   await page.getByLabel("Email").fill("ann@example.com");
-  await page.getByRole("button", { name: "Pay €32" }).click();
+  await page.getByRole("button", { name: "Pay $32" }).click();
 
   await expect(page.locator("#sold")).toContainText("1 ticket for ann@example.com");
   await expect(seat(page, wanted.id)).toHaveAttribute("data-state", "sold");
