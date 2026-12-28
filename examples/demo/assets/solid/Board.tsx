@@ -10,6 +10,8 @@ import type { BoardProps, BoardPushes } from "./gizzard.gen";
 /** What the visitor moves, and where it would go now. `index` counts the cards that the column shows without it. */
 interface Lift {
   readonly ids: ReadonlyArray<string>;
+  /** The one under the hand. The others travel with it. */
+  readonly held: string;
   readonly by: "pointer" | "keys";
   readonly column: string;
   readonly index: number;
@@ -78,7 +80,7 @@ export default function Board(props: BoardProps) {
   const columns = createMemo(() => {
     const lifted = lift();
     const all = inOrder([...cards().values()].filter((card) => !lifted?.ids.includes(card.id)));
-    const first = cards().get(lifted?.ids[0] ?? "");
+    const first = cards().get(lifted?.held ?? "");
     return new Map(
       props.columns.map(({ id }) => {
         const full = all.filter((card) => card.column === id);
@@ -259,7 +261,15 @@ export default function Board(props: BoardProps) {
     const start = (): void => {
       lifted = true;
       const ids = withChosen(id);
-      setLift({ ids, by: "pointer", column: "", index: 0, height: box.height, width: box.width });
+      setLift({
+        ids,
+        held: id,
+        by: "pointer",
+        column: "",
+        index: 0,
+        height: box.height,
+        width: box.width,
+      });
       aim();
       frame = requestAnimationFrame(scroll);
     };
@@ -368,6 +378,7 @@ export default function Board(props: BoardProps) {
       } else {
         const next: Lift = {
           ids: [card.id],
+          held: card.id,
           by: "keys",
           column: here,
           index: at,
@@ -676,7 +687,7 @@ export default function Board(props: BoardProps) {
         )}
       </For>
 
-      <Show when={lift()?.by === "pointer" ? cards().get(lift()?.ids[0] ?? "") : undefined}>
+      <Show when={lift()?.by === "pointer" ? cards().get(lift()?.held ?? "") : undefined}>
         {(card) => (
           <div
             class={`card-item in-hand label-${card().label}`}

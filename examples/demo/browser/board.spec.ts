@@ -19,27 +19,33 @@ const addCard = async (page: Page, name: string, to: string): Promise<string> =>
   return title;
 };
 
-const middle = async (target: Locator): Promise<{ x: number; y: number }> => {
-  await target.scrollIntoViewIfNeeded();
-  // A card that still glides is not where it was a moment ago.
-  await target.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map(async (animation) => animation.finished));
-  });
-  const box = await target.boundingBox();
-  if (!box) {
-    throw new Error("It is not on the screen");
-  }
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-};
-
-/** Takes a card to a column, and leaves the button of the mouse down. */
+/**
+ * Takes a card to a column, and leaves the button of the mouse down. The other tests move cards on the same board, so
+ * the card can be elsewhere when the button goes down. Then the hand is opened, and it aims again.
+ */
 const carry = async (page: Page, title: string, to: string): Promise<void> => {
-  const from = await middle(card(page, title));
-  const list = await column(page, to).boundingBox();
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  // The page may have scrolled to the card.
-  await page.mouse.move((list?.x ?? 0) + 60, Math.max(120, (list?.y ?? 0) + 4), { steps: 8 });
+  const hand = page.locator(".in-hand");
+  await expect(async () => {
+    await card(page, title).scrollIntoViewIfNeeded();
+    const from = await card(page, title).boundingBox();
+    const list = await column(page, to).boundingBox();
+    if (!from || !list) {
+      throw new Error("It is not on the screen");
+    }
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    // The page may have scrolled to the card.
+    await page.mouse.move(list.x + 60, Math.max(120, list.y + 4), { steps: 8 });
+    try {
+      await expect(hand).toContainText(title, { timeout: 200 });
+    } catch (error) {
+      if (await hand.isVisible()) {
+        await page.keyboard.press("Escape");
+      }
+      await page.mouse.up();
+      throw error;
+    }
+  }).toPass();
 };
 
 test("a card is in its column before the server answers, for the others after it, and Undo takes it back", async ({
