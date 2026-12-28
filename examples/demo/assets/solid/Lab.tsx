@@ -184,7 +184,7 @@ export default function Lab(props: LabProps) {
           <dd id="lab-saved">{milliseconds(saved())}</dd>
         </div>
         <div>
-          <dt>Sent, received since</dt>
+          <dt>Sent, received since the click</dt>
           <dd>
             {bytes(sent())}, {bytes(received())}
           </dd>

@@ -81,6 +81,23 @@ defmodule DemoWeb.SeatsLiveTest do
     assert %{sold: true} = Enum.find(BoxOffice.taken(), &(&1.id == seat))
   end
 
+  test "a hold that ends frees the seat and says so", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/seats")
+    [seat] = free(1)
+    hold(view, [seat])
+
+    # What the box office's timer sends after five minutes.
+    %{seats: %{^seat => {buyer, :held}}, holds: holds} = :sys.get_state(BoxOffice)
+    send(BoxOffice, {:expired, buyer, holds[buyer].ends_at})
+    refute Enum.any?(BoxOffice.taken(), &(&1.id == seat))
+
+    assert slot_html(island(view, "seat_map"), :checkout) =~ "five minutes are over"
+
+    # The form was on its way already.
+    render_submit(view, "buy", %{"order" => %{"name" => "Ann", "email" => "a@b.c"}})
+    refute slot_html(island(view, "seat_map"), :checkout) =~ "ticket"
+  end
+
   test "the plain version changes the same hold", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/seats?version=liveview")
     [seat] = free(1)

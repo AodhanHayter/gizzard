@@ -18,7 +18,7 @@ defmodule DemoWeb.SeatsLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Seat map", buyer: buyer, hold: hold, zoom: 1, sold: nil)
+     |> assign(page_title: "Seat map", buyer: buyer, hold: hold, zoom: 1, sold: nil, ended: false)
      |> assign(form: order_form(%{}))
      |> stream_configure(:seats, dom_id: &"seat-#{&1.id}")
      |> stream_configure(:taken, dom_id: &"taken-#{&1.id}")}
@@ -90,12 +90,17 @@ defmodule DemoWeb.SeatsLive do
   def handle_event("buy", %{"order" => params}, socket) do
     case params |> Order.changeset() |> Ecto.Changeset.apply_action(:insert) do
       {:ok, order} ->
-        seats = BoxOffice.buy(socket.assigns.buyer)
+        case BoxOffice.buy(socket.assigns.buyer) do
+          # The time ran out while the form was on its way.
+          [] ->
+            {:noreply, end_hold(socket)}
 
-        {:noreply,
-         socket
-         |> put_hold(%{seats: [], seconds_left: nil})
-         |> assign(sold: %{seats: seats, email: order.email}, form: order_form(%{}))}
+          seats ->
+            {:noreply,
+             socket
+             |> put_hold(%{seats: [], seconds_left: nil})
+             |> assign(sold: %{seats: seats, email: order.email}, form: order_form(%{}))}
+        end
 
       {:error, changeset} ->
         {:noreply, assign(socket, form: to_form(changeset, as: "order"))}
@@ -107,16 +112,19 @@ defmodule DemoWeb.SeatsLive do
   def handle_info({:seats, taken, freed}, socket), do: {:noreply, show(socket, taken, freed)}
 
   def handle_info({:hold_ended, buyer}, %{assigns: %{buyer: buyer}} = socket),
-    do: {:noreply, put_hold(socket, %{seats: [], seconds_left: nil})}
+    do: {:noreply, end_hold(socket)}
 
   def handle_info({:hold_ended, _}, socket), do: {:noreply, socket}
+
+  defp end_hold(socket),
+    do: socket |> put_hold(%{seats: [], seconds_left: nil}) |> assign(ended: true)
 
   defp put_hold(socket, hold) do
     before = socket.assigns.hold.seats
     held = for id <- hold.seats, do: %{id: id, sold: false}
 
     # The box office tells everybody. Showing it here too puts it into the same message as the hold.
-    socket |> assign(hold: hold, sold: nil) |> show(held, before -- hold.seats)
+    socket |> assign(hold: hold, sold: nil, ended: false) |> show(held, before -- hold.seats)
   end
 
   defp show(%{assigns: %{version: "gizzard"}} = socket, taken, freed) do
@@ -177,12 +185,12 @@ defmodule DemoWeb.SeatsLive do
         on_release="release"
       >
         <:checkout>
-          <.checkout form={@form} seats={@hold.seats} sold={@sold} />
+          <.checkout form={@form} seats={@hold.seats} sold={@sold} ended={@ended} />
         </:checkout>
       </.seat_map>
       <div :if={@version == "liveview"} id="plain" class="hall-body">
         <.plain_map seats={@streams.seats} zoom={@zoom} />
-        <.plain_basket hold={@hold} form={@form} sold={@sold} />
+        <.plain_basket hold={@hold} form={@form} sold={@sold} ended={@ended} />
       </div>
     </main>
     """
@@ -233,6 +241,7 @@ defmodule DemoWeb.SeatsLive do
   attr :hold, :map, required: true
   attr :form, :any, required: true
   attr :sold, :any, required: true
+  attr :ended, :boolean, required: true
 
   defp plain_basket(assigns) do
     ~H"""
@@ -258,7 +267,7 @@ defmodule DemoWeb.SeatsLive do
           <span>Total</span> <span>€{Venue.total(@hold.seats)}</span>
         </p>
       </section>
-      <.checkout form={@form} seats={@hold.seats} sold={@sold} />
+      <.checkout form={@form} seats={@hold.seats} sold={@sold} ended={@ended} />
     </aside>
     """
   end
@@ -275,10 +284,14 @@ defmodule DemoWeb.SeatsLive do
   attr :form, :any, required: true
   attr :seats, :list, required: true
   attr :sold, :any, required: true
+  attr :ended, :boolean, required: true
 
   # Both versions show this. In the island it is a slot: a LiveView form, validated by an Ecto changeset.
   defp checkout(assigns) do
     ~H"""
+    <p :if={@ended} id="ended" role="status">
+      Your five minutes are over, and the seats are free again.
+    </p>
     <div :if={@sold} id="sold" class="sold" role="status">
       <h2>Enjoy the concert</h2>
       <p>

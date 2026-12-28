@@ -147,6 +147,14 @@ export default function SeatMap(props: SeatMapProps) {
     event.preventDefault();
   };
 
+  createEffect(
+    () => notice(),
+    (text) => {
+      const timer = text ? setTimeout(() => setNotice(""), 6000) : undefined;
+      return () => clearTimeout(timer);
+    },
+  );
+
   // The numbers of the seats that are on the screen, once they can be read.
   const numbered = createMemo(() => {
     const { x, y, scale } = camera.view();
