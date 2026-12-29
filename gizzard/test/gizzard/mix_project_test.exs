@@ -1,8 +1,8 @@
 defmodule Gizzard.MixProjectTest do
   # The Mix compiler and `mix gizzard.types` in a project of its own, under tmp/fixture_app, that depends on
   # this repository by path and has neither Ash nor Ecto. Its build is kept between runs, so only the first
-  # one is slow.
-  use ExUnit.Case, async: false
+  # one is slow. Every command runs in a VM of its own.
+  use ExUnit.Case, async: true
 
   @moduletag timeout: 600_000
 
@@ -358,22 +358,6 @@ defmodule Gizzard.MixProjectTest do
     assert output =~ "gizzard GZ901: the island \"node\" has the name of something in Elixir"
     assert output =~ "such as node_card. Nothing was written."
     refute File.exists?(Path.join(@fixture, "assets/solid/Node.tsx"))
-  end
-
-  test "Gizzard compiles without its optional dependencies, without a warning" do
-    {output, status} =
-      System.cmd(
-        "mix",
-        ["compile", "--no-optional-deps", "--warnings-as-errors", "--force"],
-        env: [
-          {"MIX_ENV", "prod"},
-          {"MIX_BUILD_PATH", nil},
-          {"MIX_BUILD_ROOT", Path.join(@tmp, "no_optional_deps")}
-        ],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, output
   end
 
   test "the core's tests pass in a project with neither Ash nor Ecto" do

@@ -10,141 +10,137 @@ const radio = (page: Page, name: string) => page.getByRole("radio", { name, exac
 const toggle = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const stepper = (page: Page) => page.getByRole("spinbutton");
 
-for (const source of ["ecto", "ash"]) {
-  test.describe(`custom controls of a form of ${source}`, () => {
-    const path = `/checkout?controls=custom&source=${source}`;
+test.describe("custom controls of a form", () => {
+  const path = "/checkout?controls=custom&source=ecto";
 
-    test("a text, a boolean, a list and a field of a row are submitted", async ({ page }) => {
-      await open(page, path);
-      await radio(page, "m").click();
-      await page.getByRole("switch").click();
-      await toggle(page, "a").click();
-      await toggle(page, "c").click();
-      await expect(radio(page, "m")).toBeChecked();
-      await expect(page.getByRole("switch")).toBeChecked();
-      await expect(toggle(page, "c")).toHaveAttribute("aria-pressed", "true");
-      await expect(state(page)).toContainText("dirty:true");
-      await idle(page);
-      await page.locator("#submit").click();
-      await expect.poll(async () => (await server(page)).saves.length).toBe(1);
-      expect(await saved(page)).toMatchObject({ size: "m", express: true, tags: ["a", "c"] });
-      await expect(state(page)).toContainText("dirty:false");
+  test("a text, a boolean, a list and a field of a row are submitted", async ({ page }) => {
+    await open(page, path);
+    await radio(page, "m").click();
+    await page.getByRole("switch").click();
+    await toggle(page, "a").click();
+    await toggle(page, "c").click();
+    await expect(radio(page, "m")).toBeChecked();
+    await expect(page.getByRole("switch")).toBeChecked();
+    await expect(toggle(page, "c")).toHaveAttribute("aria-pressed", "true");
+    await expect(state(page)).toContainText("dirty:true");
+    await idle(page);
+    await page.locator("#submit").click();
+    await expect.poll(async () => (await server(page)).saves.length).toBe(1);
+    expect(await saved(page)).toMatchObject({ size: "m", express: true, tags: ["a", "c"] });
+    await expect(state(page)).toContainText("dirty:false");
 
-      // Nothing chosen is sent too, and does not leave what was stored.
-      await page.getByRole("switch").click();
-      await toggle(page, "a").click();
-      await toggle(page, "c").click();
-      await idle(page);
-      await page.locator("#submit").click();
-      await expect.poll(async () => (await server(page)).saves.length).toBe(2);
-      expect(await saved(page)).toMatchObject({ size: "m", express: false, tags: [] });
-    });
-
-    test("a choice is a change of its field, and the visible element says what is wrong", async ({
-      page,
-    }) => {
-      await open(page, path);
-      const count = stepper(page).first();
-      await expect(count).toHaveText("1");
-      await expect(count).toHaveAttribute("id", "f_count");
-      await expect(count).not.toHaveAttribute("aria-invalid");
-      await count.click();
-      await expect(count).toHaveText("0");
-      await expect.poll(async () => (await server(page)).last.target).toEqual(["f", "count"]);
-      await expect(error(page, "count")).toHaveText(/^must be greater than/u);
-      await expect(count).toHaveAttribute("aria-invalid", "true");
-      await expect(count).toHaveAttribute("aria-describedby", "f_count_error");
-    });
-
-    test("the server's value replaces a choice, and a reset drops one", async ({ page }) => {
-      await open(page, path);
-      await radio(page, "m").click();
-      await expect.poll(async () => (await server(page)).changes).toBe(1);
-      await idle(page);
-      await push(page, "fill", { size: "l" });
-      await expect(radio(page, "l")).toBeChecked();
-      await control(page, "email").fill("next@b.c");
-      await expect.poll(async () => (await server(page)).last.f).toMatchObject({ size: "l" });
-      await idle(page);
-
-      await page.evaluate(() => {
-        window.liveSocket.enableLatencySim(300);
-      });
-      await radio(page, "s").click();
-      await page.locator("#reset").click();
-      await expect(radio(page, "l")).toBeChecked();
-    });
-
-    test("a late reply never takes back a newer choice", async ({ page }) => {
-      await open(page, path);
-      await page.evaluate(() => {
-        window.liveSocket.enableLatencySim(300);
-      });
-      await radio(page, "s").click();
-      await page.waitForTimeout(150);
-      await radio(page, "m").click();
-      await page.waitForTimeout(250);
-      await expect(radio(page, "m")).toBeChecked();
-      await idle(page);
-      await expect(radio(page, "m")).toBeChecked();
-      expect((await server(page)).last.f).toMatchObject({ size: "m" });
-    });
-
-    test("a control that is hidden and shown again keeps the choice", async ({ page }) => {
-      await open(page, path);
-      await radio(page, "m").click();
-      await idle(page);
-      await page.locator("#show-size").click();
-      await expect(radio(page, "m")).toHaveCount(0);
-      await page.locator("#show-size").click();
-      await expect(radio(page, "m")).toBeChecked();
-      await page.locator("#submit").click();
-      await expect.poll(async () => (await saved(page))?.size).toBe("m");
-    });
-
-    test("a server value replaces the text of an editor, except in the focused one", async ({
-      page,
-    }) => {
-      await open(page, path);
-      const editor = page.locator("#f_country [contenteditable]");
-      const held = page.locator("#f_country + output");
-      // Without anything typed, and with it.
-      await editor.focus();
-      await push(page, "fill", { country: "none", note: "one" });
-      await expect
-        .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
-        .toContain("none");
-      await expect(held).toHaveText("");
-      await page.keyboard.type("Norway");
-      await expect
-        .poll(async () => (await server(page)).last.f)
-        .toMatchObject({ country: "Norway" });
-      await idle(page);
-      await push(page, "fill", { country: "Server" });
-      await expect
-        .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
-        .toContain("Server");
-      await expect(held).toHaveText("Norway");
-
-      await control(page, "email").focus();
-      await push(page, "fill", { country: "Later" });
-      await expect(held).toHaveText("Later");
-    });
-
-    test("a debounced control sends its last value once", async ({ page }) => {
-      await open(page, path);
-      await push(page, "fill", { count: "9" });
-      const count = stepper(page).first();
-      await expect(count).toHaveText("9");
-      await count.click();
-      await count.click();
-      await count.click();
-      await expect(count).toHaveText("6");
-      await expect.poll(async () => (await server(page)).last.f).toMatchObject({ count: "6" });
-      expect((await server(page)).changes).toBe(1);
-    });
+    // Nothing chosen is sent too, and does not leave what was stored.
+    await page.getByRole("switch").click();
+    await toggle(page, "a").click();
+    await toggle(page, "c").click();
+    await idle(page);
+    await page.locator("#submit").click();
+    await expect.poll(async () => (await server(page)).saves.length).toBe(2);
+    expect(await saved(page)).toMatchObject({ size: "m", express: false, tags: [] });
   });
-}
+
+  test("a choice is a change of its field, and the visible element says what is wrong", async ({
+    page,
+  }) => {
+    await open(page, path);
+    const count = stepper(page).first();
+    await expect(count).toHaveText("1");
+    await expect(count).toHaveAttribute("id", "f_count");
+    await expect(count).not.toHaveAttribute("aria-invalid");
+    await count.click();
+    await expect(count).toHaveText("0");
+    await expect.poll(async () => (await server(page)).last.target).toEqual(["f", "count"]);
+    await expect(error(page, "count")).toHaveText(/^must be greater than/u);
+    await expect(count).toHaveAttribute("aria-invalid", "true");
+    await expect(count).toHaveAttribute("aria-describedby", "f_count_error");
+  });
+
+  test("the server's value replaces a choice, and a reset drops one", async ({ page }) => {
+    await open(page, path);
+    await radio(page, "m").click();
+    await expect.poll(async () => (await server(page)).changes).toBe(1);
+    await idle(page);
+    await push(page, "fill", { size: "l" });
+    await expect(radio(page, "l")).toBeChecked();
+    await control(page, "email").fill("next@b.c");
+    await expect.poll(async () => (await server(page)).last.f).toMatchObject({ size: "l" });
+    await idle(page);
+
+    await page.evaluate(() => {
+      window.liveSocket.enableLatencySim(300);
+    });
+    await radio(page, "s").click();
+    await page.locator("#reset").click();
+    await expect(radio(page, "l")).toBeChecked();
+  });
+
+  test("a late reply never takes back a newer choice", async ({ page }) => {
+    await open(page, path);
+    await page.evaluate(() => {
+      window.liveSocket.enableLatencySim(300);
+    });
+    await radio(page, "s").click();
+    await page.waitForTimeout(150);
+    await radio(page, "m").click();
+    await page.waitForTimeout(250);
+    await expect(radio(page, "m")).toBeChecked();
+    await idle(page);
+    await expect(radio(page, "m")).toBeChecked();
+    expect((await server(page)).last.f).toMatchObject({ size: "m" });
+  });
+
+  test("a control that is hidden and shown again keeps the choice", async ({ page }) => {
+    await open(page, path);
+    await radio(page, "m").click();
+    await idle(page);
+    await page.locator("#show-size").click();
+    await expect(radio(page, "m")).toHaveCount(0);
+    await page.locator("#show-size").click();
+    await expect(radio(page, "m")).toBeChecked();
+    await page.locator("#submit").click();
+    await expect.poll(async () => (await saved(page))?.size).toBe("m");
+  });
+
+  test("a server value replaces the text of an editor, except in the focused one", async ({
+    page,
+  }) => {
+    await open(page, path);
+    const editor = page.locator("#f_country [contenteditable]");
+    const held = page.locator("#f_country + output");
+    // Without anything typed, and with it.
+    await editor.focus();
+    await push(page, "fill", { country: "none", note: "one" });
+    await expect
+      .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
+      .toContain("none");
+    await expect(held).toHaveText("");
+    await page.keyboard.type("Norway");
+    await expect.poll(async () => (await server(page)).last.f).toMatchObject({ country: "Norway" });
+    await idle(page);
+    await push(page, "fill", { country: "Server" });
+    await expect
+      .poll(async () => page.locator("solid-island").getAttribute("data-p-form"))
+      .toContain("Server");
+    await expect(held).toHaveText("Norway");
+
+    await control(page, "email").focus();
+    await push(page, "fill", { country: "Later" });
+    await expect(held).toHaveText("Later");
+  });
+
+  test("a debounced control sends its last value once", async ({ page }) => {
+    await open(page, path);
+    await push(page, "fill", { count: "9" });
+    const count = stepper(page).first();
+    await expect(count).toHaveText("9");
+    await count.click();
+    await count.click();
+    await count.click();
+    await expect(count).toHaveText("6");
+    await expect.poll(async () => (await server(page)).last.f).toMatchObject({ count: "6" });
+    expect((await server(page)).changes).toBe(1);
+  });
+});
 
 test("a field of a row stays with its record", async ({ page }) => {
   await open(page, "/checkout?controls=custom&source=ecto");

@@ -9,7 +9,7 @@ fixes, before that section, against LiveView's `main` at `a2024fb5` (`1.3.0-dev`
 
 ## The spikes
 
-`test/browser/spike-forms.spec.ts` keeps them, on the pages of `test/support/live/spike_live.ex`, with no code of
+`test/browser/spike-forms.spec.ts` kept them until 0.1.0-alpha.5, on the pages of `test/support/live/spike_live.ex`, with no code of
 Gizzard. All of them pass in Chromium, Firefox and WebKit, on LiveView 1.2.18. **External controls work as the
 design assumes, so the design is built.** No behaviour differed between the browsers.
 

@@ -93,9 +93,6 @@ defmodule Gizzard.TestApp.Router do
     live "/form-places", FormPlacesLive
     live "/map-form", MapFormLive
     live "/staff", StaffLive
-    live "/spike/controls", SpikeControlsLive
-    live "/spike/nested", SpikeNestedLive
-    live "/spike/uploads", SpikeUploadsLive
     get "/dead", DeadPage, []
 
     live_session :rooted, root_layout: {Gizzard.TestApp.Layouts, :rooted} do

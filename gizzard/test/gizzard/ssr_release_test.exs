@@ -1,7 +1,20 @@
 defmodule Gizzard.SSR.ReleaseTest do
   # What server rendering may do to the VM that it runs in, which is nothing. Each test starts a VM of its own with
   # `test/support/release.exs`, in a directory under `tmp/`, where a crash dump would land.
-  use ExUnit.Case, async: true
+  use ExUnit.Case,
+    async: true,
+    parameterize: [
+      %{scenario: "over_budget", what: "renders over the time budget"},
+      %{scenario: "pool_crashes", what: "a pool that crashes again and again"},
+      %{scenario: "no_bundle", what: "a pool without a bundle"},
+      %{scenario: "vm_dies", what: "the end of the VM while Node is in a loop"},
+      %{
+        scenario: "broken_bundle",
+        what: "a bundle that fails at boot",
+        code: ~s|throw new Error("broken at boot");|
+      },
+      %{scenario: "broken_bundle", what: "a bundle that never starts", code: "for (;;) {}"}
+    ]
 
   @moduletag :tmp_dir
 
@@ -56,24 +69,17 @@ defmodule Gizzard.SSR.ReleaseTest do
     end
   end
 
-  for {scenario, what} <- [
-        over_budget: "renders over the time budget",
-        pool_crashes: "a pool that crashes again and again",
-        no_bundle: "a pool without a bundle",
-        vm_dies: "the end of the VM while Node is in a loop"
-      ] do
-    test "#{what}: the VM runs on, and no Node process is left", context do
-      {output, status} = run(unquote(to_string(scenario)), context)
+  test "the VM runs on, and no Node process is left", %{scenario: scenario} = context do
+    if context[:code], do: File.write!(context.bundle, context.code)
+    {output, status} = run(scenario, context)
 
-      assert {String.contains?(output, "up\n"), status} == {true, 0}, output
-      refute output =~ "Application gizzard exited"
-      assert_no_node(context.bundle)
-    end
+    assert {String.contains?(output, "up\n"), status} == {true, 0}, output
+    refute output =~ "Application gizzard exited"
+    assert_no_node(context.bundle)
+    logged(context.what, output)
   end
 
-  test "a renderer that does not start is logged once, with the reason", context do
-    {output, 0} = run("no_bundle", context)
-
+  defp logged("a pool without a bundle", output) do
     assert [_] = Regex.scan(~r/GZ611/, output)
 
     assert output =~
@@ -85,22 +91,8 @@ defmodule Gizzard.SSR.ReleaseTest do
                "this once."
   end
 
-  test "a bundle that fails at boot: the VM runs on, and no Node process is left", context do
-    File.write!(context.bundle, ~s|throw new Error("broken at boot");|)
+  defp logged("a bundle that fails at boot", output),
+    do: assert([_] = Regex.scan(~r/GZ605/, output))
 
-    {output, status} = run("broken_bundle", context)
-
-    assert {String.contains?(output, "up\n"), status} == {true, 0}, output
-    assert [_] = Regex.scan(~r/GZ605/, output)
-    assert_no_node(context.bundle)
-  end
-
-  test "a bundle that never starts: the VM runs on, and no Node process is left", context do
-    File.write!(context.bundle, "for (;;) {}")
-
-    {output, status} = run("broken_bundle", context)
-
-    assert {String.contains?(output, "up\n"), status} == {true, 0}, output
-    assert_no_node(context.bundle)
-  end
+  defp logged(_what, _output), do: :ok
 end

@@ -3,7 +3,6 @@ import { LiveSocket } from "phoenix_live_view";
 import type { Hook } from "phoenix_live_view";
 
 import { hooks, ready, render } from "../solid/gizzard.gen";
-import { spikeHooks } from "./spikes";
 import { mark } from "./trace";
 
 declare global {
@@ -49,7 +48,7 @@ const Count: Hook = {
 const csrfToken = document.querySelector<HTMLMetaElement>("meta[name=csrf-token]")?.content;
 const liveSocket = new LiveSocket("/live", Socket, {
   params: { _csrf_token: csrfToken },
-  hooks: { ...hooks, ...spikeHooks, Count, Measure },
+  hooks: { ...hooks, Count, Measure },
 });
 window.liveSocket = liveSocket;
 window.renderIslands = render;
