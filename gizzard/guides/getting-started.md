@@ -70,8 +70,7 @@ What it does with the assets depends on what builds them:
 | Vite, with its configuration and `package.json` in `assets/` | Keeps your setup and adds to it, whether `phoenix_vite` or you wrote it |
 | Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703` and exit status 1, says what it found and changes no file. `mix igniter.install` may have added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` before |
 
-Umbrellas are not supported yet, and the steps by hand do not cover them: the installer stops with `GZ704`, in the root
-and in the web application, and leaves `gizzard` and `phoenix_vite` in the `mix.exs` there.
+In an [umbrella](#umbrellas) the installer needs one more step.
 
 With another asset build move it to Vite in `assets/` first and run the installer again, or
 [set Gizzard up by hand](#set-it-up-by-hand). To undo what was added instead, remove `gizzard` and `phoenix_vite`
@@ -173,6 +172,33 @@ The Vite configuration takes the plugin, which you give Solid's:
 gizzard(solid),
 ```
 <!-- /code -->
+
+## Umbrellas
+
+Install Gizzard in the web application of the umbrella, and not in its root. The installer needs the umbrella's
+`config/` there for a moment, so link it, and remove the link afterwards:
+
+<!-- code: ../examples/demo/commands.sh#umbrella -->
+```sh
+cd apps/my_app_web
+ln -s ../../config config
+mix igniter.install gizzard --ssr
+rm config
+```
+<!-- /code -->
+
+Without the link the installer stops with `GZ704`, and may leave `gizzard` and `phoenix_vite` in the `mix.exs`.
+
+Then work as in any application:
+
+- **In the root:** `mix phx.server`, `mix compile`, `mix test` and `mix gizzard.types`.
+- **In the web application:** `mix gizzard.doctor` and `mix gizzard.gen.island`.
+
+Islands belong to the application whose `assets/` has their components, so declare them in the web application. For a
+release, build its assets as [the deployment guide](deployment.md) says, with `MIX_BUILD_PATH` set to the `_build/prod`
+of the umbrella's root. To set Gizzard up [by hand](#set-it-up-by-hand) in an umbrella, change `config/` in the root and
+everything else in the web application, and write the paths to `deps/` and `_build/` from there, such as
+`file:../../../deps/gizzard`.
 
 ## Set it up by hand
 

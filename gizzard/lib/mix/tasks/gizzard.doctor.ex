@@ -36,7 +36,7 @@ defmodule Mix.Tasks.Gizzard.Doctor do
       do:
         Mix.raise(
           "gizzard GZ828: `mix gizzard.doctor` checks one application, and this is the root of an umbrella. Run it " <>
-            "in the directory of the web application. `mix gizzard.install` does not support umbrellas yet."
+            "in the directory of the web application."
         )
 
     checks = quietly(&checks/0)

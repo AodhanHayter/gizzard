@@ -972,7 +972,10 @@ defmodule Gizzard.InstallerShapesTest do
     """
 
     defp assert_no_umbrella(fun) do
-      error = assert_raise Mix.Error, ~r/\Agizzard GZ704: .*does not support umbrellas yet/, fun
+      error =
+        assert_raise Mix.Error, ~r/\Agizzard GZ704: .*this is an umbrella or an application/, fun
+
+      assert error.message =~ "`ln -s ../../config config`"
       assert error.message =~ "in the umbrella's root"
       # It fails there too.
       refute error.message =~ "phoenix_vite.install"

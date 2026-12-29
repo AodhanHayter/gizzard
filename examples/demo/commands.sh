@@ -21,6 +21,13 @@ mix phx.server
 mix igniter.install gizzard
 # endregion
 
+# region: umbrella
+cd apps/my_app_web
+ln -s ../../config config
+mix igniter.install gizzard --ssr
+rm config
+# endregion
+
 # region: vite
 mix archive.install hex igniter_new
 mix igniter.install phoenix_vite

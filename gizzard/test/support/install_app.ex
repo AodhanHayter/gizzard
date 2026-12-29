@@ -260,16 +260,16 @@ defmodule Gizzard.InstallApp do
 
   @doc """
   Builds a release as a Dockerfile would, in that order, starts it on port 4750 and opens `path` in a browser. Returns
-  what the release printed.
+  what the release printed. `web` is the application that has the assets, where that is one of an umbrella.
   """
-  def release!(app, path, spec) do
+  def release!(app, path, spec, web \\ nil) do
     build = [{"MIX_ENV", "prod"}]
     mix!(app, ["deps.get", "--only", "prod"], build)
     mix!(app, ["compile", "--warnings-as-errors"], build)
 
     # Not `mix assets.deploy`: it runs `config/runtime.exs`, which `phoenix_vite` makes read the manifest that this
     # builds. A Dockerfile has not copied that file yet.
-    cmd!("npm", ["exec", "--", "vite", "build"], Path.join(app, "assets"), [
+    cmd!("npm", ["exec", "--", "vite", "build"], Path.join(web || app, "assets"), [
       {"MIX_BUILD_PATH", Path.join(app, "_build/prod")}
     ])
 
