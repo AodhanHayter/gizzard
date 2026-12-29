@@ -3,6 +3,8 @@ defmodule Gizzard.VitePluginTest do
   # `npm run build` writes the plugin, as `mix test.all` does first.
   use ExUnit.Case, async: true
 
+  alias Gizzard.TestApp.Compile
+
   @repository Path.expand("../..", __DIR__)
 
   # What `phoenix_vite` writes: the entries of the browser bundle at the top level, as a list.
@@ -47,11 +49,11 @@ defmodule Gizzard.VitePluginTest do
 
     # What npm makes of `file:../deps/gizzard` and of the peers: links.
     modules = Path.join(root, "assets/node_modules")
-    File.mkdir_p!(modules)
+    File.mkdir_p!(Path.join(modules, "@solidjs"))
     File.ln_s!("../../deps/gizzard", Path.join(modules, "gizzard"))
 
-    for name <- ["vite", "@solidjs", "solid-js"] do
-      File.ln_s!(Path.join([@repository, "../node_modules", name]), Path.join(modules, name))
+    for name <- ["vite", "@solidjs/vite-plugin", "@solidjs/web", "solid-js"] do
+      File.ln_s!(Compile.npm(name), Path.join(modules, name))
     end
 
     {output, status} =

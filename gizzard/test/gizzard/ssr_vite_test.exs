@@ -17,7 +17,7 @@ defmodule Gizzard.SSR.ViteTest do
         :exit_status,
         :stderr_to_stdout,
         args: [
-          "../node_modules/vite/bin/vite.js",
+          Path.join(TestApp.Compile.npm("vite"), "bin/vite.js"),
           "--config",
           "test/support/assets/vite.dev.config.ts",
           "--port",

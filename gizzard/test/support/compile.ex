@@ -11,15 +11,22 @@ defmodule Gizzard.TestApp.Compile do
   @consolidated ~r/ *warning: the Inspect protocol has already been consolidated.*?\(module\)/s
 
   @doc """
+  The directory of an npm package. npm shares it with the rest of the repository in the root, but puts a version that
+  `GIZZARD_DEPS=oldest` asks for in the library's own directory.
+  """
+  def npm(name) do
+    ["node_modules", "../node_modules"]
+    |> Enum.map(&Path.expand(Path.join(&1, name)))
+    |> Enum.find(&File.exists?/1) ||
+      raise "#{name} is missing. Run `npm ci` in the repository before `mix test`."
+  end
+
+  @doc """
   Type-checks `files`, components beside a `gizzard.gen.ts`, with this repository's `tsconfig.json`. Returns
   what `tsc` printed and its status. Needs `npm ci`.
   """
   def type_check(files) do
-    tsc = Path.expand("../node_modules/.bin/tsc")
-
-    if not File.exists?(tsc),
-      do: raise("node_modules is missing. Run `npm ci` in the repository before `mix test`.")
-
+    tsc = npm(".bin/tsc")
     directory = "tmp/tsc/#{System.unique_integer([:positive])}"
     config = ~s({ "extends": "../../../tsconfig.json", "include": ["**/*.ts", "**/*.tsx"] })
 
