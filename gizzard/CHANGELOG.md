@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org). While it is below 1.0, a minor version can change
 the API.
 
-## Unreleased
+## 0.1.0-alpha.5 (2026-12-28)
 
 - **Umbrellas work.** `mix compile`, `mix test` and `mix phx.server` in the root of an umbrella no longer raise in
   Gizzard's compiler, and `mix gizzard.install` sets up the web application of one, which it refused. It takes one more
