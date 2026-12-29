@@ -1,7 +1,25 @@
 # Releasing
 
-Each package has a version, a changelog and a tag of its own. Run the steps inside `devenv shell`, **in the directory
-of the package**: `mix hex.publish` publishes the one that it is run in.
+Each package has a version, a changelog and a tag of its own. Pushing the tag publishes the package:
+[`.github/workflows/release.yml`](.github/workflows/release.yml) checks that the tag is on `master` and has the version
+and the dated changelog entry of the package, runs its suites, and publishes it to Hex with its documentation. If a
+suite fails, nothing is published.
+
+To run the suites on GitHub before there is a tag, start the workflow by hand, which never publishes:
+`gh workflow run release.yml -f package=gizzard`.
+
+The workflow has no key. hex.pm trusts it by name, under **Settings > Workload identities** of each package:
+
+| Field | Value |
+| --- | --- |
+| Repository | `AodhanHayter/gizzard` |
+| Workflow | `release.yml` |
+| Environment | `hex` |
+
+The environment `hex` of the repository on GitHub accepts only the tags `v*` and `gizzard_ui-v*`. A package that is not
+on Hex yet has to be published once by hand, with `mix hex.publish` in its directory.
+
+Run the steps below inside `devenv shell`, in the directory of the package.
 
 ## `gizzard`
 
@@ -11,7 +29,7 @@ Paths are from `gizzard/`.
    in an application, and a test compares them here. Set it in `{:gizzard, "~> …"}` of `guides/getting-started.md` too,
    which a test compares as well.
 2. Move the entries of `CHANGELOG.md` under the version, with its date.
-3. Run every check:
+3. Run every check, here or with the workflow:
    - `mix test.all`
    - `GIZZARD_LIVE_VIEW=main mix test.all`, never at the same time as the first
    - `mix test.install`, which also installs the built package into a generated application
@@ -22,10 +40,9 @@ Paths are from `gizzard/`.
 4. Build the package and look at what it holds: `mix hex.build --unpack -o tmp/package`. The alias runs `npm ci`
    and `npm run build` first, so `priv/static/` has the JavaScript and its type declarations. Delete `tmp/package`
    afterwards.
-5. Commit, tag the version with a `v` before it, as `v0.1.0-alpha.1`, and push both to
-   [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard). The documentation and the package link to
-   the files of that tag.
-6. Publish: `mix hex.publish`. The alias builds the JavaScript again first. Do not publish with another command.
+5. Commit and push `master` to [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard).
+6. Tag the commit with a `v` before the version, as `v0.1.0-alpha.1`, and push the tag, which publishes. The
+   documentation and the package link to the files of that tag.
 
 The npm side needs no publishing. An application's `package.json` names the Hex package's own files, as
 `file:../deps/gizzard`, so the JavaScript and the Elixir code are always one version. `package.json` is
@@ -39,5 +56,6 @@ It needs no release when Gizzard has one. Paths are from `gizzard_ui/`.
    the entries of `CHANGELOG.md`.
 2. Run `mix test.ui_sdk` in `gizzard/`. If the components need something new of Gizzard, release Gizzard first, and
    raise the requirement in `mix.exs`: the test installs Gizzard from Hex.
-3. Commit, tag the version with `gizzard_ui-v` before it, as `gizzard_ui-v0.1.0-alpha.1`, and push both.
-4. Publish: `mix hex.publish`.
+3. Commit and push `master`.
+4. Tag the commit with `gizzard_ui-v` before the version, as `gizzard_ui-v0.1.0-alpha.1`, and push the tag, which
+   publishes.

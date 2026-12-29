@@ -1,0 +1,96 @@
+# Publishes to Hex the package that a tag names: `v1.2.3` is gizzard, and `gizzard_ui-v1.2.3` is gizzard_ui.
+# hex.pm trusts this file and the environment `hex` by name, so rename neither. RELEASING.md has the steps.
+name: Release
+
+on:
+  push:
+    tags: ["v*", "gizzard_ui-v*"]
+  # Runs the checks and publishes nothing.
+  workflow_dispatch:
+    inputs:
+      package:
+        type: choice
+        options: [gizzard, gizzard_ui]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.package }}
+
+env:
+  OTP: "28"
+  ELIXIR: "1.20.5"
+  NODE: "24"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.package.outputs.package }}
+      suites: ${{ steps.package.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: package
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: bin/release-package "$GITHUB_EVENT_NAME" "$GITHUB_REF_NAME" "$PACKAGE" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: prepare
+    name: ${{ matrix.suite.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.prepare.outputs.suites) }}
+    defaults:
+      run:
+        working-directory: gizzard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: ${{ env.OTP }}
+          elixir-version: ${{ env.ELIXIR }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+      # The npm packages link to `deps/`, also where a suite has dependencies of its own.
+      - run: mix deps.get
+      - run: npm ci
+        working-directory: .
+      - run: npx playwright install-deps
+        working-directory: .
+      - run: mix ${{ matrix.suite.task }}
+        env:
+          GIZZARD_DEPS: ${{ matrix.suite.deps }}
+          GIZZARD_LIVE_VIEW: ${{ matrix.suite.live_view }}
+
+  publish:
+    needs: [prepare, check]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: hex
+    permissions:
+      contents: read
+      # Hex exchanges this for a token that can publish one package for 15 minutes. There is no key to store.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: ${{ env.OTP }}
+          elixir-version: ${{ env.ELIXIR }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+      - run: mix deps.get
+        working-directory: ${{ needs.prepare.outputs.package }}
+      - run: mix hex.publish --yes
+        working-directory: ${{ needs.prepare.outputs.package }}

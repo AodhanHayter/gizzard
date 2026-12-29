@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# For .github/workflows/release.yml: prints the package to release and the suites to run, as outputs of a step.
+# For a tag, it fails unless the tag is on master and the package has its version and a dated changelog entry.
+#
+#     bin/release-package push v0.1.0-alpha.5
+#     bin/release-package workflow_dispatch master gizzard
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+event=$1 ref=$2 package=${3:-}
+
+fail() {
+  echo "::error::$1" >&2
+  exit 1
+}
+
+if [ "$event" = push ]; then
+  case $ref in
+    gizzard_ui-v*) package=gizzard_ui version=${ref#gizzard_ui-v} ;;
+    v*) package=gizzard version=${ref#v} ;;
+    *) fail "$ref is not the tag of a package" ;;
+  esac
+
+  grep -qF "@version \"$version\"" "$package/mix.exs" || fail "$package/mix.exs does not have the version $version"
+  grep -qF "## $version (2" "$package/CHANGELOG.md" || fail "$package/CHANGELOG.md has no dated entry for $version"
+  git merge-base --is-ancestor "$ref^{commit}" origin/master || fail "$ref is not on master"
+fi
+
+case $package in
+  gizzard)
+    suites='[
+      {"name": "all", "task": "test.all"},
+      {"name": "install", "task": "test.install"},
+      {"name": "all, LiveView main", "task": "test.all", "live_view": "main"},
+      {"name": "all, oldest versions", "task": "test.all", "deps": "oldest"},
+      {"name": "install, oldest versions", "task": "test.install", "deps": "oldest"}
+    ]'
+    ;;
+  gizzard_ui) suites='[{"name": "ui_sdk", "task": "test.ui_sdk"}]' ;;
+  *) fail "there is no package '$package'" ;;
+esac
+
+echo "package=$package"
+echo "suites=$(tr -d '\n' <<< "$suites")"
