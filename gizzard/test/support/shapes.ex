@@ -49,13 +49,14 @@ defmodule Gizzard.Shapes do
   Runs an installer. `issues` is `[]` where it finished. `files` is the application afterwards, `changed` the paths
   that differ, and each message is on one line.
   """
-  def install(files, arguments \\ [], task \\ "gizzard.install") do
+  def install(files, arguments \\ [], task \\ "gizzard.install"),
+    do: keeping_env(fn -> run(files, arguments, task) end)
+
+  defp run(files, arguments, task) do
     igniter =
-      keeping_env(fn ->
-        [app_name: :my_app, files: files]
-        |> Igniter.Test.test_project()
-        |> Igniter.compose_task(task, arguments)
-      end)
+      [app_name: :my_app, files: files]
+      |> Igniter.Test.test_project()
+      |> Igniter.compose_task(task, arguments)
 
     # `Igniter.Test` adds what `mix new` writes and `mix phx.new` does not.
     before = Map.new(files)
