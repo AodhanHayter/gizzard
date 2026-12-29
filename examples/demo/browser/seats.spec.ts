@@ -172,8 +172,9 @@ test("the checkout is a LiveView form, and a hold survives a lost connection", a
   await expect(page.locator("#order")).toBeVisible();
 
   await page.evaluate(() => {
-    window.liveSocket.disconnect();
-    window.liveSocket.connect();
+    window.liveSocket.disconnect(() => {
+      window.liveSocket.connect();
+    });
   });
   await expect(page.locator(".badge", { hasText: "live" })).toBeVisible();
   await expect(page.locator(".basket li")).toContainText(wanted.name);

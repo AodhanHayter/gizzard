@@ -54,10 +54,22 @@ export const state = (page: Page) => page.locator("#state");
 export const values = (inputs: ReturnType<typeof names>): Promise<Array<string>> =>
   inputs.evaluateAll((all: Array<HTMLInputElement>) => all.map((input) => input.value));
 
+/**
+ * Waits until a disconnect is over. In Firefox, clients of Phoenix 1.7 can lose a connect that comes before that.
+ */
 export const socket = (page: Page, call: "connect" | "disconnect") =>
-  page.evaluate((method) => {
-    window.liveSocket[method]();
-  }, call);
+  page.evaluate(
+    (method) =>
+      new Promise<void>((resolve) => {
+        if (method === "disconnect") {
+          window.liveSocket.disconnect(resolve);
+        } else {
+          window.liveSocket.connect();
+          resolve();
+        }
+      }),
+    call,
+  );
 
 /**
  * The query that gives this test one record, for the server render, the join and each rejoin. Without it, each of them
