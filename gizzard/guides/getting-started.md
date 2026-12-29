@@ -70,7 +70,7 @@ What it does with the assets depends on what builds them:
 | Vite, with its configuration and `package.json` in `assets/` | Keeps your setup and adds to it, whether `phoenix_vite` or you wrote it |
 | Vite or a `package.json` in the project's root, Tailwind 3, Bun, more entries or arguments for esbuild, a watcher or an `assets.*` step of your own | Stops with `GZ703` and exit status 1, says what it found and changes no file. `mix igniter.install` may have added `gizzard` and `phoenix_vite` to `mix.exs` and `mix.lock` before |
 
-In an [umbrella](#umbrellas) the installer needs one more step.
+In an [umbrella](#umbrellas), run it in the web application.
 
 With another asset build move it to Vite in `assets/` first and run the installer again, or
 [set Gizzard up by hand](#set-it-up-by-hand). To undo what was added instead, remove `gizzard` and `phoenix_vite`
@@ -175,19 +175,16 @@ gizzard(solid),
 
 ## Umbrellas
 
-Install Gizzard in the web application of the umbrella, and not in its root. The installer needs the umbrella's
-`config/` there for a moment, so link it, and remove the link afterwards:
+Install Gizzard in the web application of the umbrella, and not in its root:
 
 <!-- code: ../examples/demo/commands.sh#umbrella -->
 ```sh
 cd apps/my_app_web
-ln -s ../../config config
 mix igniter.install gizzard --ssr
-rm config
 ```
 <!-- /code -->
 
-Without the link the installer stops with `GZ704`, and may leave `gizzard` and `phoenix_vite` in the `mix.exs`.
+It changes the files of that application and the umbrella's `config/`. In the root it stops with `GZ704`.
 
 Then work as in any application:
 

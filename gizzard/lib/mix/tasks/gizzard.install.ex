@@ -13,9 +13,8 @@ An application with the assets that `mix phx.new` generates is moved to Vite by 
 this runs first. An application that already has a Vite configuration and a `package.json` in `assets/` keeps them.
 With any other asset build it stops with `GZ703`, because something of that build would be lost, and also where a build
 with Vite could delete files of yours. Without a router, an endpoint, a LiveView socket or an entry file it stops with
-`GZ704`, and where it cannot write to a file or a directory with `GZ705`. In an umbrella it runs in the web
-application, and stops with `GZ704` unless that has a link to the umbrella's `config/`:
-[Getting started](getting-started.md#umbrellas) has the steps.
+`GZ704`, and where it cannot write to a file or a directory with `GZ705`. In an umbrella, run it in the
+web application: in the root it stops with `GZ704`.
 
 It changes Elixir files through their syntax tree, and `package.json` and `tsconfig.json` as data. In `app.js`, the
 Vite configuration, `app.css` and `.gitignore` it adds lines only where it finds the text that they go beside.

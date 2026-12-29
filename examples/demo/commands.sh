@@ -23,9 +23,7 @@ mix igniter.install gizzard
 
 # region: umbrella
 cd apps/my_app_web
-ln -s ../../config config
 mix igniter.install gizzard --ssr
-rm config
 # endregion
 
 # region: vite

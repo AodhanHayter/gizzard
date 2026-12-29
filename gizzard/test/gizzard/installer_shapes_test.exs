@@ -973,16 +973,15 @@ defmodule Gizzard.InstallerShapesTest do
 
     defp assert_no_umbrella(fun) do
       error =
-        assert_raise Mix.Error, ~r/\Agizzard GZ704: .*this is an umbrella or an application/, fun
+        assert_raise Mix.Error, ~r/\Agizzard GZ704: .*this is the root of an umbrella/, fun
 
-      assert error.message =~ "`ln -s ../../config config`"
       assert error.message =~ "in the umbrella's root"
       # It fails there too.
       refute error.message =~ "phoenix_vite.install"
     end
 
-    # Its configuration is in the umbrella's own config/, whatever its mix.exs looks like.
-    test "in an umbrella", %{new: new} do
+    # Igniter would write to a config/ that nothing reads.
+    test "in an umbrella whose configuration it does not have", %{new: new} do
       files = Map.new(named_gizzard(new), fn {path, content} -> {"apps/web/#{path}", content} end)
 
       Shapes.in_app(put(files, "mix.exs", @umbrella), fn ->

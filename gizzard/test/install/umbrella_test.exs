@@ -24,18 +24,17 @@ defmodule Gizzard.Install.UmbrellaTest do
     InstallApp.vendor!(root)
     install = ["igniter.install", "gizzard@path:../../deps/gizzard", "--ssr", "--yes"]
 
-    {refused, status} = InstallApp.run(web, "mix", install)
-    assert refused =~ "gizzard GZ704"
-    assert refused =~ "ln -s ../../config config"
-    assert status != 0
-
-    File.ln_s!("../../config", Path.join(web, "config"))
     output = InstallApp.mix!(web, install)
     refute output =~ "GZ70", output
     before = InstallApp.snapshot(root)
     InstallApp.mix!(web, install)
     assert InstallApp.snapshot(root) == before
-    File.rm!(Path.join(web, "config"))
+
+    # `phoenix_vite` makes one change of this file by its name, and one by that of the umbrella's.
+    runtime = InstallApp.read!(root, "config/runtime.exs")
+    assert runtime =~ "cache_static_manifest_latest"
+    refute runtime =~ "priv/static"
+    refute File.exists?(Path.join(web, "config"))
 
     InstallApp.mix!(root, ["compile", "--force", "--warnings-as-errors"])
     InstallApp.mix!(root, ["gizzard.types", "--check"])

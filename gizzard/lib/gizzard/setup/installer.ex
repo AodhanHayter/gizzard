@@ -31,12 +31,14 @@ defmodule Gizzard.Setup.Installer do
               Igniter.Project.Application,
               Igniter.Project.Deps,
               Igniter.Project.Module,
+              PhoenixVite.Igniter,
               Rewrite,
               Rewrite.Source
             ]}
 
   @entries ["assets/js/app.js", "assets/js/app.ts"]
   @package "assets/package.json"
+  @runtime "config/runtime.exs"
   # Package managers other than npm, by the files that they leave.
   @locks ~w(yarn.lock pnpm-lock.yaml bun.lock bun.lockb)
   @topbar "assets/vendor/topbar.js"
@@ -48,14 +50,10 @@ defmodule Gizzard.Setup.Installer do
 
   @spec run(term(), keyword()) :: term()
   def run(igniter, options) do
-    # `phoenix_vite` finds `config/runtime.exs` only in the application itself, so there has to be a link to it.
-    if Mix.Project.umbrella?() or (in_umbrella?() and not linked_config?()),
+    if Mix.Project.umbrella?() or (in_umbrella?() and not shared_config?()),
       do: umbrella(igniter),
       else: application(igniter, options)
   end
-
-  defp linked_config?,
-    do: match?({:ok, _}, File.read_link("config")) and File.regular?("config/runtime.exs")
 
   # Its configuration is that of the umbrella.
   defp in_umbrella? do
@@ -65,13 +63,15 @@ defmodule Gizzard.Setup.Installer do
     end
   end
 
+  # As `mix phx.new --umbrella` writes it, and where Igniter changes the configuration.
+  defp shared_config?, do: File.read!("mix.exs") =~ ~s|config_path: "../../config/config.exs"|
+
   defp umbrella(igniter) do
     Igniter.add_issue(
       igniter,
-      "gizzard GZ704: `mix gizzard.install` stopped and changed no file, because this is an umbrella or an " <>
-        "application of an umbrella, whose config/ is in the root. In the directory of the web application, link it " <>
-        "with `ln -s ../../config config`, run the installer again, and remove the link with `rm config`. See " <>
-        "https://hexdocs.pm/gizzard/getting-started.html#umbrellas. #{Project.undo(" in the umbrella's root")}"
+      "gizzard GZ704: `mix gizzard.install` stopped and changed no file, because this is the root of an umbrella, " <>
+        "or an application of one without its configuration. Expected the directory of the web application, with " <>
+        "`config_path: \"../../config/config.exs\"` in its mix.exs. #{Project.undo(" in the umbrella's root")}"
     )
   end
 
@@ -204,7 +204,7 @@ defmodule Gizzard.Setup.Installer do
       refused -> {:stop, refused}
       groups != [] -> {:stop, own_files(igniter, groups)}
       config -> {:present, igniter}
-      true -> add_vite(igniter)
+      true -> add_vite(igniter, context)
     end
   end
 
@@ -262,11 +262,11 @@ defmodule Gizzard.Setup.Installer do
                      "package is not installed. Add {:phoenix_vite, \"~> 0.6\"} to deps, run `mix deps.get`, and " <>
                      "run it again."
 
-  defp add_vite(igniter) do
+  defp add_vite(igniter, context) do
     # `phoenix_vite` refuses an application without a .gitignore.
     composed =
       Igniter.compose_task(
-        include_or_create(igniter, ".gitignore", ""),
+        igniter |> include_or_create(".gitignore", "") |> lend_runtime(),
         "phoenix_vite.install",
         [],
         &Igniter.add_issue(&1, @no_phoenix_vite)
@@ -274,7 +274,11 @@ defmodule Gizzard.Setup.Installer do
 
     case composed.issues -- igniter.issues do
       [] ->
-        composed = if in_umbrella?(), do: umbrella_paths(composed), else: composed
+        composed =
+          if in_umbrella?(),
+            do: composed |> return_runtime(context) |> umbrella_paths(),
+            else: composed
+
         {:added, keep_topbar(composed, read(igniter, @topbar), read(igniter, "assets/js/app.js"))}
 
       [@no_phoenix_vite] ->
@@ -286,6 +290,29 @@ defmodule Gizzard.Setup.Installer do
   rescue
     # It raises where it does not find what `mix phx.new` writes.
     error -> {:stop, vite_fails(igniter, message(error))}
+  end
+
+  # `phoenix_vite` changes `config/runtime.exs` by this name, and Igniter by that of the umbrella's file. So it gets a
+  # copy, which is never written, and its change is made again on what the file has become.
+  defp lend_runtime(igniter) do
+    if in_umbrella?() and File.regular?("../../" <> @runtime),
+      do: include_or_create(igniter, @runtime, read(igniter, @runtime)),
+      else: igniter
+  end
+
+  defp return_runtime(igniter, context) do
+    igniter =
+      igniter
+      |> replace(@runtime, read(igniter, @runtime))
+      |> PhoenixVite.Igniter.use_only_vite_reloading_for_assets(context.app, context.endpoint)
+
+    changed = content(igniter, @runtime)
+
+    replace(
+      %{igniter | rewrite: Rewrite.delete(igniter.rewrite, @runtime)},
+      "../../" <> @runtime,
+      changed
+    )
   end
 
   # `phoenix_vite` writes the paths of an application that is not in an umbrella.
@@ -349,7 +376,7 @@ defmodule Gizzard.Setup.Installer do
   defp config(igniter),
     do: Enum.find(ViteConfig.paths("assets"), &Igniter.exists?(igniter, &1))
 
-  # Igniter changes the configuration of an umbrella by its own path, and not through a link.
+  # Igniter changes the configuration of an umbrella by its own path.
   defp read(igniter, "config/" <> _ = path),
     do: if(in_umbrella?(), do: contents(igniter, "../../" <> path), else: contents(igniter, path))
 

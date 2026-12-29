@@ -6,8 +6,8 @@ the API.
 ## 0.1.0-alpha.5 (2026-12-28)
 
 - **Umbrellas work.** `mix compile`, `mix test` and `mix phx.server` in the root of an umbrella no longer raise in
-  Gizzard's compiler, and `mix gizzard.install` sets up the web application of one, which it refused. It takes one more
-  step: see [the guide](guides/getting-started.md#umbrellas).
+  Gizzard's compiler, and `mix gizzard.install` sets up the web application of one, which it refused. See
+  [the guide](guides/getting-started.md#umbrellas).
 - The source of Gizzard is in `gizzard/` of its repository now. Nothing changes for an application.
 - The guide to UI SDK names the package `gizzard_ui`, which copies its components into an application.
 
