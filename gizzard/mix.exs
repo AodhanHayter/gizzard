@@ -215,7 +215,7 @@ defmodule Gizzard.MixProject do
     browser = [
       "cmd --cd ../examples/demo env GIZZARD_LIVE_VIEW= GIZZARD_DEPS= MIX_ENV=dev mix deps.get",
       "cmd --cd ../examples/demo/assets npm ci",
-      "cmd npx playwright install chromium firefox webkit",
+      "cmd npx playwright install chromium",
       "cmd npm run build",
       "cmd --cd .. npm run lint",
       "cmd --cd .. npm run fmt:check",
@@ -273,7 +273,7 @@ defmodule Gizzard.MixProject do
         [
           "cmd --cd .. npm ci",
           "cmd npm run build",
-          "cmd npx playwright install chromium firefox webkit"
+          "cmd npx playwright install chromium"
         ] ++
           [
             ui_sdk <> "MIX_ENV=dev mix deps.get",

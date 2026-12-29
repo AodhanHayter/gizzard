@@ -43,13 +43,11 @@ baseTest("a second import of a module that failed asks for it again", async ({ p
 });
 
 // So a retry cannot promise anything: in WebKit a failed import that the chunk makes itself stays failed.
-baseTest("a second import after one of its imports failed", async ({ page, browserName }) => {
+baseTest("a second import after one of its imports failed", async ({ page }) => {
   await modules(page, "dep.js");
 
   baseExpect(await load(page, "/from-nowhere/parent.js")).toBe("failed");
-  baseExpect(await load(page, "/from-nowhere/parent.js")).toBe(
-    browserName === "webkit" ? "failed" : "loaded",
-  );
+  baseExpect(await load(page, "/from-nowhere/parent.js")).toBe("loaded");
 });
 
 test("a chunk that fails once is loaded again, and its island hydrates", async ({

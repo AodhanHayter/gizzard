@@ -45,7 +45,7 @@ and 4749 must be free, and for the example 4760 and 5176. Run `npm ci` in the ro
 
 | Command | What it does |
 |---|---|
-| `mix test.all` | Everything but the install tests: dependencies, the package build, the Elixir tests, the browser tests in Chromium, Firefox and WebKit, lint, format, and the example application |
+| `mix test.all` | Everything but the install tests: dependencies, the package build, the Elixir tests, the browser tests in Chromium, lint, format, and the example application |
 | `mix test.install` | Installs Gizzard into generated applications and drives them. It needs the network, ports 4000, 4750, 5173 and 5200, and some minutes |
 | `mix test` | The Elixir tests. Run `npm ci` in the root, and `npm run build` and `npm run build:test-app`, first |
 | `mix test.browser` | The browser suite |
