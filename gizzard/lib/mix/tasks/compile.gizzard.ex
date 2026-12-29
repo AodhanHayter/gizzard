@@ -26,6 +26,9 @@ defmodule Mix.Tasks.Compile.Gizzard do
   alias Gizzard.TypeScript.Stale
   alias Mix.Task.Compiler
 
+  # In an umbrella, in each application. Mix runs any other compiler in the root, which has no modules.
+  @recursive true
+
   @impl true
   def run(args) do
     # `mix gizzard.types` compiles first and then reads the files itself.

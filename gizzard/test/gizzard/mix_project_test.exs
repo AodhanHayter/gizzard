@@ -244,6 +244,27 @@ defmodule Gizzard.MixProjectTest do
     assert {status, output =~ "up to date"} == {0, true}, output
   end
 
+  # Mix runs a compiler that is not recursive in the root, which has no modules. Listed first, it waits for Elixir's.
+  for {place, extra} <- [last: [], first: [{"GIZZARD_FIRST", "1"}]] do
+    test "at the root of an umbrella, the compiler that is listed #{place} keeps the file" do
+      extra = unquote(extra)
+      {output, status} = mix(["compile", "--warnings-as-errors"], "dev", extra, @umbrella)
+      assert status == 0, output
+      assert File.read!(@generated) =~ "readonly name: unknown;"
+
+      write("lib/islands.ex", @changed)
+      {output, status} = mix(["compile"], "dev", extra, @umbrella)
+      assert status == 0, output
+      assert File.read!(@generated) =~ "readonly count: number | null;"
+
+      write("lib/islands.ex", @islands)
+      {output, status} = mix(["compile", "--warnings-as-errors"], "test", extra, @umbrella)
+      assert status != 0
+      assert output =~ "GZ201"
+      assert File.read!(@generated) =~ "readonly count: number | null;"
+    end
+  end
+
   test "a change to a struct that a declaration names recompiles the declaration" do
     mix!(["compile"])
     write("lib/item.ex", String.replace(@item, ":name", ":title"))
