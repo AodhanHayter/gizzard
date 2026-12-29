@@ -16,8 +16,9 @@ defmodule Gizzard.InstallApp do
   @phx_new "1.8.19"
   @igniter_new "0.5.35"
 
-  # Unset in every command, so that this run's own settings do not reach the application.
-  @unset ~w(MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW GIZZARD_DEPS)
+  # Unset in every command, so that this run's own settings do not reach the application. With `CI`, Vite would outlive
+  # the Phoenix server that started it.
+  @unset ~w(CI MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW GIZZARD_DEPS)
 
   @doc "Generates a new application, without its dependencies, and returns its directory."
   def new!(name, arguments \\ []) do
