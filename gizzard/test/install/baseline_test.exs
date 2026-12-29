@@ -17,7 +17,7 @@ defmodule Gizzard.Install.BaselineTest do
   }
 
   test "a fresh application works in development and in a release, with server rendering" do
-    app = InstallApp.new!("baseline")
+    app = InstallApp.new!()
     InstallApp.vendor!(app)
     dependencies(app)
     InstallApp.mix!(app, ["deps.get"])

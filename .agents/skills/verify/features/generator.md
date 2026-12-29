@@ -27,4 +27,4 @@ The `curl` line shows that the server rendered the new island.
 
 ## Gotchas
 
-- `test/install/generator_test.exs` checks `tsc` and `--warnings-as-errors` too.
+- `test/install/installer_test.exs` checks `tsc` and `--warnings-as-errors` too.

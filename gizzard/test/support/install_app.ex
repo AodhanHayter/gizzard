@@ -20,20 +20,66 @@ defmodule Gizzard.InstallApp do
   # the Phoenix server that started it.
   @unset ~w(CI MIX_ENV MIX_DEPS_PATH MIX_BUILD_PATH MIX_BUILD_ROOT MIX_LOCKFILE GIZZARD_LIVE_VIEW GIZZARD_DEPS)
 
-  @doc "Generates a new application, without its dependencies, and returns its directory."
-  def new!(name, arguments \\ []) do
+  @doc """
+  Generates a new application and returns its directory. It is always the same one, because Mix compiles a package again
+  where its path is another. The packages are fetched and compiled once, with Igniter, which each
+  `mix igniter.install` adds and takes away. Mix still decides which of them fit. Gizzard itself is always compiled.
+  """
+  def new!(arguments \\ []) do
     archives!()
 
-    parent = Path.join(System.tmp_dir!(), "gizzard_#{name}_#{System.os_time(:millisecond)}")
+    parent =
+      Path.join([System.tmp_dir!(), "gizzard_install", Path.basename(Gizzard.MixProject.tmp())])
+
     File.mkdir_p!(parent)
     # macOS links the temporary directory, and Vite compares real paths.
     {parent, 0} = System.cmd("pwd", ["-P"], cd: parent)
-    parent = String.trim(parent)
+    app = Path.join(String.trim(parent), "my_app")
+    root = if "--umbrella" in arguments, do: app <> "_umbrella", else: app
+    packages = root <> "_packages"
 
-    mix!(parent, ["phx.new", "my_app", "--no-version-check", "--no-install"] ++ arguments)
-    app = Path.join(parent, "my_app")
+    if File.dir?(packages) do
+      # Those of `prod` and `test` too, once an application has compiled them.
+      copy_packages!(root, packages)
+      generate!(root, arguments)
+    else
+      generate!(root, arguments)
+      web = if root == app, do: app, else: Path.join(root, "apps/my_app_web")
+      igniter = ~s|{:igniter, "~> 0.6"},\n      {:phoenix, "|
+      replace!(web, "mix.exs", ~s|{:phoenix, "|, igniter)
+      mix!(root, ["deps.get"])
+      mix!(root, ["deps.compile"])
+      copy_packages!(root, packages)
+      generate!(root, arguments)
+    end
+
+    copy_packages!(packages, root)
     if OldestDeps.on?(), do: OldestDeps.lock!(app)
     app
+  end
+
+  defp generate!(root, arguments) do
+    File.rm_rf!(root)
+    phx_new = ["phx.new", "my_app", "--no-version-check", "--no-install"]
+    mix!(Path.dirname(root), phx_new ++ arguments)
+  end
+
+  defp copy_packages!(from, to) do
+    # A copy costs next to nothing where the disk can share. With their times, by which Mix tells what is compiled.
+    {cp, share} =
+      if match?({:unix, :darwin}, :os.type()),
+        do: {"/bin/cp", "-c"},
+        else: {"cp", "--reflink=auto"}
+
+    for pattern <- ["deps/*", "_build/*/lib/*"],
+        path <- Path.wildcard(Path.join(from, pattern)),
+        Path.basename(path) not in ~w(gizzard my_app my_app_web),
+        File.lstat!(path).type == :directory,
+        target = Path.join(to, Path.relative_to(path, from)),
+        not File.exists?(target) do
+      File.mkdir_p!(Path.dirname(target))
+      {_, 0} = System.cmd(cp, ["-Rp", share, path, target], stderr_to_stdout: true)
+    end
   end
 
   defp archives! do

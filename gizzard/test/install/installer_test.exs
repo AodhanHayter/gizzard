@@ -32,9 +32,13 @@ defmodule Gizzard.Install.InstallerTest do
     assert InstallApp.snapshot(app) == before
   end
 
-  test "a fresh application renders the example in the browser, and on the server once asked" do
-    app = InstallApp.new!("installer")
-    output = install!(app, [])
+  # What a person does over weeks, on the package that `mix hex.build` makes and not on the checkout, which has files
+  # that a package may lack.
+  test "a fresh application installs the built package, renders on the server once asked, and gets a new island" do
+    # Without Ecto, so that the application's own tests run: there is no database here.
+    app = InstallApp.new!(["--no-ecto"])
+    build_package!(app)
+    output = InstallApp.mix!(app, ["igniter.install", "gizzard@path:deps/gizzard", "--yes"])
     refute output =~ "GZ70", output
     # Where Phoenix's live reload looks.
     assert InstallApp.read!(app, "lib/my_app_web/live/hello_live.ex") =~ "MyAppWeb.HelloLive"
@@ -53,10 +57,93 @@ defmodule Gizzard.Install.InstallerTest do
 
     refute output =~ "GZ70", output
 
-    check!(app)
-    refute InstallApp.dev!(app, "/gizzard", Map.put(@island, :ssr, true)) =~ "gizzard GZ"
-    refute InstallApp.release!(app, "/gizzard", Map.put(@island, :ssr, true)) =~ "gizzard GZ"
     unchanged!(app, ["--ssr"])
+    generate_islands!(app)
+
+    ssr = Map.put(@island, :ssr, true)
+
+    server =
+      InstallApp.serve!(System.find_executable("mix"), ["phx.server"], app, [4000, 5173])
+
+    InstallApp.browser!("http://localhost:4000/gizzard", ssr)
+    page = InstallApp.cmd!("curl", ["-s", "http://localhost:4000/gizzard"], app)
+    # What the server render of the generated component holds.
+    assert page =~ ~r/<solid-island ssr[^>]*data-name="price_tag"/
+    assert page =~ "Tea"
+    assert page =~ "[&quot;hot&quot;]" or page =~ ~s|["hot"]|
+    assert page =~ ~r/<solid-island ssr[^>]*data-name="site_logo"/
+
+    refute InstallApp.stop!(server) =~ "gizzard GZ"
+    refute InstallApp.release!(app, "/gizzard", ssr) =~ "gizzard GZ"
+  end
+
+  defp build_package!(app) do
+    package = Path.join(app, "deps/gizzard")
+
+    InstallApp.cmd!("mix", ["hex.build", "--unpack", "-o", package], File.cwd!())
+
+    files =
+      for path <- Path.wildcard(Path.join(package, "**"), match_dot: true),
+          File.regular?(path),
+          do: Path.relative_to(path, package)
+
+    for file <-
+          ~w(priv/static/index.js priv/static/index.d.ts priv/static/server.js priv/static/vite.js
+                   priv/static/runner.js package.json LICENSE usage-rules.md usage-rules/forms.md) do
+      assert file in files, "the package has no #{file}"
+    end
+
+    refute Enum.any?(files, &(&1 =~ ~r{^(test|examples|tmp|assets|node_modules|guides|docs)/})),
+           inspect(files)
+  end
+
+  defp generate_islands!(app) do
+    # The application's own tests render its layout, on a checkout whose assets were never built.
+    InstallApp.mix!(app, ["test"])
+
+    output =
+      InstallApp.mix!(
+        app,
+        ~w(gizzard.gen.island price_tag label:string cents:integer tags:list:string
+                              note:nullable:string at:date paid:boolean)
+      )
+
+    assert output =~
+             "Declared <.price_tag> in lib/my_app_web/islands.ex and wrote assets/solid/PriceTag.tsx."
+
+    assert InstallApp.read!(app, "assets/solid/gizzard.gen.ts") =~
+             "export interface PriceTagProps"
+
+    # A second island, without attributes, under a name of two words.
+    InstallApp.mix!(app, ["gizzard.gen.island", "site_logo"])
+
+    InstallApp.replace!(
+      app,
+      "lib/my_app_web/live/hello_live.ex",
+      "<.hello name={@name} />",
+      ~s|<.hello name={@name} />\n    <.price_tag label="Tea" cents={250} tags={["hot"]} at={~D[2026-01-02]} paid={false} />\n    <.site_logo />|
+    )
+
+    InstallApp.mix!(app, ["format", "--check-formatted", "lib/my_app_web/islands.ex"])
+    InstallApp.mix!(app, ["compile", "--warnings-as-errors"])
+    InstallApp.tsc!(app)
+
+    before = InstallApp.snapshot(app)
+
+    for {arguments, reason} <- [
+          {~w(price_tag), "GZ902: <.price_tag> is already declared"},
+          {~w(link), "GZ902: <.link> would clash with the component of Phoenix.Component"},
+          {~w(header),
+           "GZ902: <.header> would clash with the component of MyAppWeb.CoreComponents"},
+          {~w(Card), "GZ901: the island \"Card\" is not a name"},
+          {~w(card size:huge), "GZ901: \"size:huge\" is not name:type"}
+        ] do
+      {output, status} = InstallApp.run(app, "mix", ["gizzard.gen.island" | arguments])
+      assert status != 0
+      assert output =~ reason
+    end
+
+    assert InstallApp.snapshot(app) == before
   end
 
   # Colocated hooks, hooks of another LiveView library, and a connect that waits for something of its own.
@@ -81,7 +168,7 @@ defmodule Gizzard.Install.InstallerTest do
   """
 
   test "an application with an app.js of its own gets instructions, and no part of them" do
-    app = InstallApp.new!("custom")
+    app = InstallApp.new!()
     InstallApp.write!(app, "assets/js/app.js", @app_js)
     # This one already uses Igniter, so that `mix gizzard.install` runs in it.
     InstallApp.replace!(
@@ -139,7 +226,7 @@ defmodule Gizzard.Install.InstallerTest do
   end
 
   test "an application that builds its assets its own way is not changed" do
-    app = InstallApp.new!("own_build")
+    app = InstallApp.new!()
     InstallApp.write!(app, "assets/build.js", "// esbuild with the plugins of another library\n")
     InstallApp.vendor!(app)
     # The dependencies are added before any installer runs.
@@ -226,7 +313,7 @@ defmodule Gizzard.Install.InstallerTest do
   """
 
   test "an application with a Vite setup of its own keeps it, and renders the example" do
-    app = InstallApp.new!("own_vite")
+    app = InstallApp.new!()
     InstallApp.write!(app, "assets/vite.config.js", @vite_config)
     InstallApp.write!(app, "assets/package.json", @vite_package)
     layout = "lib/my_app_web/components/layouts/root.html.heex"

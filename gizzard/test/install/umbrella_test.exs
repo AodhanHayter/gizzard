@@ -19,7 +19,7 @@ defmodule Gizzard.Install.UmbrellaTest do
   }
 
   test "the installer sets up the web application, and the root compiles, tests, serves and releases it" do
-    root = InstallApp.new!("umbrella", ["--umbrella", "--no-ecto"]) <> "_umbrella"
+    root = InstallApp.new!(["--umbrella", "--no-ecto"]) <> "_umbrella"
     web = Path.join(root, "apps/my_app_web")
     InstallApp.vendor!(root)
     install = ["igniter.install", "gizzard@path:../../deps/gizzard", "--ssr", "--yes"]

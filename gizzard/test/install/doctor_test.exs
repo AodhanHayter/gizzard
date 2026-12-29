@@ -9,7 +9,7 @@ defmodule Gizzard.Install.DoctorTest do
   @moduletag timeout: 1_200_000
 
   setup_all do
-    app = InstallApp.new!("doctor")
+    app = InstallApp.new!()
     InstallApp.vendor!(app)
     InstallApp.mix!(app, ["igniter.install", "gizzard@path:deps/gizzard", "--ssr", "--yes"])
     InstallApp.mix!(app, ["compile", "--warnings-as-errors"])

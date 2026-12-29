@@ -1,5 +1,5 @@
 defmodule Gizzard.GeneratorTest do
-  # What `mix gizzard.gen.island` writes. `test/install/generator_test.exs` runs it in a generated application.
+  # What `mix gizzard.gen.island` writes. `test/install/installer_test.exs` runs it in a generated application.
   use ExUnit.Case, async: true
 
   alias Gizzard.Generator

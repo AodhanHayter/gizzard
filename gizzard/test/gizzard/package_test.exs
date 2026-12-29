@@ -1,5 +1,5 @@
 defmodule Gizzard.PackageTest do
-  # What the metadata of the package must hold. `test/install/package_test.exs` builds the package and installs it.
+  # What the metadata of the package must hold. `test/install/installer_test.exs` builds the package and installs it.
   use ExUnit.Case, async: true
 
   alias Gizzard.MixProject
