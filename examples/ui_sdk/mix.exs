@@ -18,7 +18,7 @@ defmodule UiKit.MixProject do
   defp deps do
     [
       # An application names a version from Hex. This one lives in Gizzard's repository.
-      {:gizzard, path: "../..", override: true},
+      {:gizzard, path: "../../gizzard", override: true},
       {:phoenix, "~> 1.8.19"},
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_view, "~> 1.2.0"},

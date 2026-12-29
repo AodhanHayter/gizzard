@@ -1,12 +1,9 @@
 {
   "ignorePatterns": [
-    "_build/**",
-    "gizzard_ui/_build/**",
-    "gizzard_ui/tmp/**",
-    "gizzard_ui/deps/**",
-    "deps/**",
-    "priv/static/**",
-    "tmp/**",
+    "**/_build/**",
+    "**/deps/**",
+    "**/tmp/**",
+    "**/priv/static/**",
     "tools/oxlint/anti-slop/**", ".agents/**", "examples/*/assets/vendor/**"
   ]
 }

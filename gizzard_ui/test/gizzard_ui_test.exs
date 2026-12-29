@@ -180,7 +180,7 @@ defmodule GizzardUITest do
     requirement =
       ~s|{:gizzard_ui, "~> #{Mix.Project.config()[:version]}", only: :dev, runtime: false}|
 
-    for document <- ["README.md", "../guides/ui-sdk.md"],
+    for document <- ["README.md", "../gizzard/guides/ui-sdk.md"],
         do: assert(File.read!(document) =~ requirement, document)
   end
 end

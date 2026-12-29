@@ -4,7 +4,7 @@
 # no database. Usage: .agents/skills/verify/scripts/app.sh new [--ssr] | start | stop | dir
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)/gizzard"
 root=$(pwd -P)
 mkdir -p tmp/verify
 current() { cat tmp/verify/app.dir 2>/dev/null || { echo "app: run 'app.sh new' first" >&2; exit 1; }; }

@@ -20,7 +20,7 @@
 //   --back                  the browser's back button
 //   --same-document         fail if the page was loaded anew since the first load
 //
-// Evidence: tmp/verify/<time>-<name>/report.json and one screenshot per snapshot.
+// Evidence: gizzard/tmp/verify/<time>-<name>/report.json and one screenshot per snapshot.
 // Exit code: 0 passed, 1 a step or the problem check failed, 2 bad usage.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ if (engines[engine] === undefined) {
 }
 
 const stamp = new Date().toISOString().replaceAll(":", "").slice(0, 17);
-const dir = join("tmp", "verify", `${stamp}-${name}`);
+const dir = join(import.meta.dirname, "../../../../gizzard/tmp/verify", `${stamp}-${name}`);
 mkdirSync(dir, { recursive: true });
 
 const browser = await engines[engine].launch();

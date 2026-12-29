@@ -3,7 +3,7 @@
 # Usage: .agents/skills/verify/scripts/launch.sh
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)/gizzard"
 mkdir -p tmp/verify
 
 owner=$(lsof -ti tcp:4747 -sTCP:LISTEN || true)
@@ -17,7 +17,7 @@ fi
 # The server has no code reloader: it serves what was compiled and bundled at launch.
 devenv shell -- bash -c '
   set -euo pipefail
-  [ -d node_modules ] || npm ci
+  [ -d ../node_modules ] || (cd .. && npm ci)
   npm run build
   npm run build:test-app
   mix compile

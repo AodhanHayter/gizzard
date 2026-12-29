@@ -3,7 +3,7 @@
 # Usage: .agents/skills/verify/scripts/stop.sh
 set -uo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)/gizzard"
 
 pid=$(cat tmp/verify/server.pid 2>/dev/null || true)
 if [ -z "$pid" ]; then

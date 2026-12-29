@@ -7,7 +7,7 @@ description: Drive Gizzard's test application, its example application or a fres
 
 Gizzard is a library, so nothing is deployed. What a user of the library touches is a Phoenix LiveView page that renders `<solid-island>` elements, and that is what this skill drives: the test application in `test/support/`, served on `http://127.0.0.1:4747`, in Chromium, Firefox or WebKit. The secondary surface is the Mix tasks (`mix gizzard.list`, `mix gizzard.types`) and the compiler's messages.
 
-Run every command from the repository root. Elixir exists only inside the devenv, so `mix` must run as `devenv shell -- mix ...`. The scripts do that themselves. Node 24 must be on `PATH`.
+The library is in `gizzard/`, and every path of its source here is from there. Run the scripts from the repository root, and `mix` and `npx playwright` in `gizzard/`. Elixir exists only inside the devenv, so `mix` must run as `devenv shell -- mix ...`. The scripts do that themselves. Evidence and logs are in `gizzard/tmp/verify/`, which is written `tmp/verify/` below. Node 24 must be on `PATH`.
 
 This skill proves behaviour by hand for one change. It does not replace the suite: `devenv shell -- mix test.all` runs the Elixir tests, the browser tests in all three browsers, the example application, the docs and the usage rules; `devenv shell -- mix test.install` installs Gizzard into generated applications.
 

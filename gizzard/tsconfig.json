@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": ["node"],
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "gizzard": ["./assets/index.ts"],
+      "gizzard/vite": ["./assets/vite.ts"]
+    }
+  },
+  "include": ["*.ts", "assets/**/*.ts", "test/**/*.ts", "test/**/*.tsx"]
+}

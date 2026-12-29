@@ -44,7 +44,7 @@ defmodule Demo.MixProject do
     [
       {:phoenix_vite, "~> 0.6"},
       # An application names a version from Hex. This one lives in Gizzard's repository.
-      {:gizzard, path: "../..", override: true},
+      {:gizzard, path: "../../gizzard", override: true},
       {:ecto, "~> 3.15"},
       {:phoenix_ecto, "~> 4.7"},
       {:ash, "~> 3.42"},

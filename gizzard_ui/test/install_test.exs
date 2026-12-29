@@ -7,7 +7,7 @@ defmodule GizzardUI.InstallTest do
   @moduletag timeout: 900_000
 
   @package Path.expand("..", __DIR__)
-  @archives Path.expand("../../tmp/mix_archives", __DIR__)
+  @archives Path.expand("../../gizzard/tmp/mix_archives", __DIR__)
   @env [{"MIX_ARCHIVES", @archives}, {"MIX_ENV", nil}, {"MIX_BUILD_PATH", nil}]
 
   @page """

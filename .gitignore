@@ -12,18 +12,10 @@ devenv.local.yaml
 # pi packages
 .pi/git/
 
-# mix
-/_build/
-/cover/
-/deps/
-/doc/
+# What the examples' browser tests write
 /tmp/
-erl_crash.dump
-*.ez
-gizzard-*.tar
 
 # node
 /node_modules/
 
-# JavaScript: the compiled package that `npm run build` writes
-/priv/static/
+erl_crash.dump

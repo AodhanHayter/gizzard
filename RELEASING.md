@@ -1,6 +1,11 @@
 # Releasing
 
-These are the steps for a release, run inside `devenv shell`.
+Each package has a version, a changelog and a tag of its own. Run the steps inside `devenv shell`, **in the directory
+of the package**: `mix hex.publish` publishes the one that it is run in.
+
+## `gizzard`
+
+Paths are from `gizzard/`.
 
 1. Set the version in `mix.exs` and in `package.json`. They must be the same: `mix gizzard.doctor` compares the two
    in an application, and a test compares them here. Set it in `{:gizzard, "~> …"}` of `guides/getting-started.md` too,
@@ -28,10 +33,11 @@ The npm side needs no publishing. An application's `package.json` names the Hex 
 
 ## `gizzard_ui`
 
-The package in `gizzard_ui/` has a version of its own, and needs no release when Gizzard has one.
+It needs no release when Gizzard has one. Paths are from `gizzard_ui/`.
 
-1. Set the version in `gizzard_ui/mix.exs`, in its `README.md` and in `guides/ui-sdk.md`, which a test compares, and date the entries of its `CHANGELOG.md`.
-2. Run `mix test.ui_sdk`. If the components need something new of Gizzard, release Gizzard first, and raise the
-   requirement in `gizzard_ui/mix.exs`: the test installs Gizzard from Hex.
+1. Set the version in `mix.exs`, in `README.md` and in `../gizzard/guides/ui-sdk.md`, which a test compares, and date
+   the entries of `CHANGELOG.md`.
+2. Run `mix test.ui_sdk` in `gizzard/`. If the components need something new of Gizzard, release Gizzard first, and
+   raise the requirement in `mix.exs`: the test installs Gizzard from Hex.
 3. Commit, tag the version with `gizzard_ui-v` before it, as `gizzard_ui-v0.1.0-alpha.1`, and push both.
-4. Publish from `gizzard_ui/`: `mix hex.publish`.
+4. Publish: `mix hex.publish`.

@@ -3,7 +3,7 @@
 # Usage: .agents/skills/verify/scripts/doctor.sh    (exit 0 = worth driving)
 set -uo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)/gizzard"
 bad=0
 fail() { echo "FAIL  $1"; echo "      $2"; bad=1; }
 ok() { echo "ok    $1"; }

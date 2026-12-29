@@ -1,0 +1,15 @@
+# mix
+/_build/
+/cover/
+/deps/
+/doc/
+/tmp/
+erl_crash.dump
+*.ez
+gizzard-*.tar
+
+# npm installs into the root of the repository, and here only what it cannot share
+/node_modules/
+
+# JavaScript: the compiled package that `npm run build` writes
+/priv/static/

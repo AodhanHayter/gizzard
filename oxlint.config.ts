@@ -13,20 +13,17 @@ export default defineConfig({
   env: cloudflare.env,
   ignorePatterns: [
     ...cloudflare.ignorePatterns,
-    "_build/**",
-    "deps/**",
-    "priv/static/**",
-    "tmp/**",
+    "**/_build/**",
+    "**/deps/**",
+    "**/priv/static/**",
+    "**/tmp/**",
     "tools/oxlint/anti-slop/**",
     // Third-party files that `mix phx.new` puts in an application.
     "examples/*/assets/vendor/**",
     // The lint reads types, and `mix test.all` does not install UI SDK. `mix test.ui_sdk` type-checks these files.
     "examples/ui_sdk/assets/**",
-    // Copies of those files, and what the package's tests and dependencies write.
-    "gizzard_ui/tmp/**",
+    // Copies of those files.
     "gizzard_ui/priv/templates/**",
-    "gizzard_ui/deps/**",
-    "gizzard_ui/_build/**",
     // Agent tooling, not library source.
     ".agents/**",
   ],

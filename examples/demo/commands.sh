@@ -9,7 +9,7 @@ mix igniter.install gizzard --ssr
 # region: try
 git clone https://github.com/AodhanHayter/gizzard.git
 cd gizzard
-mix deps.get
+(cd gizzard && mix deps.get)
 npm ci
 npm run build
 cd examples/demo
