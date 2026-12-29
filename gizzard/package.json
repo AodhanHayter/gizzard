@@ -41,8 +41,6 @@
     "@solidjs/web": "^2.0.6",
     "@types/node": "^24.0.0",
     "@types/phoenix": "^1.6.7",
-    "phoenix": "file:deps/phoenix",
-    "phoenix_live_view": "file:deps/phoenix_live_view",
     "solid-js": "^2.0.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
