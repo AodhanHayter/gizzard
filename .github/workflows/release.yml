@@ -1,4 +1,5 @@
-# Publishes to Hex the package that a tag names: `v1.2.3` is gizzard, and `gizzard_ui-v1.2.3` is gizzard_ui.
+# Hands to Hex the package that a tag names: `v1.2.3` is gizzard, and `gizzard_ui-v1.2.3` is gizzard_ui. It is public
+# once a maintainer approves it on hex.pm.
 # hex.pm trusts this file and the environment `hex` by name, so rename neither. RELEASING.md has the steps.
 name: Release
 
@@ -72,6 +73,7 @@ jobs:
           GIZZARD_LIVE_VIEW: ${{ matrix.suite.live_view }}
 
   publish:
+    name: hand to Hex, for approval
     needs: [prepare, check]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
@@ -94,3 +96,10 @@ jobs:
         working-directory: ${{ needs.prepare.outputs.package }}
       - run: mix hex.publish --yes
         working-directory: ${{ needs.prepare.outputs.package }}
+      - name: Say where to approve it
+        env:
+          PACKAGE: ${{ needs.prepare.outputs.package }}
+        run: |
+          url="https://hex.pm/dashboard/staged-releases/hexpm/$PACKAGE/${GITHUB_REF_NAME#*v}"
+          echo "::notice title=Not public yet::Approve $GITHUB_REF_NAME within seven days: $url"
+          echo "**$GITHUB_REF_NAME is not public yet.** [Approve it on hex.pm]($url) within seven days." >> "$GITHUB_STEP_SUMMARY"

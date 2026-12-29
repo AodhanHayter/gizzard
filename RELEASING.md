@@ -1,9 +1,14 @@
 # Releasing
 
-Each package has a version, a changelog and a tag of its own. Pushing the tag publishes the package:
+Each package has a version, a changelog and a tag of its own. Pushing the tag releases the package:
 [`.github/workflows/release.yml`](.github/workflows/release.yml) checks that the tag is on `master` and has the version
-and the dated changelog entry of the package, runs its suites, and publishes it to Hex with its documentation. If a
-suite fails, nothing is published.
+and the dated changelog entry of the package, runs its suites, and hands it to Hex with its documentation. If a
+suite fails, Hex gets nothing.
+
+**Then approve it.** Hex keeps the release private until a maintainer approves it under
+[Staged releases](https://hex.pm/dashboard/staged-releases) with a two-factor code, and drops it after seven days. The
+workflow is green before that, and its summary has the link. The setting is **Settings > Staged publishing** of each
+package.
 
 To run the suites on GitHub before there is a tag, start the workflow by hand, which never publishes:
 `gh workflow run release.yml -f package=gizzard`.
@@ -41,8 +46,9 @@ Paths are from `gizzard/`.
    and `npm run build` first, so `priv/static/` has the JavaScript and its type declarations. Delete `tmp/package`
    afterwards.
 5. Commit and push `master` to [github.com/AodhanHayter/gizzard](https://github.com/AodhanHayter/gizzard).
-6. Tag the commit with a `v` before the version, as `v0.1.0-alpha.1`, and push the tag, which publishes. The
+6. Tag the commit with a `v` before the version, as `v0.1.0-alpha.1`, and push the tag. The
    documentation and the package link to the files of that tag.
+7. When the workflow is green, approve the release on hex.pm.
 
 The npm side needs no publishing. An application's `package.json` names the Hex package's own files, as
 `file:../deps/gizzard`, so the JavaScript and the Elixir code are always one version. `package.json` is
@@ -57,5 +63,5 @@ It needs no release when Gizzard has one. Paths are from `gizzard_ui/`.
 2. Run `mix test.ui_sdk` in `gizzard/`. If the components need something new of Gizzard, release Gizzard first, and
    raise the requirement in `mix.exs`: the test installs Gizzard from Hex.
 3. Commit and push `master`.
-4. Tag the commit with `gizzard_ui-v` before the version, as `gizzard_ui-v0.1.0-alpha.1`, and push the tag, which
-   publishes.
+4. Tag the commit with `gizzard_ui-v` before the version, as `gizzard_ui-v0.1.0-alpha.1`, and push the tag.
+5. When the workflow is green, approve the release on hex.pm.
