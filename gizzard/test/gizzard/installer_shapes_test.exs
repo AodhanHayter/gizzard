@@ -6,6 +6,8 @@ defmodule Gizzard.InstallerShapesTest do
   # Not async: compiling an application defines `MyAppWeb` modules, and `mix phx.new` prints through the shell.
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   alias Gizzard.Doctor.Assets
   alias Gizzard.Shapes
   alias Mix.Tasks.Gizzard.Doctor

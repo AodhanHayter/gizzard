@@ -112,7 +112,8 @@ defmodule Gizzard.Shapes do
     paths =
       for {path, content} <- files,
           Path.extname(path) in ~w(.js .mjs .ts .mts),
-          before[path] != content do
+          before[path] != content,
+          not checked?({Path.extname(path), content}) do
         # Node reads a module by its extension.
         kind = if Path.extname(path) in ~w(.ts .mts), do: ".mts", else: ".mjs"
         copy = Path.join(directory, String.replace(path, "/", "__") <> kind)
@@ -120,10 +121,12 @@ defmodule Gizzard.Shapes do
         copy
       end
 
-    for path <- paths do
-      {output, status} = System.cmd("node", ["--check", path], stderr_to_stdout: true)
+    paths
+    |> Task.async_stream(&{&1, System.cmd("node", ["--check", &1], stderr_to_stdout: true)})
+    |> Enum.each(fn {:ok, {path, {output, status}}} ->
       assert status == 0, "#{output}\n#{File.read!(path)}"
-    end
+      checked!({Path.extname(path), File.read!(path)})
+    end)
 
     File.rm_rf!(directory)
     paths != []
@@ -134,6 +137,12 @@ defmodule Gizzard.Shapes do
   are taken away again, since every shape has the same names.
   """
   def assert_compiles(files) do
+    elixir = Map.filter(files, fn {path, _} -> path =~ ~r{^(lib|config)/|^mix\.exs$} end)
+    unless checked?(elixir), do: compile!(files)
+    checked!(elixir)
+  end
+
+  defp compile!(files) do
     directory = write!(files)
 
     for env <- [:dev, :test, :prod] do
@@ -170,6 +179,13 @@ defmodule Gizzard.Shapes do
         flunk(errors)
     end
   end
+
+  # Many shapes end in the same files, and what passed once is not checked again.
+  defp checked?(content), do: :persistent_term.get(check(content), false)
+  defp checked!(content), do: :persistent_term.put(check(content), true)
+
+  defp check(content),
+    do: {__MODULE__, :erlang.md5(:erlang.term_to_binary(content, [:deterministic]))}
 
   @doc "Runs `fun` in the root of an application with these files. The whole VM is there meanwhile."
   def in_app(files, fun) do

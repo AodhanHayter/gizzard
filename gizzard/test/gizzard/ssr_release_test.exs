@@ -16,6 +16,7 @@ defmodule Gizzard.SSR.ReleaseTest do
       %{scenario: "broken_bundle", what: "a bundle that never starts", code: "for (;;) {}"}
     ]
 
+  @moduletag :slow
   @moduletag :tmp_dir
 
   setup %{tmp_dir: dir} do

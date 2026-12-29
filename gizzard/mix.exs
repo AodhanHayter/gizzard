@@ -46,6 +46,7 @@ defmodule Gizzard.MixProject do
     [
       preferred_envs: [
         "test.all": :test,
+        "test.quick": :test,
         "test.browser": :test,
         "test.example": :test,
         "test.ui_sdk": :test,
@@ -263,6 +264,13 @@ defmodule Gizzard.MixProject do
             "cmd env MIX_ENV=dev mix docs --warnings-as-errors",
             "cmd env MIX_ENV=dev mix usage_rules.validate usage-rules.md usage-rules/*.md"
           ],
+      # While working: no lint, no example, and none of the tests that start VMs or applications of their own.
+      "test.quick": [
+        "cmd npm run build",
+        "cmd npm run build:test-app",
+        "test --exclude slow",
+        "cmd npx playwright test"
+      ],
       "test.browser": npm() ++ browser ++ npm_again(),
       guides: ["run --no-start -e Gizzard.Guides.write!()"],
       "test.example":

@@ -4,6 +4,7 @@ defmodule Gizzard.MixProjectTest do
   # one is slow. Every command runs in a VM of its own.
   use ExUnit.Case, async: true
 
+  @moduletag :slow
   @moduletag timeout: 600_000
 
   @root File.cwd!()

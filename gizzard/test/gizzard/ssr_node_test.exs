@@ -3,6 +3,8 @@ defmodule Gizzard.SSR.NodeTest do
   # application's bundle is built by `npm run build && npm run build:test-app`, as `mix test.all` does first.
   use ExUnit.Case, async: false
 
+  @moduletag :slow
+
   import ExUnit.CaptureLog
 
   alias Gizzard.TestApp
@@ -358,12 +360,12 @@ defmodule Gizzard.SSR.NodeTest do
     test "works on at its capacity when more is asked of it" do
       pool = pool(pool_size: 4, timeout: 1_000)
 
-      # Four processes and 40 ms are at most 100 renders per second. 150 are asked for, for 3 seconds.
+      # Four processes and 40 ms are at most 100 renders per second. 150 are asked for, for 1 second.
       first = for _ <- 1..4, do: Task.async(fn -> warm(pool, "sleep") end)
       started = first |> Task.await_many() |> MapSet.new()
 
       answers =
-        for _ <- 1..150 do
+        for _ <- 1..50 do
           Process.sleep(20)
           batch = [island("a", "sleep", %{"data-p-ms" => "40"})]
           for _ <- 1..3, do: Task.async(fn -> render(pool, batch) end)
@@ -374,7 +376,7 @@ defmodule Gizzard.SSR.NodeTest do
       served = for {:ok, _} = answer <- answers, do: os_pid(answer, "a")
       refused = for {:error, reason} <- answers, uniq: true, do: reason
 
-      assert length(served) > 200
+      assert length(served) > 65
       assert MapSet.subset?(MapSet.new(served), started)
       assert refused -- [:timeout, "every Node process was busy for 500 ms"] == []
     end

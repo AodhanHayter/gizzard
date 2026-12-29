@@ -1,6 +1,7 @@
 defmodule Gizzard.OptionalDepsTest do
   use ExUnit.Case, async: true
 
+  @moduletag :slow
   @moduletag timeout: 600_000
 
   test "Gizzard compiles without its optional dependencies, without a warning" do
