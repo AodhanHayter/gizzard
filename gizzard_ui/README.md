@@ -12,7 +12,7 @@ change.
 to `deps` in `mix.exs`. It is only needed in development, because it copies code:
 
 ```elixir
-{:gizzard_ui, "~> 0.1.0-alpha.1", only: :dev, runtime: false}
+{:gizzard_ui, "~> 0.1.0-alpha.2", only: :dev, runtime: false}
 ```
 
 ## Add components

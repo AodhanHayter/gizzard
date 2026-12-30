@@ -15,7 +15,7 @@ application in `examples/ui_sdk` of Gizzard's repository, which is tested with v
 
 [Install Gizzard](getting-started.md) first. The package [`gizzard_ui`](https://hexdocs.pm/gizzard_ui) then copies the
 components of this page into your application, for you to change. Add
-`{:gizzard_ui, "~> 0.1.0-alpha.1", only: :dev, runtime: false}` to `deps` in `mix.exs`, and run:
+`{:gizzard_ui, "~> 0.1.0-alpha.2", only: :dev, runtime: false}` to `deps` in `mix.exs`, and run:
 
 <!-- code: ../examples/ui_sdk/commands.sh#add -->
 ```sh

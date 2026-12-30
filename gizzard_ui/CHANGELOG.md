@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.1.0-alpha.2 (2026-12-29)
 
 - The components look right without Tailwind: labels and errors take their styles from UI SDK. Before, errors were not
   red, and one that appeared moved the buttons below it.
