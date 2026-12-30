@@ -65,10 +65,10 @@ defmodule GizzardUI.InstallTest do
 
     # Changed by its owner, who then adds the others.
     label = Path.join(app, "assets/solid/ui/Labelled.tsx")
-    File.write!(label, String.replace(File.read!(label), "gap-1", "gap-2"))
+    File.write!(label, String.replace(File.read!(label), "1lh", "2lh"))
     second = mix!(app, ["gizzard_ui.add", "select", "combobox", "dialog"])
     assert second =~ "kept assets/solid/ui/Labelled.tsx"
-    assert File.read!(label) =~ "gap-2"
+    assert File.read!(label) =~ "2lh"
     refute second =~ "Still to do"
 
     File.write!(Path.join(app, "lib/my_app_web/live/hello_live.ex"), @page)
@@ -82,7 +82,7 @@ defmodule GizzardUI.InstallTest do
 
     third = mix!(app, ["gizzard_ui.add", "select", "--force"])
     assert third =~ "wrote again assets/solid/ui/Labelled.tsx"
-    assert File.read!(label) =~ "gap-1"
+    assert File.read!(label) =~ "1lh"
   end
 
   defp refuses_what_is_not_its_own!(app) do

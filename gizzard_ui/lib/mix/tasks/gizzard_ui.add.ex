@@ -173,7 +173,7 @@ defmodule Mix.Tasks.GizzardUi.Add do
 
         @import "@ui-sdk/core/layer.css";
 
-    and after Tailwind, or without `layer(components)` if you do not have Tailwind:
+    and below Tailwind, or below any other stylesheet that resets the browser's styles:
 
         @import "@ui-sdk/core/web.css" layer(components);\
     """

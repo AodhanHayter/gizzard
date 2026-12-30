@@ -35,7 +35,8 @@ Add the two npm packages. Keep the exact version, because a beta version can cha
 <!-- /code -->
 
 The components have no styles of their own. UI SDK has a stylesheet to start from. With Tailwind, the top of
-`assets/css/app.css` becomes:
+`assets/css/app.css` becomes as follows. Tailwind is not needed: without it, leave its line out, and import any
+stylesheet that resets the browser's styles in its place.
 
 <!-- code: ../examples/ui_sdk/assets/css/app.css#imports -->
 ```css
@@ -83,7 +84,7 @@ export function OptionSelect(props: {
           {(option) => (
             <SelectItem value={option.value}>
               {option.label}
-              <SelectItemIndicator>✓</SelectItemIndicator>
+              <SelectItemIndicator />
             </SelectItem>
           )}
         </For>

@@ -15,6 +15,8 @@ defmodule GizzardUI.TemplatesTest do
       content = GizzardUI.render(unquote(template), "ShopWeb")
       refute content =~ ~r/UiKit|ui_kit|region/
       refute content =~ "\n\n\n"
+      # The application may not have Tailwind.
+      refute content =~ "class="
 
       if Path.extname(unquote(template)) == ".ex" do
         locals = [attr: 2, attr: 3, slot: 2, event: 2, solid: 1]

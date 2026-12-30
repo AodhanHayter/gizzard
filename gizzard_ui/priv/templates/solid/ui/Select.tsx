@@ -30,7 +30,7 @@ export function OptionSelect(props: {
           {(option) => (
             <SelectItem value={option.value}>
               {option.label}
-              <SelectItemIndicator>✓</SelectItemIndicator>
+              <SelectItemIndicator />
             </SelectItem>
           )}
         </For>

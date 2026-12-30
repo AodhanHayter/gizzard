@@ -30,15 +30,19 @@ try {
   await expect(plan).toContainText("Basic");
   // From UI SDK's stylesheet.
   await expect(plan).toHaveCSS("border-top-style", "solid");
+  const save = page.getByRole("button", { name: "Save" });
+  const place = await save.boundingBox();
   await plan.click();
   await page.getByRole("option", { name: "Pro" }).click();
   await expect(plan).toHaveAccessibleDescription("is sold out");
+  // An error that moves a button takes it from under a click.
+  expect(await save.boundingBox()).toEqual(place);
 
   const city = page.getByRole("combobox", { name: "City" });
   await city.fill("be");
   await page.getByRole("option", { name: "Bern" }).click();
   await expect(city).toHaveValue("Bern");
-  await page.getByRole("button", { name: "Save" }).click();
+  await save.click();
   await expect(page.locator("#saved")).toHaveText("pro to bern");
 
   await page.getByRole("button", { name: "Open" }).click();

@@ -26,6 +26,9 @@ This writes `lib/my_app_web/components/ui/` and files in `assets/solid/`, import
 `lib/my_app_web.ex` and the stylesheets in `assets/css/app.css`, and installs `@ui-sdk/core` and `@ui-sdk/solid`. Where
 it cannot change a file, it prints what to add.
 
+The components do not need Tailwind. Without it, you add the two stylesheets to `assets/css/app.css` yourself, as the
+task prints them.
+
 Run it again to add another component. It keeps every file that you changed, unless you pass `--force`.
 
 ## Use them

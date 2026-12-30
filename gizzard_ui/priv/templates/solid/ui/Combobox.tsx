@@ -25,7 +25,7 @@ function Options(props: { readonly options: ReadonlyArray<Option> }) {
       {(option) => (
         <ComboboxItem value={option.value} label={option.label}>
           {option.label}
-          <ComboboxItemIndicator>✓</ComboboxItemIndicator>
+          <ComboboxItemIndicator />
         </ComboboxItem>
       )}
     </For>
